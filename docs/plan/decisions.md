@@ -102,3 +102,20 @@ The Viper compiler keeps its own records in `docs/08-decisions-and-risks.md` in 
 | `tests/ui/*.fg` | Each with a `.stderr` golden, blessed with `FANG_BLESS=1` |
 | `tests/dom/*.fg` | DOM behaviour tests (Phase 3+) |
 | `tests/shared/*.vi` | Run by both `viper run` and `fang run`, outputs compared |
+
+### F14: One JavaScript file per program (2026-11-29, Phase 1)
+- `lang_sema` merges every module of a program into one HIR program, so `fang build` writes one JS file: the runtime, inlined, followed by the program.
+- This replaces P1.1's "one ES module per Fang module". Splitting per route chunk returns with Phase 4's code splitting, done by Vite (F12) over the single module or by grouping HIR functions per source module.
+
+### F15: The runtime is JavaScript checked by TypeScript, for now (2026-11-29, Phase 1)
+- `runtime/src/rt.js` is plain ES2022 with `// @ts-check` and JSDoc types. It has no npm dependencies and no build step, and the compiler inlines it with `include_str!`.
+- This defers F4's "TypeScript package". Moving to `.ts` source with a build step is fine once the runtime grows DOM code (Phase 3), as long as the compiler still inlines a single built file.
+
+### F16: The Viper dialect switch waits for Phase 2 (2026-11-29, Phase 0)
+- P0.2, the upstream `Dialect` setting, is deferred.
+- Phase 1 needs no upstream change. Fang's own loader (`crates/fang_cli/src/loader.rs`) finds `.fg` and `.vi` files and passes them to `lang_sema::check_program`, which never looks at extensions. The standard library comes from `lang_sema::stdlib`.
+- The dialect switch lands with the first Fang-only syntax, the markup f-strings (P2.1). The Fang `stdlib/` skeleton (P0.4) moves with it.
+
+### F17: Tasks run to completion until suspension inference lands (2026-11-29, Phase 1)
+- Until P1.9, `spawn` runs the task's function immediately and keeps its result, and channels are plain queues.
+- Programs whose tasks must interleave (a receive that waits for a later send) panic with a message saying so. Three Viper programs are excluded for this reason (`tests/shared/EXCLUDED.md`).

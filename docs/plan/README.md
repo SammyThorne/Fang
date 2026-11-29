@@ -14,8 +14,8 @@ Update this table when you start or finish a phase. A phase may start only when 
 
 | Phase | Title | Needs | Size | Status |
 |---|---|---|---|---|
-| [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | not started |
-| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | not started |
+| [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done, except P0.2 and the P0.4 skeleton (deferred to Phase 2, F16) |
+| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | in progress (2026-11-29): P1.1–P1.8, P1.11, P1.12 done; P1.9, P1.10 partial |
 | [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | not started |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | not started |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | not started |
@@ -54,4 +54,49 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
-_(empty)_
+### 2026-11-29: Phases 0 and 1 (paused part-way through Phase 1)
+
+**Done**
+- **Workspace (P0.1).** A Cargo workspace with `fang_names`, `fang_cli` (binary `fang`) and `fang_codegen_js`. It depends on Viper's `lang_diag`, `lang_syntax` and `lang_sema` at `7341c57`, and builds with no LLVM installed.
+- **`fang check`, `build` and `run` (P0.3, P1.1, P1.12).**
+  - Fang's own loader finds `.fg` files, then `.vi` files, then Viper's standard library.
+  - `fang build --emit=tokens|ast|hir|js` prints each stage.
+  - `fang run` executes the program with Node.
+- **Code generator (P1.1–P1.8).** `crates/fang_codegen_js` turns HIR into one JS file (F14). It covers:
+  - every expression and statement kind
+  - patterns and `match`
+  - trait objects through vtables, like Viper's LLVM layout
+  - closures with captured cells
+  - `?`, implemented as a thrown `RtReturn` caught at the function boundary
+  - `with` as `try`/`finally`
+  - all `Builtin` operations, the tasks stub excepted
+- **Runtime (P0.6).** `runtime/src/rt.js` (F15) covers:
+  - display that matches Viper's text exactly, including Python float repr and the full format-spec language with half-to-even rounding on the exact binary value
+  - UTF-8 byte offsets for `str` (F7)
+  - structural equality, ordering and hashing through type descriptors
+  - dicts with structural keys
+  - panics in Viper's format with exit status 101
+  - `npm test` runs its unit tests
+- **Tests (P0.5, P1.11).**
+  - `tests/run`: 3 Fang programs.
+  - `tests/ui`: 2 diagnostics goldens.
+  - `tests/shared`: 46 of Viper's own programs, identical output in debug and release.
+  - `tests/shared/EXCLUDED.md`: the other 53, with reasons.
+- **CI (P0.7).** `.github/workflows/ci.yml` runs fmt, clippy, cargo tests and runtime tests, and the name-spelling check is in `fang_names`. CI hasn't run, because the repo has no remote.
+
+**Deviations** (see decisions F14–F17)
+- Output is one JS file per program, not one module per source file.
+- The runtime is checked JavaScript, not TypeScript.
+- The upstream `Dialect` switch (P0.2) and the `stdlib/` skeleton (P0.4) wait for Phase 2.
+- Tasks run to completion when spawned until P1.9.
+
+**Left in Phase 1**
+- **P1.9:** real suspension inference: functions that wait become `async`, and `spawn`/`join`/channels become promise-backed. Until then, `tests/shared/EXCLUDED.md` lists the 3 programs that need it.
+- **P1.10:**
+  - build `json.JsonError` values (the program's `json` field in HIR gives its struct id) instead of strings
+  - decode `json.Value`
+  - port Viper's JSON reader messages from `lang_rt/src/json.rs` so the 4 JSON programs match
+- **Externs to port:** `re` (`lrt_re_*`), `time`, `datetime`, `uuid`, `log`, `bytes`.
+- **Not yet checked:** that the generated code never uses `eval` or `new Function` (it doesn't today; add a test).
+
+**Re-running Viper's programs.** `scripts/refresh-shared.sh <viper checkout>` reports which Viper programs match. Add `--copy` to copy the passing ones into `tests/shared/`.
