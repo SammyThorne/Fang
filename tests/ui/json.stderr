@@ -1,0 +1,9 @@
+error[E0336]: this file is named `json`, which hides the standard library module `json`
+ --> tests/ui/json.fg:1:8
+  |
+1 | import json
+  |        ^^^^ imports the file itself
+  |
+  = help: rename the file
+
+error: could not compile `tests/ui/json.fg` due to 1 error

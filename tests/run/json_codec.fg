@@ -1,0 +1,83 @@
+# JSON (P1.10): Viper's encoding and its decoding errors, word for word.
+# expect: {"id":7,"name":"Ada","tags":["a","b"],"emailAddress":null,"score":1.5}
+# expect: User(id=7, name='Ada', tags=['a', 'b'], email=None, score=1.5)
+# expect: missing key "name"
+# expect: tags[1]: expected a string, found a number
+# expect: a trailing comma is not allowed
+# expect: id: a number cannot have a leading zero
+# expect: unexpected text after the JSON value
+# expect: name: an unpaired surrogate in a `\u` escape
+# expect: unknown key 'extra'
+# expect: id: the integer 9007199254740993 is outside the exact range of `int` in the browser, ±(2**53 - 1)
+# expect: 9007199254740992 is Float
+# expect: [{"type":"Quit"},{"type":"Move","dx":1,"dy":-2}]
+# expect: [Quit, Move(dx=1, dy=-2)]
+# expect: {"when":"2026-11-29","ok":true}
+# expect: "a\"b\\c\nd\u0001é"
+
+import json
+
+@derive(Json, Display)
+struct User:
+    id: int
+    name: str
+    tags: list[str] = []
+    @json(name="emailAddress")
+    email: str?
+    score: float = 1.5
+
+@json(strict)
+@derive(Json)
+struct Point:
+    x: int
+
+@derive(Json, Display)
+enum Command:
+    Quit
+    Move(dx: int, dy: int)
+
+@derive(Json)
+struct Day:
+    when: Date
+    ok: bool
+
+struct Date:
+    text: str
+
+impl JsonString for Date:
+    def to_json_string(self) -> str:
+        return self.text
+
+    def from_json_string(text: str) -> Result[Date, str]:
+        return Date(text)
+
+def error_of(r: Result[User, json.JsonError]) -> str:
+    match r:
+        case Ok(_): return "ok"
+        case Err(e): return e.message()
+
+def main():
+    u = User(7, "Ada", ["a", "b"], None)
+    text = json.encode(u)
+    print(text)
+    print(json.decode[User](text).unwrap())
+    print(error_of(json.decode[User]("{\"id\": 1}")))
+    print(error_of(json.decode[User]("{\"id\": 1, \"name\": \"x\", \"tags\": [\"a\", 2]}")))
+    print(error_of(json.decode[User]("{\"id\": 1, \"name\": \"x\",}")))
+    print(error_of(json.decode[User]("{\"id\": 01}")))
+    print(error_of(json.decode[User]("{\"id\": 1, \"name\": \"x\"} x")))
+    print(error_of(json.decode[User]("{\"id\": 1, \"name\": \"\\ud800\"}")))
+    match json.decode[Point]("{\"x\": 1, \"extra\": 2}"):
+        case Ok(_): print("ok")
+        case Err(e): print(e.message())
+    print(error_of(json.decode[User]("{\"id\": 9007199254740993, \"name\": \"x\"}")))
+    match json.parse("9007199254740993"):
+        case Ok(Float(x)): print(f"{x:.0f} is Float")
+        case Ok(_): print("other")
+        case Err(e): print(e.message())
+    commands = [Quit, Move(1, -2)]
+    encoded = json.encode(commands)
+    print(encoded)
+    print(json.decode[list[Command]](encoded).unwrap())
+    print(json.encode(Day(Date("2026-11-29"), True)))
+    print(json.encode("a\"b\\c\nd\u{1}é"))

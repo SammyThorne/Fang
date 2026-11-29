@@ -1,0 +1,4 @@
+import json
+
+def main():
+    print(json.encode(1))

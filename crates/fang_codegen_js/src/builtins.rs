@@ -216,7 +216,9 @@ impl Gen<'_> {
             }
             JsonDecode => {
                 let td = self.td(e.ty);
-                format!("rt_json_decode({}, {td})", arg(0))
+                let json = self.p.json.expect("decoding needs the json module");
+                let class = self.struct_class(json.error);
+                format!("rt_json_decode({}, {td}, {class})", arg(0))
             }
             HttpServe => format!("rt_panic({}, {at})", lit("an HTTP server cannot run in the browser")),
         }

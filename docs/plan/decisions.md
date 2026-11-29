@@ -48,7 +48,8 @@ The Viper compiler keeps its own records in `docs/08-decisions-and-risks.md` in 
 - Markup is strict: every tag closes.
 
 ### F7: Number and string semantics in JS (2026-11-29)
-- `int` maps to JS `number`. Viper's `int` wraps at 64 bits; Fang's is exact up to ±2^53−1. Debug builds panic outside that range; release builds don't check. `i64`/`u64` map to `BigInt`, and JSON encodes them as strings.
+- `int` maps to JS `number`. Viper's `int` wraps at 64 bits; Fang's is exact up to ±2^53−1. Debug builds panic outside that range; release builds don't check.
+- **Correction (P1.10):** the original plan said `i64`/`u64` map to `BigInt`. Viper's source shows that `i64` is another name for `int`, so it can't. All integer types are JS numbers. JSON decoding refuses integers it can't hold exactly (F19).
 - `str` maps to JS `string`, but `len` and slicing use UTF-8 byte offsets like Viper, with an ASCII fast path. Shared validation code then gives the same answers on both sides.
 - The differential conformance suite (Phase 1) avoids overflow cases and documents this gap.
 
@@ -135,3 +136,15 @@ The Viper compiler keeps its own records in `docs/08-decisions-and-risks.md` in 
   - Channels and mutexes keep queues of waiting promises. An unbuffered channel (capacity 0) makes a send wait for its receiver.
   - When `main` is still waiting and Node has nothing left to run, the program panics with a deadlock message and exits with status 101.
 - **Not covered.** A sort key, or a user `Display`/`Eq`/`Ord` method, that suspends: the runtime calls these synchronously. Viper programs rarely do this. Fixing it needs async versions of those runtime helpers.
+
+### F19: JSON follows Viper's codec, except for inexact integers (2026-11-29, P1.10)
+- **Ported from Viper.** The encoder and the streaming decoder in `runtime/src/rt.js` are ported from Viper's `lang_rt/src/json.rs` and `lang_codegen/src/json.rs`: the same compact output, strict RFC 8259 reading, and error messages and paths word for word. They cover:
+  - `@json(name=...)` and `@json(strict)`
+  - field defaults and optional fields
+  - tagged enums, with all-fieldless enums written as plain strings
+  - sets as arrays
+  - `JsonString` types
+  - `json.Value`
+- **Typed decoding.** Decoding an integer outside ±(2^53 − 1) into an `int` field is a decode error naming the limit, instead of rounding silently. IDs that size should be strings in the API.
+- **`json.Value`.** `json.parse` keeps such an integer as the nearest `Float`, so parsing arbitrary JSON still works.
+- **Not done:** the JSONTestSuite corpus hasn't been run against Fang. It needs a download, so ask the user first; Viper's results are in its `docs/07`.

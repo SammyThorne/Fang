@@ -15,7 +15,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | Phase | Title | Needs | Size | Status |
 |---|---|---|---|---|
 | [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done, except P0.2 and the P0.4 skeleton (deferred to Phase 2, F16) |
-| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | in progress (2026-11-29): P1.1–P1.9, P1.11, P1.12 done; P1.10 partial |
+| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | in progress (2026-11-29): all tasks done except the JSONTestSuite run (P1.10) and the `re`/`datetime`/`uuid`/`log`/`bytes` externs |
 | [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | not started |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | not started |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | not started |
@@ -53,6 +53,24 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 ## Handoff log
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
+
+### 2026-11-29: P1.10 JSON
+
+**Done**
+- `json.encode`, `json.decode[T]` and `json.parse` are ported from Viper (decision F19), including `json.JsonError` with its path, `json.Value`, `JsonString`, `@json(strict)` and field defaults.
+- Three more Viper programs match: `json_dynamic.vi`, `json_roundtrip.vi` and `sets_more.vi`, so the shared suite has 52.
+- `tests/run/json_codec.fg` covers the error messages.
+- The loader again reports Viper's "this file is named `json`, which hides the standard library module" error, with a UI golden.
+
+**Deviations**
+- An integer beyond ±(2^53 − 1) can't decode into an `int` (F19), so `json_reader.vi` stays excluded for that one line.
+- F7's `i64 → BigInt` was wrong: `i64` is `int` in Viper.
+
+**Left in Phase 1**
+- Run JSONTestSuite. It needs the user's OK to download it.
+- Port the `re`, `datetime`, `uuid`, `log` and `bytes` externs (4 programs).
+- After that, set the phase to `done`.
+
 
 ### 2026-11-29: P1.9 suspension inference done
 

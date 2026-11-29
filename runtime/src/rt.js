@@ -1091,23 +1091,677 @@ async function rt_sleep(/** @type {number} */ seconds) {
 
 const rt_clock_start = rt_now_ms();
 
-/* ------------------------------------------------------------------ JSON (decision F7: i64 as text) */
+/* ------------------------------------------------------------------ JSON (P1.10)
+ * Ported from Viper's `lang_rt/src/json.rs` and `lang_codegen/src/json.rs`, so that encoded
+ * text and decoding errors match Viper's exactly. Decoding reads the text once, straight into
+ * typed values, checking RFC 8259 strictly (no comments, trailing commas, leading zeros or lone
+ * surrogates). The first error is kept with its path (`addresses[1].zip`).
+ *
+ * Type descriptors carry what JSON needs: a struct's fields are [name, property, td, json name],
+ * its `defaults` are thunks (or null) and `strict` is `@json(strict)`; an enum's variant fields
+ * are [name, td, json name]; `jsonValue` marks `json.Value`; `jsonString` is [to, from] for a
+ * type with its own `JsonString` implementation. */
 
-/** @param {any} v @param {any} td @returns {string} */
+const RT_JSON_MAX_DEPTH = 512;
+/** The result of a read that failed; the reader holds the error. */
+const RT_FAIL = Symbol("json failure");
+
+/** @param {number} c */
+function rt_json_ws(c) {
+  return c === 32 || c === 9 || c === 10 || c === 13;
+}
+
+/** @param {string} s @param {number} pos */
+function rt_json_skip_ws(s, pos) {
+  while (pos < s.length && rt_json_ws(s.charCodeAt(pos))) pos++;
+  return pos;
+}
+
+/** @param {string} s @param {number} pos */
+function rt_json_hex4(s, pos) {
+  const digits = s.slice(pos, pos + 4);
+  return /^[0-9a-fA-F]{4}$/.test(digits) ? parseInt(digits, 16) : -1;
+}
+
+/** A string starting at the `"` at `pos`: [text, end] or throws [message, at]. @param {string} s @param {number} pos @returns {[string, number]} */
+function rt_json_scan_string(s, pos) {
+  let i = pos + 1;
+  let out = "";
+  let start = i;
+  for (;;) {
+    if (i >= s.length) throw ["the string has no closing quote", i];
+    const c = s.charCodeAt(i);
+    if (c === 34) {
+      out += s.slice(start, i);
+      return [out, i + 1];
+    }
+    if (c < 0x20) throw ["a control character must be escaped in a string", i];
+    if (c !== 92) {
+      i++;
+      continue;
+    }
+    out += s.slice(start, i);
+    if (i + 1 >= s.length) throw ["the string has no closing quote", i];
+    const escape = s[i + 1];
+    i += 2;
+    switch (escape) {
+      case '"': out += '"'; break;
+      case "\\": out += "\\"; break;
+      case "/": out += "/"; break;
+      case "b": out += "\b"; break;
+      case "f": out += "\f"; break;
+      case "n": out += "\n"; break;
+      case "r": out += "\r"; break;
+      case "t": out += "\t"; break;
+      case "u": {
+        const unit = rt_json_hex4(s, i);
+        if (unit < 0) throw ["`\\u` needs four hexadecimal digits", i];
+        i += 4;
+        if (unit >= 0xd800 && unit < 0xdc00) {
+          const low = s[i] === "\\" && s[i + 1] === "u" ? rt_json_hex4(s, i + 2) : -1;
+          if (!(low >= 0xdc00 && low < 0xe000)) throw ["an unpaired surrogate in a `\\u` escape", i];
+          i += 6;
+          out += String.fromCharCode(unit, low);
+        } else if (unit >= 0xdc00 && unit < 0xe000) {
+          throw ["an unpaired surrogate in a `\\u` escape", i];
+        } else {
+          out += String.fromCharCode(unit);
+        }
+        break;
+      }
+      default:
+        throw [`invalid escape \`\\${escape}\``, i - 1];
+    }
+    start = i;
+  }
+}
+
+/** A number at `pos`: [int or float, isInt, end], or throws a message. @param {string} s @param {number} pos @returns {[number, boolean, number]} */
+function rt_json_scan_number(s, pos) {
+  let i = pos;
+  const isDigit = (/** @type {number} */ at) => at < s.length && s.charCodeAt(at) >= 48 && s.charCodeAt(at) <= 57;
+  if (s[i] === "-") i++;
+  if (s[i] === "0") {
+    i++;
+    if (isDigit(i)) throw "a number cannot have a leading zero";
+  } else if (isDigit(i)) {
+    while (isDigit(i)) i++;
+  } else {
+    throw "invalid number";
+  }
+  let integral = true;
+  if (s[i] === ".") {
+    integral = false;
+    i++;
+    if (!isDigit(i)) throw "a number needs digits after its decimal point";
+    while (isDigit(i)) i++;
+  }
+  if (s[i] === "e" || s[i] === "E") {
+    integral = false;
+    i++;
+    if (s[i] === "+" || s[i] === "-") i++;
+    if (!isDigit(i)) throw "a number needs digits in its exponent";
+    while (isDigit(i)) i++;
+  }
+  const text = s.slice(pos, i);
+  if (integral) {
+    // As Viper: integers that fit in 64 bits are ints (exact in Fang only to 2^53, F7).
+    const big = BigInt(text);
+    if (big >= -(1n << 63n) && big < 1n << 63n) return [Number(big), true, i];
+  }
+  const value = Number(text);
+  if (!Number.isFinite(value)) throw "the number is too large";
+  return [value, false, i];
+}
+
+/** Skip one value at `pos`, checking its syntax: the position after it, or throws [message, at].
+ * @param {string} s @param {number} pos @param {number} depth @returns {number} */
+function rt_json_skip(s, pos, depth) {
+  if (depth > RT_JSON_MAX_DEPTH) throw ["the JSON is nested too deeply", pos];
+  pos = rt_json_skip_ws(s, pos);
+  const c = s[pos];
+  if (c === '"') return rt_json_scan_string(s, pos)[1];
+  if (c === "-" || (c >= "0" && c <= "9")) {
+    try {
+      return rt_json_scan_number(s, pos)[2];
+    } catch (message) {
+      throw [message, pos];
+    }
+  }
+  if (c === "t" && s.startsWith("true", pos)) return pos + 4;
+  if (c === "f" && s.startsWith("false", pos)) return pos + 5;
+  if (c === "n" && s.startsWith("null", pos)) return pos + 4;
+  if (c === "[" || c === "{") {
+    const close = c === "[" ? "]" : "}";
+    let i = rt_json_skip_ws(s, pos + 1);
+    if (s[i] === close) return i + 1;
+    for (;;) {
+      if (c === "{") {
+        if (s[i] !== '"') throw ["expected a string key", i];
+        i = rt_json_scan_string(s, i)[1];
+        i = rt_json_skip_ws(s, i);
+        if (s[i] !== ":") throw ["expected `:` after the key", i];
+        i++;
+      }
+      i = rt_json_skip(s, i, depth + 1);
+      i = rt_json_skip_ws(s, i);
+      if (s[i] === close) return i + 1;
+      if (s[i] === ",") i = rt_json_skip_ws(s, i + 1);
+      else throw [`expected \`,\` or \`${close}\``, i];
+    }
+  }
+  if (pos >= s.length) throw ["unexpected end of the input", pos];
+  throw ["invalid JSON value", pos];
+}
+
+class RtJsonReader {
+  /** @param {string} input */
+  constructor(input) {
+    this.s = input;
+    this.pos = 0;
+    /** @type {boolean[]} one per open array or object: no element read from it yet */
+    this.first = [];
+    /** @type {(string|number)[]} keys, and array indexes as numbers */
+    this.path = [];
+    /** @type {[string, string] | null} message and path of the first error */
+    this.error = null;
+  }
+  get depth() {
+    return this.first.length;
+  }
+  failed() {
+    return this.error !== null;
+  }
+  /** @param {string} message */
+  fail(message) {
+    if (this.error) return;
+    let path = "";
+    for (const part of this.path) {
+      if (typeof part === "number") path += `[${part}]`;
+      else path += (path === "" ? "" : ".") + part;
+    }
+    this.error = [message, path];
+  }
+  skipWs() {
+    this.pos = rt_json_skip_ws(this.s, this.pos);
+  }
+  /** What the value here looks like, for messages. */
+  found() {
+    const c = this.s[this.pos];
+    if (c === undefined) return "the end of the input";
+    if (c === "{") return "an object";
+    if (c === "[") return "an array";
+    if (c === '"') return "a string";
+    if (c === "t" || c === "f") return "a boolean";
+    if (c === "n") return "null";
+    if (c === "-" || (c >= "0" && c <= "9")) return "a number";
+    return "`" + c + "`";
+  }
+  /** @param {string} what */
+  expected(what) {
+    this.fail(`expected ${what}, found ${this.found()}`);
+  }
+  /** @param {string} word */
+  literal(word) {
+    if (this.s.startsWith(word, this.pos)) {
+      this.pos += word.length;
+      return true;
+    }
+    return false;
+  }
+  /** @returns {string | null} */
+  string() {
+    this.skipWs();
+    if (this.s[this.pos] !== '"') {
+      this.expected("a string");
+      return null;
+    }
+    try {
+      const [text, end] = rt_json_scan_string(this.s, this.pos);
+      this.pos = end;
+      return text;
+    } catch (error) {
+      if (!Array.isArray(error)) throw error;
+      this.pos = error[1];
+      this.fail(error[0]);
+      return null;
+    }
+  }
+  /** @param {string} open @param {string} what */
+  open(open, what) {
+    if (this.failed()) return false;
+    this.skipWs();
+    if (this.s[this.pos] !== open) {
+      this.expected(what);
+      return false;
+    }
+    if (this.depth >= RT_JSON_MAX_DEPTH) {
+      this.fail("the JSON is nested too deeply");
+      return false;
+    }
+    this.pos++;
+    this.first.push(true);
+    return true;
+  }
+  /** Before the next element of the open array or object: 1 if there is one, 0 at its end, -1 on error. @param {string} close */
+  next(close) {
+    if (this.failed()) return -1;
+    this.skipWs();
+    const top = this.depth - 1;
+    if (this.s[this.pos] === close) {
+      this.pos++;
+      this.first.pop();
+      return 0;
+    }
+    if (!this.first[top]) {
+      if (this.s[this.pos] !== ",") {
+        this.expected(close === "]" ? "`,` or `]`" : "`,` or `}`");
+        return -1;
+      }
+      this.pos++;
+      this.skipWs();
+      if (this.s[this.pos] === close) {
+        this.fail("a trailing comma is not allowed");
+        return -1;
+      }
+    }
+    this.first[top] = false;
+    return 1;
+  }
+  /** The next key with its `:` consumed; null at the end of the object or on error. */
+  key() {
+    if (this.next("}") !== 1) return null;
+    const key = this.string();
+    if (key === null) return null;
+    this.skipWs();
+    if (this.s[this.pos] !== ":") {
+      this.expected("`:` after the key");
+      return null;
+    }
+    this.pos++;
+    return key;
+  }
+  readNull() {
+    if (this.failed()) return false;
+    this.skipWs();
+    return this.literal("null");
+  }
+  /** @returns {[number, boolean] | null} */
+  number() {
+    if (this.failed()) return null;
+    this.skipWs();
+    const c = this.s[this.pos];
+    if (!(c === "-" || (c >= "0" && c <= "9"))) return null;
+    try {
+      const [value, isInt, end] = rt_json_scan_number(this.s, this.pos);
+      this.pos = end;
+      return [value, isInt];
+    } catch (message) {
+      if (typeof message !== "string") throw message;
+      this.fail(message);
+      return null;
+    }
+  }
+  readInt() {
+    this.skipWs();
+    const start = this.pos;
+    const n = this.number();
+    if (n === null) {
+      if (!this.failed()) this.expected("an integer");
+      return RT_FAIL;
+    }
+    if (!n[1]) {
+      this.fail(`expected an integer, found ${this.s.slice(start, this.pos)}`);
+      return RT_FAIL;
+    }
+    if (!Number.isSafeInteger(n[0])) {
+      // An `int` is exact only to ±(2**53 - 1) in Fang (decision F7): refuse rather than round.
+      this.fail(`the integer ${this.s.slice(start, this.pos)} is outside the exact range of \`int\` in the browser, ±(2**53 - 1)`);
+      return RT_FAIL;
+    }
+    return n[0];
+  }
+  readFloat() {
+    const n = this.number();
+    if (n === null) {
+      if (!this.failed()) this.expected("a number");
+      return RT_FAIL;
+    }
+    return n[0];
+  }
+  readBool() {
+    if (this.failed()) return RT_FAIL;
+    this.skipWs();
+    if (this.literal("true")) return true;
+    if (this.literal("false")) return false;
+    this.expected("a boolean");
+    return RT_FAIL;
+  }
+  readStr() {
+    if (this.failed()) return RT_FAIL;
+    const s = this.string();
+    return s === null ? RT_FAIL : s;
+  }
+  skipValue() {
+    if (this.failed()) return false;
+    try {
+      this.pos = rt_json_skip(this.s, this.pos, this.depth);
+      return true;
+    } catch (error) {
+      if (!Array.isArray(error)) throw error;
+      this.pos = error[1];
+      this.fail(error[0]);
+      return false;
+    }
+  }
+  /** The string value of `key` in the object starting here, without consuming anything; null
+   * if there is none. @param {string} wanted */
+  peekTag(wanted) {
+    const s = this.s;
+    let i = rt_json_skip_ws(s, this.pos);
+    if (s[i] !== "{") return null;
+    i = rt_json_skip_ws(s, i + 1);
+    try {
+      while (s[i] === '"') {
+        const [key, end] = rt_json_scan_string(s, i);
+        i = rt_json_skip_ws(s, end);
+        if (s[i] !== ":") return null;
+        i = rt_json_skip_ws(s, i + 1);
+        if (key === wanted) return s[i] === '"' ? rt_json_scan_string(s, i)[0] : null;
+        i = rt_json_skip_ws(s, rt_json_skip(s, i, this.depth + 1));
+        if (s[i] !== ",") return null;
+        i = rt_json_skip_ws(s, i + 1);
+      }
+    } catch (error) {
+      if (!Array.isArray(error)) throw error;
+      return null;
+    }
+    return null;
+  }
+  /** After the value, only whitespace may follow. */
+  finish() {
+    if (!this.failed()) {
+      this.skipWs();
+      if (this.pos < this.s.length) {
+        this.path = [];
+        this.fail("unexpected text after the JSON value");
+      }
+    }
+    return !this.failed();
+  }
+}
+
+/** Read a value of type `td`, or RT_FAIL. @param {RtJsonReader} r @param {any} td @returns {any} */
+function rt_json_read(r, td) {
+  if (td.jsonValue) return rt_json_read_value(r, td);
+  if (td.jsonString) {
+    const text = r.readStr();
+    if (text === RT_FAIL) return RT_FAIL;
+    const parsed = td.jsonString[1](text);
+    if (!parsed.ok) {
+      r.fail(parsed.e);
+      return RT_FAIL;
+    }
+    return parsed.v;
+  }
+  switch (td.k) {
+    case "int":
+      return r.readInt();
+    case "float":
+      return r.readFloat();
+    case "sized":
+      return td.float ? r.readFloat() : r.readInt();
+    case "bool":
+      return r.readBool();
+    case "str":
+      return r.readStr();
+    case "none":
+      if (r.readNull()) return undefined;
+      r.skipWs();
+      r.expected("null");
+      return RT_FAIL;
+    case "opt":
+      if (r.readNull()) return null;
+      return rt_json_read(r, td.inner);
+    case "list":
+    case "frozenlist": {
+      if (!r.open("[", "an array")) return RT_FAIL;
+      const out = [];
+      for (let i = 0; ; i++) {
+        const more = r.next("]");
+        if (more < 0) return RT_FAIL;
+        if (more === 0) break;
+        r.path.push(i);
+        const v = rt_json_read(r, td.elem);
+        if (v === RT_FAIL) return RT_FAIL;
+        r.path.pop();
+        out.push(v);
+      }
+      return out;
+    }
+    case "dict":
+    case "frozendict": {
+      if (td.val.k === "none") {
+        // A set is read from an array; repeated elements are added once.
+        if (!r.open("[", "an array")) return RT_FAIL;
+        const set = new RtDict(td.key);
+        for (let i = 0; ; i++) {
+          const more = r.next("]");
+          if (more < 0) return RT_FAIL;
+          if (more === 0) break;
+          r.path.push(i);
+          const v = rt_json_read(r, td.key);
+          if (v === RT_FAIL) return RT_FAIL;
+          r.path.pop();
+          set.set(v, undefined);
+        }
+        return set;
+      }
+      if (!r.open("{", "an object")) return RT_FAIL;
+      const d = new RtDict(td.key);
+      for (;;) {
+        const key = r.key();
+        if (key === null) {
+          if (r.failed()) return RT_FAIL;
+          break;
+        }
+        r.path.push(key);
+        const v = rt_json_read(r, td.val);
+        if (v === RT_FAIL) return RT_FAIL;
+        r.path.pop();
+        d.set(key, v);
+      }
+      return d;
+    }
+    case "tuple": {
+      const message = `expected an array of ${td.items.length} elements`;
+      if (!r.open("[", "an array")) return RT_FAIL;
+      const out = [];
+      for (let i = 0; i < td.items.length; i++) {
+        if (r.next("]") !== 1) {
+          r.fail(message);
+          return RT_FAIL;
+        }
+        r.path.push(i);
+        const v = rt_json_read(r, td.items[i]);
+        if (v === RT_FAIL) return RT_FAIL;
+        r.path.pop();
+        out.push(v);
+      }
+      if (r.next("]") !== 0) {
+        r.fail(message);
+        return RT_FAIL;
+      }
+      return out;
+    }
+    case "struct": {
+      const fields = td.fields.map((/** @type {any} */ f, /** @type {number} */ i) => [f[3], f[2], td.defaults[i]]);
+      const values = rt_json_read_fields(r, fields, null, td.strict);
+      if (values === RT_FAIL) return RT_FAIL;
+      const v = Object.create(td.cls.prototype);
+      td.fields.forEach((/** @type {any} */ f, /** @type {number} */ i) => (v[f[1]] = values[i]));
+      return v;
+    }
+    case "enum": {
+      const fieldless = td.variants.every((/** @type {any} */ variant) => variant[1].length === 0);
+      let tag;
+      if (fieldless) {
+        tag = r.readStr();
+        if (tag === RT_FAIL) return RT_FAIL;
+      } else {
+        tag = r.peekTag("type");
+        if (tag === null) {
+          r.skipWs();
+          r.expected('an object with a string "type"');
+          return RT_FAIL;
+        }
+      }
+      const t = td.variants.findIndex((/** @type {any} */ variant) => variant[0] === tag);
+      if (t < 0) {
+        r.fail("unknown variant; expected one of " + td.variants.map((/** @type {any} */ variant) => `"${variant[0]}"`).join(", "));
+        return RT_FAIL;
+      }
+      if (fieldless) return { t, f: [] };
+      const fields = td.variants[t][1].map((/** @type {any} */ f) => [f[2], f[1], null]);
+      const values = rt_json_read_fields(r, fields, "type", false);
+      if (values === RT_FAIL) return RT_FAIL;
+      return { t, f: values };
+    }
+    default:
+      r.fail("this type cannot be read from JSON");
+      return RT_FAIL;
+  }
+}
+
+/** An object's fields, by JSON name: [json name, td, default thunk or null] each.
+ * @param {RtJsonReader} r @param {any[][]} fields @param {string|null} skipKey @param {boolean} strict @returns {any} */
+function rt_json_read_fields(r, fields, skipKey, strict) {
+  if (!r.open("{", "an object")) return RT_FAIL;
+  const values = new Array(fields.length);
+  const seen = new Array(fields.length).fill(false);
+  for (;;) {
+    const key = r.key();
+    if (key === null) {
+      if (r.failed()) return RT_FAIL;
+      break;
+    }
+    const index = fields.findIndex((f) => f[0] === key);
+    if (index >= 0) {
+      r.path.push(key);
+      const v = rt_json_read(r, fields[index][1]);
+      if (v === RT_FAIL) return RT_FAIL;
+      r.path.pop();
+      values[index] = v;
+      seen[index] = true;
+    } else if (key === skipKey || !strict) {
+      if (!r.skipValue()) return RT_FAIL;
+    } else {
+      r.fail("unknown key " + rt_str_repr(key));
+      return RT_FAIL;
+    }
+  }
+  for (let i = 0; i < fields.length; i++) {
+    if (seen[i]) continue;
+    const [name, td, fallback] = fields[i];
+    if (fallback) values[i] = fallback();
+    else if (td.k === "opt") values[i] = null;
+    else {
+      r.fail(`missing key "${name}"`);
+      return RT_FAIL;
+    }
+  }
+  return values;
+}
+
+/** `json.Value`: whatever comes next. @param {RtJsonReader} r @param {any} td */
+function rt_json_read_value(r, td) {
+  const variant = (/** @type {string} */ name) => td.variants.findIndex((/** @type {any} */ v) => v[0] === name);
+  if (r.failed()) return RT_FAIL;
+  r.skipWs();
+  const c = r.s[r.pos];
+  if (c === "n") {
+    r.readNull();
+    return { t: variant("Null"), f: [] };
+  }
+  if (c === "t" || c === "f") {
+    const b = r.readBool();
+    return b === RT_FAIL ? RT_FAIL : { t: variant("Bool"), f: [b] };
+  }
+  if (c === "-" || (c >= "0" && c <= "9")) {
+    const n = r.number();
+    if (n === null) {
+      if (!r.failed()) r.expected("a number");
+      return RT_FAIL;
+    }
+    // An integer too large to be exact becomes the nearest Float (decision F19).
+    const isInt = n[1] && Number.isSafeInteger(n[0]);
+    return { t: variant(isInt ? "Int" : "Float"), f: [n[0]] };
+  }
+  if (c === '"') {
+    const s = r.readStr();
+    return s === RT_FAIL ? RT_FAIL : { t: variant("Str"), f: [s] };
+  }
+  if (c === "[" || c === "{") {
+    const name = c === "[" ? "Array" : "Object";
+    const payload = rt_json_read(r, td.variants[variant(name)][1][0][1]);
+    return payload === RT_FAIL ? RT_FAIL : { t: variant(name), f: [payload] };
+  }
+  r.expected("a JSON value");
+  return RT_FAIL;
+}
+
+/** `json.decode[T](text)`: `Result[T, json.JsonError]`. @param {string} text @param {any} resultTd @param {any} JsonError */
+function rt_json_decode(text, resultTd, JsonError) {
+  const r = new RtJsonReader(text);
+  const v = rt_json_read(r, resultTd.ok);
+  const finished = r.finish();
+  if (v !== RT_FAIL && finished) return { ok: true, v };
+  const [message, path] = r.error || ["invalid JSON", ""];
+  return { ok: false, e: new JsonError(message, path) };
+}
+
+/** A string as a JSON string literal: `"`, `\` and control characters escaped, the rest as is.
+ * @param {string} text */
+function rt_json_string(text) {
+  let out = '"';
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c !== 34 && c !== 92 && c >= 0x20) continue;
+    out += text.slice(start, i);
+    if (c === 34) out += '\\"';
+    else if (c === 92) out += "\\\\";
+    else if (c === 10) out += "\\n";
+    else if (c === 13) out += "\\r";
+    else if (c === 9) out += "\\t";
+    else if (c === 8) out += "\\b";
+    else if (c === 12) out += "\\f";
+    else out += "\\u00" + c.toString(16).padStart(2, "0");
+    start = i + 1;
+  }
+  return out + text.slice(start) + '"';
+}
+
+/** The compact JSON text of a value. @param {any} v @param {any} td @returns {string} */
 function rt_json_encode(v, td) {
+  if (td.jsonValue) {
+    const [, fields] = td.variants[v.t];
+    return fields.length === 0 ? "null" : rt_json_encode(v.f[0], fields[0][1]);
+  }
+  if (td.jsonString) return rt_json_string(td.jsonString[0](v));
   switch (td.k) {
     case "none":
       return "null";
     case "int":
-    case "sized":
       return String(v);
+    case "sized":
+      return td.float ? (Number.isFinite(v) ? rt_float_repr(v) : "null") : String(v);
     case "float":
-      if (!Number.isFinite(v)) rt_panic("cannot encode " + rt_float_repr(v) + " as JSON");
-      return rt_float_repr(v).replace(/\.0$/, ".0");
+      return Number.isFinite(v) ? rt_float_repr(v) : "null";
     case "bool":
       return v ? "true" : "false";
     case "str":
-      return JSON.stringify(v);
+      return rt_json_string(v);
     case "opt":
       return v === null ? "null" : rt_json_encode(v, td.inner);
     case "list":
@@ -1117,99 +1771,21 @@ function rt_json_encode(v, td) {
       return "[" + v.map((/** @type {any} */ x, /** @type {number} */ i) => rt_json_encode(x, td.items[i])).join(",") + "]";
     case "dict":
     case "frozendict":
-      return "{" + v.items().map((/** @type {any[]} */ e) => JSON.stringify(td.key.k === "str" ? e[0] : rt_disp(e[0], td.key)) + ":" + rt_json_encode(e[1], td.val)).join(",") + "}";
+      if (td.val.k === "none") return "[" + v.keys().map((/** @type {any} */ k) => rt_json_encode(k, td.key)).join(",") + "]";
+      return "{" + v.items().map((/** @type {any[]} */ e) => rt_json_encode(e[0], td.key) + ":" + rt_json_encode(e[1], td.val)).join(",") + "}";
     case "struct":
-      return "{" + td.fields.map((/** @type {any} */ f) => JSON.stringify(f[3] || f[0]) + ":" + rt_json_encode(v[f[1]], f[2])).join(",") + "}";
+      return "{" + td.fields.map((/** @type {any} */ f) => rt_json_string(f[3]) + ":" + rt_json_encode(v[f[1]], f[2])).join(",") + "}";
     case "enum": {
       const [name, fields] = td.variants[v.t];
-      if (fields.length === 0) return JSON.stringify(name);
-      return "{" + JSON.stringify("type") + ":" + JSON.stringify(name) + "," + fields.map((/** @type {any} */ f, /** @type {number} */ i) => JSON.stringify(f[0]) + ":" + rt_json_encode(v.f[i], f[1])).join(",") + "}";
+      if (td.variants.every((/** @type {any} */ variant) => variant[1].length === 0)) return rt_json_string(name);
+      let out = '{"type":' + rt_json_string(name);
+      fields.forEach((/** @type {any} */ f, /** @type {number} */ i) => (out += "," + rt_json_string(f[2]) + ":" + rt_json_encode(v.f[i], f[1])));
+      return out + "}";
     }
+    case "dyn":
+      return rt_json_encode(v.v, v.vt[0]);
     default:
       rt_panic("cannot encode this value as JSON");
-  }
-}
-
-/** `json.decode[T](text)`: a `Result[T, json.JsonError]`. The error is shown as text until the
- * standard library's `json` module is ported (P1.10). @param {string} text @param {any} resultTd */
-function rt_json_decode(text, resultTd) {
-  let raw;
-  try {
-    raw = JSON.parse(text);
-  } catch (error) {
-    return { ok: false, e: String(error instanceof Error ? error.message : error) };
-  }
-  try {
-    return { ok: true, v: rt_json_value(raw, resultTd.ok, "$") };
-  } catch (error) {
-    if (error instanceof RtJsonError) return { ok: false, e: error.message };
-    throw error;
-  }
-}
-
-class RtJsonError extends Error {}
-
-/** @param {any} raw @param {any} td @param {string} path @returns {any} */
-function rt_json_value(raw, td, path) {
-  const fail = (/** @type {string} */ what) => {
-    throw new RtJsonError(`${path}: expected ${what}`);
-  };
-  switch (td.k) {
-    case "int":
-    case "sized":
-      if (typeof raw !== "number" || !Number.isInteger(raw)) fail("an integer");
-      return raw;
-    case "float":
-      if (typeof raw !== "number") fail("a number");
-      return raw;
-    case "bool":
-      if (typeof raw !== "boolean") fail("true or false");
-      return raw;
-    case "str":
-      if (typeof raw !== "string") fail("a string");
-      return raw;
-    case "none":
-      return undefined;
-    case "opt":
-      return raw === null || raw === undefined ? null : rt_json_value(raw, td.inner, path);
-    case "list":
-    case "frozenlist":
-      if (!Array.isArray(raw)) fail("an array");
-      return raw.map((x, i) => rt_json_value(x, td.elem, `${path}[${i}]`));
-    case "tuple":
-      if (!Array.isArray(raw) || raw.length !== td.items.length) fail(`an array of ${td.items.length}`);
-      return raw.map((x, i) => rt_json_value(x, td.items[i], `${path}[${i}]`));
-    case "dict":
-    case "frozendict": {
-      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) fail("an object");
-      const d = new RtDict(td.key);
-      for (const [k, v] of Object.entries(raw)) d.set(td.key.k === "int" ? Number(k) : k, rt_json_value(v, td.val, `${path}.${k}`));
-      return d;
-    }
-    case "struct": {
-      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) fail("an object");
-      const v = Object.create(td.cls.prototype);
-      for (const f of td.fields) {
-        const key = f[3] || f[0];
-        if (!(key in raw)) {
-          if (f[2].k === "opt") {
-            v[f[1]] = null;
-            continue;
-          }
-          throw new RtJsonError(`${path}: missing field "${key}"`);
-        }
-        v[f[1]] = rt_json_value(raw[key], f[2], `${path}.${key}`);
-      }
-      return v;
-    }
-    case "enum": {
-      const name = typeof raw === "string" ? raw : raw && raw.type;
-      const t = td.variants.findIndex((/** @type {any} */ variant) => variant[0] === name);
-      if (t < 0) fail(`one of ${td.variants.map((/** @type {any} */ variant) => variant[0]).join(", ")}`);
-      return { t, f: td.variants[t][1].map((/** @type {any} */ f) => rt_json_value(raw[f[0]], f[1], `${path}.${f[0]}`)) };
-    }
-    default:
-      fail("a value this build can decode");
   }
 }
 

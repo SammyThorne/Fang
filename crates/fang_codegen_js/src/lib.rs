@@ -351,11 +351,15 @@ impl<'a> Gen<'a> {
                         format!("[{}, {}, {}, {}]", lit(&f.name), lit(&prop(&f.name)), self.td(f.ty), lit(&f.json_name))
                     })
                     .collect();
+                let defaults: Vec<String> =
+                    def.fields.iter().map(|f| f.default.as_ref().map_or("null".into(), |e| self.thunk(e))).collect();
                 let class = if def.generic { "null".to_string() } else { self.struct_class(id) };
                 format!(
-                    "k: \"struct\", name: {}, cls: {class}, fields: [{}], {}",
+                    "k: \"struct\", name: {}, cls: {class}, fields: [{}], defaults: [{}], strict: {}, {}",
                     lit(&def.name),
                     fields.join(", "),
+                    defaults.join(", "),
+                    def.json_strict,
                     self.user_traits(ty)
                 )
             }
@@ -365,13 +369,17 @@ impl<'a> Gen<'a> {
                     .variants
                     .iter()
                     .map(|v| {
-                        let fields: Vec<String> =
-                            v.fields.iter().map(|f| format!("[{}, {}]", lit(&f.name), self.td(f.ty))).collect();
+                        let fields: Vec<String> = v
+                            .fields
+                            .iter()
+                            .map(|f| format!("[{}, {}, {}]", lit(&f.name), self.td(f.ty), lit(&f.json_name)))
+                            .collect();
                         format!("[{}, [{}]]", lit(&v.name), fields.join(", "))
                     })
                     .collect();
+                let json_value = self.p.json.is_some_and(|j| j.value == id);
                 format!(
-                    "k: \"enum\", name: {}, variants: [{}], {}",
+                    "k: \"enum\", name: {}, variants: [{}], jsonValue: {json_value}, {}",
                     lit(&def.name),
                     variants.join(", "),
                     self.user_traits(ty)
@@ -387,6 +395,15 @@ impl<'a> Gen<'a> {
         name
     }
 
+    /// A field default as a function that makes a fresh value each time it is called. Defaults
+    /// are constant expressions, generated outside any function.
+    fn thunk(&mut self, default: &hir::Expr) -> String {
+        let saved = self.f.take();
+        let value = self.expr(default);
+        self.f = saved;
+        format!("() => {value}")
+    }
+
     /// The user-written implementations of the built-in traits that the runtime's generic
     /// helpers defer to.
     fn user_traits(&self, ty: Ty) -> String {
@@ -400,8 +417,13 @@ impl<'a> Gen<'a> {
             }
         };
         let derived_display = self.p.impl_of(b.display, ty).is_some_and(|i| i.derived);
+        // `JsonString`: written as the string `to_json_string` gives, read with `from_json_string`.
+        let json_string = match (explicit(b.json_string, 0), explicit(b.json_string, 1)) {
+            (to, from) if to != "null" && from != "null" => format!("[{to}, {from}]"),
+            _ => "null".into(),
+        };
         format!(
-            "display: {}, derivedDisplay: {derived_display}, error: {}, eq: {}, hash: {}, cmp: {}",
+            "display: {}, derivedDisplay: {derived_display}, error: {}, eq: {}, hash: {}, cmp: {}, jsonString: {json_string}",
             explicit(b.display, 0),
             explicit(b.error, 0),
             explicit(b.eq, 0),
