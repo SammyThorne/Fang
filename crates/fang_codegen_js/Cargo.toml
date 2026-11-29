@@ -1,0 +1,10 @@
+[package]
+name = "fang_codegen_js"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lang_diag.workspace = true
+lang_sema.workspace = true

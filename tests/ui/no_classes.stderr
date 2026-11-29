@@ -1,0 +1,9 @@
+error[E0100]: there are no classes
+ --> tests/ui/no_classes.fg:1:1
+  |
+1 | class User:
+  | ^^^^^ not a keyword
+  |
+  = help: define data with `struct` and behaviour with `impl` blocks and traits
+
+error: could not compile `tests/ui/no_classes.fg` due to 1 error

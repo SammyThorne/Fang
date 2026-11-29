@@ -1,0 +1,9 @@
+error[E0317]: a condition must be a `bool`, found `list[int]`
+ --> tests/ui/truthiness.fg:3:8
+  |
+3 |     if items:
+  |        ^^^^^ has type `list[int]`
+  |
+  = help: values are not true or false by themselves; compare explicitly, for example `len(items) > 0`
+
+error: could not compile `tests/ui/truthiness.fg` due to 1 error

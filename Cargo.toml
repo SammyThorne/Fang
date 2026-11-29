@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+# Viper's front end (decision F3). Pinned to a commit; bump the rev to take Viper changes.
+# To develop against a local checkout, see docs/building.md.
+[workspace.dependencies]
+lang_diag = { git = "https://github.com/SammyThorne/new_language", rev = "7341c5754f2721f46524e5c5d3d5403a6e021f4e" }
+lang_syntax = { git = "https://github.com/SammyThorne/new_language", rev = "7341c5754f2721f46524e5c5d3d5403a6e021f4e" }
+lang_sema = { git = "https://github.com/SammyThorne/new_language", rev = "7341c5754f2721f46524e5c5d3d5403a6e021f4e" }
+fang_names = { path = "crates/fang_names" }
+fang_codegen_js = { path = "crates/fang_codegen_js" }

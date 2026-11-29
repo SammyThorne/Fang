@@ -1,0 +1,4 @@
+def main():
+    items = [1, 2]
+    if items:
+        print("some")

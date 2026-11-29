@@ -1,0 +1,216 @@
+//! The `fang` command: check, build and run programs.
+
+mod loader;
+
+use fang_names::{CLI_NAME, LANGUAGE_NAME, SHARED_EXTENSION, SOURCE_EXTENSION, env_var};
+use lang_diag::render;
+use lang_diag::{Diagnostics, SourceMap};
+use lang_sema::hir;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+const EXIT_COMPILE_ERROR: u8 = 1;
+const EXIT_USAGE: u8 = 2;
+
+struct Failure(u8);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Emit {
+    Tokens,
+    Ast,
+    Hir,
+    Js,
+}
+
+fn usage() -> String {
+    format!(
+        "{LANGUAGE_NAME} compiler
+
+usage:
+  {CLI_NAME} check <file>                 type-check a program
+  {CLI_NAME} build <file> [-o out.js]     compile a program to one JavaScript file
+  {CLI_NAME} build <file> --emit=<stage>  print a stage: tokens, ast, hir or js
+  {CLI_NAME} run <file> [args...]         compile and run a program with Node.js
+  {CLI_NAME} --version
+
+Source files end in `.{SOURCE_EXTENSION}`; `.{SHARED_EXTENSION}` files are compiled the same way."
+    )
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.first().map(String::as_str) {
+        Some("--version") => {
+            println!("{CLI_NAME} {}", env!("CARGO_PKG_VERSION"));
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("check") if args.len() == 2 => check(Path::new(&args[1])),
+        Some("build") if args.len() >= 2 => build_command(&args[1..]),
+        Some("run") if args.len() >= 2 => run(Path::new(&args[1]), &args[2..]),
+        Some("help" | "--help" | "-h") => {
+            println!("{}", usage());
+            Ok(ExitCode::SUCCESS)
+        }
+        _ => {
+            eprintln!("{}", usage());
+            Err(Failure(EXIT_USAGE))
+        }
+    };
+    result.unwrap_or_else(|Failure(code)| ExitCode::from(code))
+}
+
+fn plural(n: usize, word: &str) -> String {
+    if n == 1 { format!("1 {word}") } else { format!("{n} {word}s") }
+}
+
+/// Print every diagnostic, then fail if any of them was an error.
+fn report(display: &str, sources: &SourceMap, diags: &Diagnostics) -> Result<(), Failure> {
+    for diagnostic in diags.sorted() {
+        eprintln!("{}", render(diagnostic, sources));
+    }
+    if diags.has_errors() {
+        eprintln!("error: could not compile `{display}` due to {}", plural(diags.error_count(), "error"));
+        return Err(Failure(EXIT_COMPILE_ERROR));
+    }
+    Ok(())
+}
+
+/// Lex, parse, load imports and type-check. `None` when an `--emit` stage was printed instead.
+fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<(hir::Program, SourceMap)>, Failure> {
+    let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
+    if ext != SOURCE_EXTENSION && ext != SHARED_EXTENSION {
+        eprintln!(
+            "error: `{}` is not a {LANGUAGE_NAME} source file; expected a `.{SOURCE_EXTENSION}` or `.{SHARED_EXTENSION}` file",
+            file.display()
+        );
+        return Err(Failure(EXIT_COMPILE_ERROR));
+    }
+    let text = fs::read_to_string(file).map_err(|error| {
+        eprintln!("error: cannot read `{}`: {error}", file.display());
+        Failure(EXIT_COMPILE_ERROR)
+    })?;
+    let display = file.display().to_string();
+    let mut sources = SourceMap::default();
+    let mut diags = Diagnostics::default();
+    let file_id = sources.add(display.clone(), text);
+
+    let tokens = lang_syntax::lex(file_id, &sources.get(file_id).text, &mut diags);
+    if emit == Some(Emit::Tokens) {
+        let source = sources.get(file_id);
+        for token in &tokens {
+            let (line, col) = source.line_col(token.span.lo as usize);
+            println!("{line}:{col} {}", token.kind);
+        }
+        report(&display, &sources, &diags)?;
+        return Ok(None);
+    }
+    let module = lang_syntax::parse(&tokens, &mut diags);
+    if emit == Some(Emit::Ast) {
+        println!("{module:#?}");
+        report(&display, &sources, &diags)?;
+        return Ok(None);
+    }
+    if diags.has_errors() {
+        report(&display, &sources, &diags)?;
+    }
+    let module_name = file.file_stem().map_or("main".into(), |stem| stem.to_string_lossy().into_owned());
+    let root = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    let modules = loader::load(&root, module_name, module, &mut sources, &mut diags);
+    if diags.has_errors() {
+        report(&display, &sources, &diags)?;
+    }
+    let inputs: Vec<lang_sema::ModuleInput> = modules
+        .iter()
+        .map(|m| lang_sema::ModuleInput { name: m.name.clone(), ast: &m.ast, stdlib: m.stdlib })
+        .collect();
+    let program = lang_sema::check_program(&inputs, &mut sources, &mut diags, "main");
+    report(&display, &sources, &diags)?;
+    let program = program.expect("the checker returns a program when it reports no errors");
+    if emit == Some(Emit::Hir) {
+        println!("{program:#?}");
+        return Ok(None);
+    }
+    Ok(Some((program, sources)))
+}
+
+fn check(file: &Path) -> Result<ExitCode, Failure> {
+    frontend(file, None)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn compile(file: &Path) -> Result<Option<String>, Failure> {
+    let Some((program, sources)) = frontend(file, None)? else { return Ok(None) };
+    let options = fang_codegen_js::Options { debug: std::env::var_os(env_var("RELEASE")).is_none() };
+    Ok(Some(fang_codegen_js::generate(&program, &sources, &options)))
+}
+
+fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
+    let file = PathBuf::from(&args[0]);
+    let mut output: Option<PathBuf> = None;
+    let mut emit = None;
+    let mut rest = args[1..].iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "-o" => output = rest.next().map(PathBuf::from),
+            "--emit=tokens" => emit = Some(Emit::Tokens),
+            "--emit=ast" => emit = Some(Emit::Ast),
+            "--emit=hir" => emit = Some(Emit::Hir),
+            "--emit=js" => emit = Some(Emit::Js),
+            other => {
+                eprintln!("error: unknown option `{other}`\n\n{}", usage());
+                return Err(Failure(EXIT_USAGE));
+            }
+        }
+    }
+    if matches!(emit, Some(Emit::Tokens | Emit::Ast | Emit::Hir)) {
+        frontend(&file, emit)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let Some(js) = compile(&file)? else { return Ok(ExitCode::SUCCESS) };
+    if emit == Some(Emit::Js) {
+        print!("{js}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let output = output.unwrap_or_else(|| {
+        let stem = file.file_stem().map_or("main".into(), |s| s.to_string_lossy().into_owned());
+        PathBuf::from("out").join(format!("{stem}.js"))
+    });
+    if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent).map_err(|e| {
+            eprintln!("error: cannot create `{}`: {e}", parent.display());
+            Failure(EXIT_COMPILE_ERROR)
+        })?;
+    }
+    fs::write(&output, js).map_err(|e| {
+        eprintln!("error: cannot write `{}`: {e}", output.display());
+        Failure(EXIT_COMPILE_ERROR)
+    })?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The Node.js executable: `FANG_NODE` if set, otherwise `node` on the path.
+fn node() -> std::ffi::OsString {
+    std::env::var_os(env_var("NODE")).unwrap_or_else(|| "node".into())
+}
+
+fn run(file: &Path, args: &[String]) -> Result<ExitCode, Failure> {
+    let Some(js) = compile(file)? else { return Ok(ExitCode::SUCCESS) };
+    let dir = std::env::temp_dir().join(format!("{CLI_NAME}-run-{}", std::process::id()));
+    fs::create_dir_all(&dir).map_err(|e| {
+        eprintln!("error: cannot create `{}`: {e}", dir.display());
+        Failure(EXIT_COMPILE_ERROR)
+    })?;
+    let script = dir.join("main.mjs");
+    fs::write(&script, js).map_err(|e| {
+        eprintln!("error: cannot write `{}`: {e}", script.display());
+        Failure(EXIT_COMPILE_ERROR)
+    })?;
+    let status = Command::new(node()).arg(&script).args(args).status();
+    let _ = fs::remove_dir_all(&dir);
+    let status = status.map_err(|e| {
+        eprintln!("error: cannot start Node.js (set {} to its path): {e}", env_var("NODE"));
+        Failure(EXIT_COMPILE_ERROR)
+    })?;
+    Ok(ExitCode::from(status.code().unwrap_or(1).clamp(0, 255) as u8))
+}

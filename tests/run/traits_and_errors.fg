@@ -1,0 +1,90 @@
+# expect: Circle has area 12.6
+# expect: Square has area 4.0
+# expect: [3.14159, 0.0]
+# expect: ok 42
+# expect: error: "4x" is not a valid int
+# expect: total 3 then None
+# expect: closed
+# expect: 6 [2, 4, 6]
+# expect: Draw(size=2.0) Quit
+
+trait Shape(Display):
+    def area(self) -> float
+
+    def describe(self) -> str:
+        return f"{self} has area {self.area():.1f}"
+
+struct Circle:
+    radius: float
+
+impl Display for Circle:
+    def to_str(self) -> str:
+        return "Circle"
+
+impl Shape for Circle:
+    def area(self) -> float:
+        return 3.14159 * self.radius ** 2
+
+struct Square:
+    side: float
+
+impl Display for Square:
+    def to_str(self) -> str:
+        return "Square"
+
+impl Shape for Square:
+    def area(self) -> float:
+        return self.side * self.side
+
+def parse_sum(a: str, b: str) -> Result[int]:
+    return int.parse(a)? + int.parse(b)?
+
+def first_even(xs: list[int]) -> int?:
+    for x in xs:
+        if x % 2 == 0:
+            return x
+    return None
+
+def total(xs: list[int]) -> int?:
+    first = first_even(xs)?
+    return first + 1
+
+struct Door:
+    name: str
+
+impl Door:
+    def enter(self) -> Door:
+        return self
+
+    def exit(self):
+        print("closed")
+
+@derive(Display)
+enum Command:
+    Draw(size: float)
+    Quit
+
+def make_counter() -> def(int) -> int:
+    base = 2
+    return lambda x: x * base
+
+def main():
+    shapes: list[Shape] = [Circle(2.0), Square(2.0)]
+    for s in shapes:
+        print(s.describe())
+    print([round_area(s) for s in [Circle(1.0), Circle(0.0)]])
+    match parse_sum("40", "2"):
+        case Ok(n): print("ok", n)
+        case Err(e): print("error:", e.message())
+    match parse_sum("4x", "2"):
+        case Ok(n): print("ok", n)
+        case Err(e): print("error:", e.message())
+    print("total", total([1, 2, 3]), "then", total([1, 3]))
+    with Door("front") as d:
+        _ = d.name
+    double = make_counter()
+    print(double(3), [double(x) for x in [1, 2, 3]])
+    print(Draw(2.0), Quit)
+
+def round_area(s: Shape) -> float:
+    return s.area()

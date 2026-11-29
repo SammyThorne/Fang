@@ -1,0 +1,11 @@
+{
+  "name": "@fang/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The JavaScript runtime that compiled programs run on. The compiler inlines src/rt.js.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,10 @@
+# `int` is exact up to ±(2**53 - 1) in Fang; debug builds panic outside that range (decision F7).
+# debug-only: release builds do not check int overflow
+# expect: 9007199254740991
+# expect-exit: 101
+# expect-stderr: panic: integer overflow
+
+def main():
+    big = 9007199254740991
+    print(big)
+    print(big + 1)

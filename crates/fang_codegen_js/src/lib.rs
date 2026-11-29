@@ -1,0 +1,433 @@
+//! Code generation: typed HIR (from Viper's `lang_sema`) to one JavaScript module.
+//!
+//! The output is the runtime (`runtime/src/rt.js`, inlined), then the program: type
+//! descriptors, struct classes, functions, vtables, and a call to `main`. Value representations
+//! are described at the top of the runtime file.
+//!
+//! The checker merges every module of a program into one HIR program, so a program is one JS
+//! file (decision F14). Names are made unique by suffixing the HIR index: `name_12`.
+//!
+//! Split across files: statements (`stmt.rs`), expressions and patterns (`expr.rs`), built-in
+//! functions and methods (`builtins.rs`).
+
+mod builtins;
+mod expr;
+mod stmt;
+
+use lang_diag::{SourceMap, Span};
+use lang_sema::hir::{self, FuncId, LocalId, Program};
+use lang_sema::types::{TraitId, Ty, TyKind};
+use std::collections::HashMap;
+use std::fmt::Write;
+
+const RUNTIME: &str = include_str!("../../../runtime/src/rt.js");
+const EXPORTS_MARKER: &str = "// --- exports";
+
+pub struct Options {
+    /// Debug builds check that `int` results stay exact (decision F7).
+    pub debug: bool,
+}
+
+/// The whole program as one JavaScript module, runtime included.
+pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> String {
+    let mut g = Gen {
+        p: program,
+        sources,
+        debug: options.debug,
+        out: String::new(),
+        tds: HashMap::new(),
+        td_decls: String::new(),
+        td_fills: String::new(),
+        vtables: HashMap::new(),
+        vt_decls: String::new(),
+        vt_fills: String::new(),
+        f: None,
+        tmp: 0,
+        indent: 0,
+        uses_try: false,
+    };
+    g.structs();
+    for (index, function) in program.functions.iter().enumerate() {
+        if !function.generic {
+            g.function(FuncId(index));
+        }
+    }
+    let entry = g.fname(program.entry);
+    let entry_ret = program.functions[program.entry.0].ret;
+    let main_call = if program.types.result_parts(entry_ret).is_some() {
+        let td = g.td(entry_ret);
+        format!("rt_main({entry}, {td});\n")
+    } else {
+        format!("rt_main({entry});\n")
+    };
+    let runtime = RUNTIME.split(EXPORTS_MARKER).next().unwrap_or(RUNTIME);
+    let mut js = String::with_capacity(runtime.len() + g.out.len() + 4096);
+    js.push_str(runtime);
+    js.push_str("\n/* ------------------------------------------------------------------ program */\n\n");
+    js.push_str(&g.td_decls);
+    js.push_str(&g.vt_decls);
+    js.push_str(&g.out);
+    js.push_str(&g.td_fills);
+    js.push_str(&g.vt_fills);
+    js.push_str(&main_call);
+    js
+}
+
+pub(crate) struct Gen<'a> {
+    pub(crate) p: &'a Program,
+    sources: &'a SourceMap,
+    pub(crate) debug: bool,
+    /// Struct classes and functions.
+    pub(crate) out: String,
+    /// Type descriptor names by type; declared empty, filled after the functions, so that
+    /// recursive types and descriptors that point at functions both work.
+    tds: HashMap<Ty, String>,
+    td_decls: String,
+    td_fills: String,
+    vtables: HashMap<(Ty, TraitId), String>,
+    vt_decls: String,
+    vt_fills: String,
+    /// The function being generated.
+    pub(crate) f: Option<FuncId>,
+    tmp: usize,
+    pub(crate) indent: usize,
+    /// The function being generated contains `?`, so its body catches the early return.
+    pub(crate) uses_try: bool,
+}
+
+/// A JS identifier from a source name: letters, digits and `_`, then `_<index>`.
+fn ident(name: &str, index: usize) -> String {
+    let mut s = String::with_capacity(name.len() + 6);
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            s.push(c);
+        } else {
+            s.push('_');
+        }
+    }
+    if s.is_empty() || s.starts_with(|c: char| c.is_ascii_digit()) {
+        s.insert(0, '_');
+    }
+    let _ = write!(s, "_{index}");
+    s
+}
+
+/// A JS property name for a struct field. Names that would clash with what every JS object
+/// already has get a `$`.
+pub(crate) fn prop(name: &str) -> String {
+    match name {
+        "constructor"
+        | "__proto__"
+        | "prototype"
+        | "hasOwnProperty"
+        | "toString"
+        | "valueOf"
+        | "isPrototypeOf"
+        | "propertyIsEnumerable"
+        | "toLocaleString" => format!("{name}$"),
+        _ => name.to_string(),
+    }
+}
+
+/// A JS string literal.
+pub(crate) fn lit(text: &str) -> String {
+    let mut s = String::with_capacity(text.len() + 2);
+    s.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => s.push_str("\\\""),
+            '\\' => s.push_str("\\\\"),
+            '\n' => s.push_str("\\n"),
+            '\r' => s.push_str("\\r"),
+            '\t' => s.push_str("\\t"),
+            '\u{2028}' => s.push_str("\\u2028"),
+            '\u{2029}' => s.push_str("\\u2029"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(s, "\\x{:02x}", c as u32);
+            }
+            c => s.push(c),
+        }
+    }
+    s.push('"');
+    s
+}
+
+impl<'a> Gen<'a> {
+    pub(crate) fn kind(&self, ty: Ty) -> &'a TyKind {
+        self.p.types.kind(ty)
+    }
+
+    pub(crate) fn fname(&self, id: FuncId) -> String {
+        ident(&self.p.functions[id.0].name, id.0)
+    }
+
+    pub(crate) fn struct_class(&self, id: lang_sema::types::StructId) -> String {
+        format!("S_{}", ident(&self.p.structs[id.0].name, id.0))
+    }
+
+    pub(crate) fn func(&self) -> &'a hir::Function {
+        &self.p.functions[self.f.expect("inside a function").0]
+    }
+
+    /// How a local is read or written.
+    pub(crate) fn local(&self, id: LocalId) -> String {
+        let local = &self.func().locals[id.0];
+        match local.capture {
+            Some(slot) => format!("$env[{slot}].v"),
+            None if local.boxed => format!("{}.v", ident(&local.name, id.0)),
+            None => ident(&local.name, id.0),
+        }
+    }
+
+    /// The cell holding a captured local, for building a closure's environment.
+    pub(crate) fn local_cell(&self, id: LocalId) -> String {
+        let local = &self.func().locals[id.0];
+        match local.capture {
+            Some(slot) => format!("$env[{slot}]"),
+            None => ident(&local.name, id.0),
+        }
+    }
+
+    pub(crate) fn fresh(&mut self, base: &str) -> String {
+        self.tmp += 1;
+        format!("${base}{}", self.tmp)
+    }
+
+    /// `"file:line:col"` for a span, as a JS string literal: where a panic points.
+    pub(crate) fn where_(&self, span: Span) -> String {
+        let file = self.sources.get(span.file);
+        let (line, col) = file.line_col(span.lo as usize);
+        lit(&format!("{}:{line}:{col}", file.name))
+    }
+
+    pub(crate) fn line(&mut self, text: &str) {
+        for _ in 0..self.indent {
+            self.out.push_str("  ");
+        }
+        self.out.push_str(text);
+        self.out.push('\n');
+    }
+
+    /* ---------------------------------------------------------------- structs */
+
+    fn structs(&mut self) {
+        for (index, def) in self.p.structs.iter().enumerate() {
+            if def.generic {
+                continue;
+            }
+            let class = self.struct_class(lang_sema::types::StructId(index));
+            let params: Vec<String> = (0..def.fields.len()).map(|i| format!("a{i}")).collect();
+            let assigns: Vec<String> =
+                def.fields.iter().enumerate().map(|(i, f)| format!("this.{} = a{i};", prop(&f.name))).collect();
+            let _ = writeln!(
+                self.out,
+                "class {class} {{ constructor({}) {{ {} }} }}",
+                params.join(", "),
+                assigns.join(" ")
+            );
+        }
+        self.out.push('\n');
+    }
+
+    /* ---------------------------------------------------------------- functions */
+
+    fn function(&mut self, id: FuncId) {
+        let def = &self.p.functions[id.0];
+        self.f = Some(id);
+        self.uses_try = false;
+        let name = self.fname(id);
+        let mut params: Vec<String> = Vec::new();
+        if def.closure {
+            params.push("$env".into());
+        }
+        for &param in &def.params {
+            params.push(ident(&def.locals[param.0].name, param.0));
+        }
+        let _ = writeln!(self.out, "function {name}({}) {{", params.join(", "));
+        if let Some(symbol) = &def.extern_symbol {
+            let args: Vec<String> = def.params.iter().map(|p| ident(&def.locals[p.0].name, p.0)).collect();
+            let _ = writeln!(self.out, "  return rt_extern({}, [{}]);\n}}\n", lit(symbol), args.join(", "));
+            self.f = None;
+            return;
+        }
+        // Parameters captured by a closure move into cells.
+        let mut header = Vec::new();
+        for &param in &def.params {
+            let local = &def.locals[param.0];
+            if local.boxed && local.capture.is_none() {
+                let n = ident(&local.name, param.0);
+                header.push(format!("{n} = {{ v: {n} }};"));
+            }
+        }
+        let mut decls = Vec::new();
+        for (index, local) in def.locals.iter().enumerate().skip(def.params.len()) {
+            if local.capture.is_some() {
+                continue;
+            }
+            let n = ident(&local.name, index);
+            decls.push(if local.boxed { format!("{n} = {{ v: undefined }}") } else { n });
+        }
+        // Generate the body first: whether it needs the `?` catch is known afterwards.
+        let saved = std::mem::take(&mut self.out);
+        self.indent = 2;
+        self.block(&def.body);
+        let body = std::mem::replace(&mut self.out, saved);
+        for line in header {
+            let _ = writeln!(self.out, "  {line}");
+        }
+        if !decls.is_empty() {
+            let _ = writeln!(self.out, "  let {};", decls.join(", "));
+        }
+        if self.uses_try {
+            self.out.push_str("  try {\n");
+            self.out.push_str(&body);
+            self.out
+                .push_str("  } catch ($e) {\n    if ($e instanceof RtReturn) return $e.value;\n    throw $e;\n  }\n");
+        } else {
+            // Re-indent: the body was generated two levels deep.
+            for l in body.lines() {
+                self.out.push_str(l.strip_prefix("  ").unwrap_or(l));
+                self.out.push('\n');
+            }
+        }
+        self.out.push_str("}\n\n");
+        self.indent = 0;
+        self.f = None;
+    }
+
+    /* ---------------------------------------------------------------- type descriptors */
+
+    /// A JS expression for the type descriptor of `ty`.
+    pub(crate) fn td(&mut self, ty: Ty) -> String {
+        match self.kind(ty) {
+            TyKind::None => return "RT_T.none".into(),
+            TyKind::Bool => return "RT_T.bool".into(),
+            TyKind::Int => return "RT_T.int".into(),
+            TyKind::Float => return "RT_T.float".into(),
+            TyKind::Str => return "RT_T.str".into(),
+            TyKind::Func(..) => return "RT_T.func".into(),
+            TyKind::Dyn(_) | TyKind::SelfType(_) => return "RT_T.dyn".into(),
+            _ => {}
+        }
+        if let Some(name) = self.tds.get(&ty) {
+            return name.clone();
+        }
+        let name = format!("T{}", self.tds.len());
+        self.tds.insert(ty, name.clone());
+        let _ = writeln!(self.td_decls, "const {name} = {{}};");
+        let body = match self.kind(ty).clone() {
+            TyKind::List(e) => format!("k: \"list\", elem: {}", self.td(e)),
+            TyKind::FrozenList(e) => format!("k: \"frozenlist\", elem: {}", self.td(e)),
+            TyKind::Dict(k, v) => format!("k: \"dict\", key: {}, val: {}", self.td(k), self.td(v)),
+            TyKind::FrozenDict(k, v) => format!("k: \"frozendict\", key: {}, val: {}", self.td(k), self.td(v)),
+            TyKind::Tuple(items) => {
+                let items: Vec<String> = items.iter().map(|t| self.td(*t)).collect();
+                format!("k: \"tuple\", items: [{}]", items.join(", "))
+            }
+            TyKind::Option(inner) => format!("k: \"opt\", inner: {}", self.td(inner)),
+            TyKind::Result(ok, err) => format!("k: \"res\", ok: {}, err: {}", self.td(ok), self.td(err)),
+            TyKind::Sized(kind) => format!("k: \"sized\", float: {}", kind.is_float()),
+            TyKind::Struct(id) => {
+                let def = &self.p.structs[id.0];
+                let fields: Vec<String> = def
+                    .fields
+                    .iter()
+                    .map(|f| {
+                        format!("[{}, {}, {}, {}]", lit(&f.name), lit(&prop(&f.name)), self.td(f.ty), lit(&f.json_name))
+                    })
+                    .collect();
+                let class = if def.generic { "null".to_string() } else { self.struct_class(id) };
+                format!(
+                    "k: \"struct\", name: {}, cls: {class}, fields: [{}], {}",
+                    lit(&def.name),
+                    fields.join(", "),
+                    self.user_traits(ty)
+                )
+            }
+            TyKind::Enum(id) => {
+                let def = &self.p.enums[id.0];
+                let variants: Vec<String> = def
+                    .variants
+                    .iter()
+                    .map(|v| {
+                        let fields: Vec<String> =
+                            v.fields.iter().map(|f| format!("[{}, {}]", lit(&f.name), self.td(f.ty))).collect();
+                        format!("[{}, [{}]]", lit(&v.name), fields.join(", "))
+                    })
+                    .collect();
+                format!(
+                    "k: \"enum\", name: {}, variants: [{}], {}",
+                    lit(&def.name),
+                    variants.join(", "),
+                    self.user_traits(ty)
+                )
+            }
+            TyKind::Task(_) => "k: \"task\"".into(),
+            TyKind::Channel(_) => "k: \"channel\"".into(),
+            TyKind::Mutex(_) | TyKind::Guard(_) => "k: \"mutex\"".into(),
+            TyKind::Atomic => "k: \"atomic\"".into(),
+            _ => "k: \"opaque\"".into(),
+        };
+        let _ = writeln!(self.td_fills, "Object.assign({name}, {{ {body} }});");
+        name
+    }
+
+    /// The user-written implementations of the built-in traits that the runtime's generic
+    /// helpers defer to.
+    fn user_traits(&self, ty: Ty) -> String {
+        let b = self.p.builtins;
+        let explicit = |trait_id: TraitId, slot: usize| -> String {
+            match self.p.impl_of(trait_id, ty) {
+                Some(imp) if !imp.derived => {
+                    imp.methods.get(slot).copied().flatten().map_or("null".into(), |f| self.fname(f))
+                }
+                _ => "null".into(),
+            }
+        };
+        let derived_display = self.p.impl_of(b.display, ty).is_some_and(|i| i.derived);
+        format!(
+            "display: {}, derivedDisplay: {derived_display}, error: {}, eq: {}, hash: {}, cmp: {}",
+            explicit(b.display, 0),
+            explicit(b.error, 0),
+            explicit(b.eq, 0),
+            explicit(b.hash, 0),
+            explicit(b.ord, 0),
+        )
+    }
+
+    /* ---------------------------------------------------------------- vtables */
+
+    /// The vtable of `ty` as an implementation of `trait_id`: its descriptor, the vtables of the
+    /// trait's required traits, then its methods.
+    pub(crate) fn vtable(&mut self, ty: Ty, trait_id: TraitId) -> String {
+        if let Some(name) = self.vtables.get(&(ty, trait_id)) {
+            return name.clone();
+        }
+        let name = format!("VT{}", self.vtables.len());
+        self.vtables.insert((ty, trait_id), name.clone());
+        let _ = writeln!(self.vt_decls, "const {name} = [];");
+        let td = self.td(ty);
+        let mut entries = vec![td.clone()];
+        let def = &self.p.traits[trait_id.0];
+        for &sup in &def.supertraits {
+            entries.push(self.vtable(ty, sup));
+        }
+        let imp = self.p.impl_of(trait_id, ty);
+        for (slot, method) in def.methods.iter().enumerate() {
+            let explicit = imp.and_then(|i| i.methods.get(slot).copied().flatten());
+            entries.push(match explicit {
+                Some(f) => self.fname(f),
+                None => match method.name.as_str() {
+                    "to_str" => format!("(x) => rt_disp(x, {td})"),
+                    "eq" => format!("(a, b) => rt_eq(a, b, {td})"),
+                    "hash" => format!("(x) => rt_hash(x, {td})"),
+                    "cmp" => format!("(a, b) => rt_cmp(a, b, {td})"),
+                    "copy" => format!("(x) => rt_copy(x, {td})"),
+                    other => format!("() => rt_panic({})", lit(&format!("`{other}` is not implemented in this build"))),
+                },
+            });
+        }
+        let _ = writeln!(self.vt_fills, "{name}.push({});", entries.join(", "));
+        name
+    }
+}
