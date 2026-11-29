@@ -124,10 +124,26 @@ function rt_try_option(o) {
   throw new RtReturn(null);
 }
 
-/** Debug builds: an `int` result must be exact (decision F7). @param {number} n */
-function rt_ci(n) {
-  if (!Number.isSafeInteger(n)) rt_panic("integer overflow: the result is outside ±(2**53 - 1)");
-  return n;
+/** Debug builds: an `int` result must be exact (decision F7). Results within ±(2**53 - 1) always
+ * are; a larger one is checked against the exact answer, computed with BigInt.
+ * @param {string} op @param {number} a @param {number} b */
+function rt_ci(op, a, b) {
+  const r = op === "+" ? a + b : op === "-" ? a - b : op === "*" ? a * b : op === "neg" ? -a : a ** b;
+  if (Number.isSafeInteger(r)) return r;
+  if (Number.isInteger(r) && Number.isInteger(a) && Number.isInteger(b)) {
+    const x = BigInt(a);
+    const y = BigInt(b);
+    const exact = op === "+" ? x + y : op === "-" ? x - y : op === "*" ? x * y : op === "neg" ? -x : x ** y;
+    if (BigInt(r) === exact) return r;
+  }
+  rt_panic(`integer overflow: the result of this ${op === "neg" ? "negation" : "`" + op + "`"} is not exact beyond ±(2**53 - 1)`);
+}
+
+/** @param {number[]} xs */
+function rt_ci_sum(xs, start = 0) {
+  let total = start;
+  for (const x of xs) total = rt_ci("+", total, x);
+  return total;
 }
 
 /* ------------------------------------------------------------------ type descriptors */
@@ -739,8 +755,13 @@ function rt_fmt_str(value, text) {
 
 /* ------------------------------------------------------------------ strings (UTF-8 offsets) */
 
+// A Viper `str` holds UTF-8 bytes, and `bytes` keeps binary data in one, so it need not be valid
+// UTF-8. A JS string cannot hold such bytes, so a byte that is not part of valid UTF-8 is kept as
+// a lone code unit U+DC80 + byte, as Python's "surrogateescape" does. Valid text is unchanged,
+// and these helpers turn escaped units back into their single bytes.
+
 const rt_encoder = new TextEncoder();
-const rt_decoder = new TextDecoder();
+const rt_escaped = /[\uDC80-\uDCFF]/;
 
 /** @param {string} s */
 function rt_ascii(s) {
@@ -748,9 +769,81 @@ function rt_ascii(s) {
   return true;
 }
 
-/** @param {string} s */
+/** Whether the string carries escaped bytes, which are not valid UTF-8. @param {string} s */
+function rt_has_raw_bytes(s) {
+  if (!rt_escaped.test(s)) return false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) {
+      const d = s.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d < 0xe000) {
+        i++;
+        continue;
+      }
+    }
+    if (c >= 0xdc80 && c <= 0xdcff) return true;
+  }
+  return false;
+}
+
+/** The string's bytes. @param {string} s @returns {Uint8Array} */
 function rt_utf8(s) {
-  return rt_encoder.encode(s);
+  if (!rt_has_raw_bytes(s)) return rt_encoder.encode(s);
+  const out = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) {
+      const d = s.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d < 0xe000) {
+        for (const b of rt_encoder.encode(s.slice(i, i + 2))) out.push(b);
+        i++;
+        continue;
+      }
+    }
+    if (c >= 0xdc80 && c <= 0xdcff) out.push(c - 0xdc00);
+    else for (const b of rt_encoder.encode(s[i])) out.push(b);
+  }
+  return Uint8Array.from(out);
+}
+
+/** Bytes back to a string: valid UTF-8 decodes as text, any other byte is escaped.
+ * @param {Uint8Array} bytes */
+function rt_from_utf8(bytes) {
+  let out = "";
+  let i = 0;
+  const n = bytes.length;
+  while (i < n) {
+    const b = bytes[i];
+    if (b < 0x80) {
+      out += String.fromCharCode(b);
+      i++;
+      continue;
+    }
+    // The length and the valid range of the second byte, per RFC 3629.
+    let len = 0, lo = 0x80, hi = 0xbf;
+    if (b >= 0xc2 && b <= 0xdf) len = 2;
+    else if (b >= 0xe0 && b <= 0xef) {
+      len = 3;
+      if (b === 0xe0) lo = 0xa0;
+      if (b === 0xed) hi = 0x9f;
+    } else if (b >= 0xf0 && b <= 0xf4) {
+      len = 4;
+      if (b === 0xf0) lo = 0x90;
+      if (b === 0xf4) hi = 0x8f;
+    }
+    let ok = len > 0 && i + len <= n && bytes[i + 1] >= lo && bytes[i + 1] <= hi;
+    for (let k = 2; ok && k < len; k++) ok = bytes[i + k] >= 0x80 && bytes[i + k] <= 0xbf;
+    if (!ok) {
+      out += String.fromCharCode(0xdc00 + b);
+      i++;
+      continue;
+    }
+    let cp = b & (0xff >> (len + 1));
+    for (let k = 1; k < len; k++) cp = (cp << 6) | (bytes[i + k] & 0x3f);
+    out += String.fromCodePoint(cp);
+    i += len;
+  }
+  return out;
 }
 
 /** `len(text)`: its length in UTF-8 bytes. @param {string} s */
@@ -772,7 +865,7 @@ function rt_sslice(s, a, b) {
   }
   const bytes = rt_utf8(s);
   const n = bytes.length;
-  return rt_decoder.decode(bytes.subarray(a === undefined ? 0 : rt_slice_bound(a, n), b === undefined ? n : rt_slice_bound(b, n)));
+  return rt_from_utf8(bytes.subarray(a === undefined ? 0 : rt_slice_bound(a, n), b === undefined ? n : rt_slice_bound(b, n)));
 }
 
 /** The byte offset of `sub` in `s`, or -1. @param {string} s @param {string} sub */
@@ -895,10 +988,10 @@ function rt_truediv(a, b, where) {
   return a / b;
 }
 
-/** @param {number} a @param {number} b @param {string} [where] */
-function rt_ipow(a, b, where) {
+/** @param {number} a @param {number} b @param {string} [where] @param {boolean} [checked] debug: the result must be exact */
+function rt_ipow(a, b, where, checked) {
   if (b < 0) rt_panic("negative exponent for an int power", where);
-  return a ** b;
+  return checked ? rt_ci("**", a, b) : a ** b;
 }
 
 /** 64-bit integer bit operations, through BigInt. @param {string} op @param {number} a @param {number} b */
@@ -961,6 +1054,13 @@ class RtTask {
         },
         (error) => {
           this.done = true;
+          if (error instanceof RangeError && /call stack/.test(error.message)) {
+            // As in Viper, a stack overflow in a task ends the whole program.
+            rt_flush();
+            rt_ewrite("panic: stack overflow in a task\n  the task ran out of stack, which is usually a function that calls itself without end\n");
+            if (rt_node) process.exit(101);
+            throw error;
+          }
           if (!(error instanceof RtPanic)) throw error;
           // A panic ends only this task (Viper, milestone 10); joining it panics.
           this.panicked = true;
@@ -1940,11 +2040,1001 @@ function rt_cas(a, expected, next) {
   return true;
 }
 
+/* ------------------------------------------------------------------ standard library externs
+ * The `@extern` functions of Viper's standard library modules, ported from `lang_rt`. Errors
+ * are recorded for the module's `last_error()` (`lrt_io_error`), as in Viper. */
+
+let rt_last_error = "";
+
+/** @param {string} message */
+function rt_record_error(message) {
+  rt_last_error = message;
+}
+
+/** Rust's `{:?}` for a string: double quotes, with escapes. @param {string} s */
+function rt_debug_str(s) {
+  let out = '"';
+  for (const ch of s) {
+    const c = ch.codePointAt(0) || 0;
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (c < 0x20 || c === 0x7f) out += "\\u{" + c.toString(16) + "}";
+    else out += ch;
+  }
+  return out + '"';
+}
+
+/** Rust's `{:?}` for a character: single quotes. @param {string} ch */
+function rt_debug_char(ch) {
+  if (ch === "'") return "'\\''";
+  if (ch === "\\") return "'\\\\'";
+  return "'" + ch + "'";
+}
+
+/** The byte offset of UTF-16 index `i` in `s`. @param {string} s @param {number} i */
+function rt_byte_offset(s, i) {
+  return i === 0 || rt_ascii(s) ? i : rt_slen(s.slice(0, i));
+}
+
+/** The UTF-16 index of byte offset `b` in `s` (clamped to the string). @param {string} s @param {number} b */
+function rt_char_index(s, b) {
+  if (b <= 0) return 0;
+  if (rt_ascii(s)) return Math.min(b, s.length);
+  return rt_sslice(s, 0, b).length;
+}
+
+/* ---- re: Viper's (Rust's) regex syntax, translated to a JS RegExp ---- */
+
+/** @type {{ re: RegExp, groups: Map<string, number> }[]} index 0 unused, so ids are positive */
+const rt_regexes = [{ re: /(?:)/, groups: new Map() }];
+/** Spans from the last find/find_all/split: [start, end] in bytes, or [-1, -1]. @type {number[][]} */
+let rt_spans = [];
+
+const rt_re_word = "\\p{Alphabetic}\\p{M}\\p{Nd}\\p{Pc}\\p{Join_Control}";
+
+/** Translate a pattern, or throw an error message. @param {string} pattern @returns {[string, string, Map<string, number>]} */
+function rt_re_translate(pattern) {
+  let flags = "";
+  let p = pattern;
+  const inline = /^\(\?([imsU]+)\)/.exec(p);
+  if (inline) {
+    for (const f of inline[1]) {
+      if (f === "U") throw "the `U` flag (lazy by default) is not supported in the browser";
+      if (!flags.includes(f)) flags += f;
+    }
+    p = p.slice(inline[0].length);
+  }
+  let out = "";
+  let inClass = false;
+  let group = 0;
+  /** @type {Map<string, number>} */
+  const groups = new Map();
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c === "\\") {
+      const e = p[i + 1];
+      if (e === undefined) throw "the pattern ends with a lone `\\`";
+      i++;
+      if (e >= "1" && e <= "9") throw "backreferences are not supported";
+      if (e === "k") throw "backreferences are not supported";
+      if (e === "d") out += inClass ? "\\p{Nd}" : "\\p{Nd}";
+      else if (e === "D") out += inClass ? (() => { throw "`\\D` inside a class is not supported in the browser"; })() : "\\P{Nd}";
+      else if (e === "w") out += inClass ? rt_re_word : "[" + rt_re_word + "]";
+      else if (e === "W") out += inClass ? (() => { throw "`\\W` inside a class is not supported in the browser"; })() : "[^" + rt_re_word + "]";
+      else if (e === "A") out += "^";
+      else if (e === "z") out += "$";
+      else if ((e === "p" || e === "P") && p[i + 1] !== "{") {
+        out += "\\" + e + "{" + p[i + 1] + "}";
+        i++;
+      } else if (/[A-Za-z0-9]/.test(e)) out += "\\" + e;
+      else out += "\\u{" + e.codePointAt(0).toString(16) + "}";
+      continue;
+    }
+    if (inClass) {
+      if (c === "]") inClass = false;
+      if (c === "[" ) {
+        if (p[i + 1] === ":") throw "POSIX classes such as `[:alpha:]` are not supported in the browser";
+        out += "\\[";
+        continue;
+      }
+      out += c;
+      continue;
+    }
+    if (c === "[") {
+      inClass = true;
+      out += c;
+      if (p[i + 1] === "^") {
+        out += "^";
+        i++;
+      }
+      if (p[i + 1] === "]") {
+        out += "\\]";
+        i++;
+      }
+      continue;
+    }
+    if (c === "(") {
+      if (p[i + 1] !== "?") {
+        group++;
+        out += "(";
+        continue;
+      }
+      const rest = p.slice(i + 2);
+      const named = /^P?<([A-Za-z_][A-Za-z0-9_]*)>/.exec(rest);
+      if (named) {
+        group++;
+        groups.set(named[1], group);
+        out += "(?<" + named[1] + ">";
+        i += 1 + named[0].length;
+        continue;
+      }
+      if (rest.startsWith(":")) {
+        out += "(?:";
+        i += 2;
+        continue;
+      }
+      if (/^(=|!|<=|<!)/.test(rest)) throw "look-around is not supported";
+      throw "inline flags inside a pattern are not supported in the browser; put `(?i)` at the start";
+    }
+    out += c;
+  }
+  return [out, flags, groups];
+}
+
+/** @param {number} id */
+function rt_regex(id) {
+  return rt_regexes[id].re;
+}
+
+/** Spans of a match, in bytes. @param {string} text @param {RegExpExecArray} m */
+function rt_re_match_spans(text, m) {
+  const indices = /** @type {any} */ (m).indices;
+  const spans = [];
+  for (let g = 0; g < m.length; g++) {
+    const span = indices[g];
+    spans.push(span ? [rt_byte_offset(text, span[0]), rt_byte_offset(text, span[1])] : [-1, -1]);
+  }
+  return spans;
+}
+
+/** Every match, left to right, as a JS regex with the `g` flag finds them. @param {number} id @param {string} text */
+function rt_re_all(id, text) {
+  const re = rt_regex(id);
+  re.lastIndex = 0;
+  const out = [];
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    out.push(m);
+    if (m[0] === "") re.lastIndex += (text.codePointAt(re.lastIndex) || 0) > 0xffff ? 2 : 1;
+  }
+  return out;
+}
+
+/** Rust's replacement syntax: `$1`, `$name`, `${name}`, `$$`. @param {string} replacement @param {RegExpExecArray} m @param {Map<string, number>} groups */
+function rt_re_expand(replacement, m, groups) {
+  let out = "";
+  for (let i = 0; i < replacement.length; i++) {
+    const c = replacement[i];
+    if (c !== "$") {
+      out += c;
+      continue;
+    }
+    if (replacement[i + 1] === "$") {
+      out += "$";
+      i++;
+      continue;
+    }
+    let name;
+    if (replacement[i + 1] === "{") {
+      const end = replacement.indexOf("}", i + 2);
+      if (end < 0) {
+        out += c;
+        continue;
+      }
+      name = replacement.slice(i + 2, end);
+      i = end;
+    } else {
+      const word = /^[A-Za-z0-9_]+/.exec(replacement.slice(i + 1));
+      if (!word) {
+        out += c;
+        continue;
+      }
+      name = word[0];
+      i += name.length;
+    }
+    const index = /^\d+$/.test(name) ? Number(name) : groups.get(name);
+    if (index !== undefined && index < m.length && m[index] !== undefined) out += m[index];
+  }
+  return out;
+}
+
+const RT_RE_EXTERNS = {
+  /** @param {string} pattern */
+  lrt_re_compile: (pattern) => {
+    try {
+      const [source, flags, groups] = rt_re_translate(pattern);
+      rt_regexes.push({ re: new RegExp(source, "gdu" + flags), groups });
+      return rt_regexes.length - 1;
+    } catch (error) {
+      rt_record_error(typeof error === "string" ? error : String(error instanceof Error ? error.message : error));
+      return -1;
+    }
+  },
+  /** @param {number} id @param {string} text */
+  lrt_re_is_match: (id, text) => {
+    const re = rt_regex(id);
+    re.lastIndex = 0;
+    return re.test(text) ? 1 : 0;
+  },
+  /** @param {number} id @param {string} text @param {number} start */
+  lrt_re_find: (id, text, start) => {
+    const re = rt_regex(id);
+    re.lastIndex = rt_char_index(text, start);
+    const m = re.exec(text);
+    if (m === null) return 0;
+    rt_spans = rt_re_match_spans(text, m);
+    return rt_spans.length;
+  },
+  /** @param {number} id @param {string} text */
+  lrt_re_find_all: (id, text) => {
+    rt_spans = rt_re_all(id, text).map((m) => rt_re_match_spans(text, m)[0]);
+    return rt_spans.length;
+  },
+  /** @param {number} id @param {string} text */
+  lrt_re_split: (id, text) => {
+    const pieces = [];
+    let from = 0;
+    for (const m of rt_re_all(id, text)) {
+      const [a, b] = rt_re_match_spans(text, m)[0];
+      pieces.push([from, a]);
+      from = b;
+    }
+    pieces.push([from, rt_slen(text)]);
+    rt_spans = pieces;
+    return pieces.length;
+  },
+  /** @param {number} index @param {number} end */
+  lrt_re_span: (index, end) => (rt_spans[index] ? rt_spans[index][end ? 1 : 0] : -1),
+  /** @param {number} id @param {string} name */
+  lrt_re_group_index: (id, name) => rt_regexes[id].groups.get(name) ?? -1,
+  /** @param {number} id @param {string} text @param {string} replacement @param {number} all */
+  lrt_re_replace: (id, text, replacement, all) => {
+    const matches = rt_re_all(id, text);
+    const used = all ? matches : matches.slice(0, 1);
+    let out = "";
+    let from = 0;
+    for (const m of used) {
+      out += text.slice(from, m.index) + rt_re_expand(replacement, m, rt_regexes[id].groups);
+      from = m.index + m[0].length;
+    }
+    return out + text.slice(from);
+  },
+};
+
+/* ---- bytes: data kept in a str, see rt_from_utf8 ---- */
+
+const RT_BYTES_EXTERNS = {
+  /** @param {string} data @param {number} index */
+  lrt_bytes_at: (data, index) => {
+    const bytes = rt_utf8(data);
+    const i = index < 0 ? index + bytes.length : index;
+    return i < 0 || i >= bytes.length ? -1 : bytes[i];
+  },
+  /** @param {string} data @param {number} start @param {number} end */
+  lrt_bytes_slice: (data, start, end) => rt_sslice(data, start, end),
+  /** @param {string} data */
+  lrt_bytes_is_utf8: (data) => (rt_has_raw_bytes(data) ? 0 : 1),
+  /** @param {string} data */
+  lrt_bytes_repr: (data) => {
+    const bytes = rt_utf8(data);
+    const has = (/** @type {number} */ b) => bytes.includes(b);
+    const quote = has(39) && !has(34) ? '"' : "'";
+    let out = "b" + quote;
+    for (const b of bytes) {
+      if (b === 92) out += "\\\\";
+      else if (b === 10) out += "\\n";
+      else if (b === 13) out += "\\r";
+      else if (b === 9) out += "\\t";
+      else if (String.fromCharCode(b) === quote) out += "\\" + quote;
+      else if (b >= 0x20 && b <= 0x7e) out += String.fromCharCode(b);
+      else out += "\\x" + b.toString(16).padStart(2, "0");
+    }
+    return out + quote;
+  },
+  /** @param {string} data */
+  lrt_bytes_hex: (data) => Array.from(rt_utf8(data), (b) => b.toString(16).padStart(2, "0")).join(""),
+};
+
+/* ---- uuid ---- */
+
+/** @param {number} n */
+function rt_random_bytes(n) {
+  const out = new Uint8Array(n);
+  globalThis.crypto.getRandomValues(out);
+  return out;
+}
+
+/** @param {Uint8Array} bytes */
+function rt_uuid_text(bytes) {
+  let out = "";
+  bytes.forEach((b, i) => {
+    if (i === 4 || i === 6 || i === 8 || i === 10) out += "-";
+    out += b.toString(16).padStart(2, "0");
+  });
+  return out;
+}
+
+let rt_last_v7 = [-Infinity, 0n];
+
+const RT_UUID_EXTERNS = {
+  lrt_uuid_v4: () => {
+    const b = rt_random_bytes(16);
+    b[6] = 0x40 | (b[6] & 0x0f);
+    b[8] = 0x80 | (b[8] & 0x3f);
+    return rt_uuid_text(b);
+  },
+  lrt_uuid_v7: () => {
+    // RFC 9562 method 1, as Viper: a 42-bit counter within a millisecond, starting at random.
+    const now = Math.floor(rt_now_ns_big() / 1000000n > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(rt_now_ns_big() / 1000000n));
+    const fresh = rt_random_bytes(10);
+    let start = 0n;
+    for (let i = 0; i < 6; i++) start = (start << 8n) | BigInt(fresh[i]);
+    start &= (1n << 41n) - 1n;
+    let [ms, counter] = rt_last_v7;
+    if (now > ms) [ms, counter] = [now, start];
+    else if (counter + 1n < 1n << 42n) counter += 1n;
+    else [ms, counter] = [ms + 1, start];
+    rt_last_v7 = [ms, counter];
+    const b = new Uint8Array(16);
+    let t = BigInt(Math.max(ms, 0)) & ((1n << 48n) - 1n);
+    for (let i = 5; i >= 0; i--) {
+      b[i] = Number(t & 0xffn);
+      t >>= 8n;
+    }
+    b[6] = 0x70 | Number((counter >> 38n) & 0x0fn);
+    b[7] = Number((counter >> 30n) & 0xffn);
+    b[8] = 0x80 | Number((counter >> 24n) & 0x3fn);
+    b[9] = Number((counter >> 16n) & 0xffn);
+    b[10] = Number((counter >> 8n) & 0xffn);
+    b[11] = Number(counter & 0xffn);
+    b.set(fresh.subarray(6), 12);
+    return rt_uuid_text(b);
+  },
+  /** @param {string} text */
+  lrt_uuid_parse: (text) => {
+    const bytes = rt_utf8(text);
+    if (bytes.length !== 36) {
+      rt_record_error(`a UUID is 36 characters (8-4-4-4-12 hex digits with hyphens), not ${[...text].length}`);
+      return null;
+    }
+    const shown = (/** @type {number} */ i) => {
+      const ch = [...rt_from_utf8(bytes.subarray(i))][0];
+      return ch === undefined || rt_has_raw_bytes(ch) ? "a byte that is not UTF-8" : "`" + ch + "`";
+    };
+    for (let i = 0; i < 36; i++) {
+      const c = bytes[i];
+      if (i === 8 || i === 13 || i === 18 || i === 23) {
+        if (c !== 45) {
+          rt_record_error(`expected \`-\` at position ${i + 1}, found ${shown(i)}`);
+          return null;
+        }
+      } else if (!((c >= 48 && c <= 57) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70))) {
+        rt_record_error(`expected a hex digit at position ${i + 1}, found ${shown(i)}`);
+        return null;
+      }
+    }
+    return text.toLowerCase();
+  },
+  /** @param {string} data */
+  lrt_uuid_from_bytes: (data) => {
+    const bytes = rt_utf8(data);
+    if (bytes.length !== 16) {
+      rt_record_error(`a UUID is 16 bytes, not ${bytes.length}`);
+      return null;
+    }
+    return rt_uuid_text(bytes);
+  },
+  /** @param {string} text */
+  lrt_uuid_bytes: (text) => {
+    const hex = text.replace(/-/g, "");
+    const bytes = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) bytes[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16);
+    return rt_from_utf8(bytes);
+  },
+};
+
+/* ---- datetime (Viper's lang_rt/src/datetime.rs); time zones come from Intl ---- */
+
+const RT_DAY = 86400;
+let rt_fixed_clock = null;
+
+/** Nanoseconds since the epoch, as a BigInt. */
+function rt_now_ns_big() {
+  if (rt_fixed_clock !== null) return BigInt(rt_fixed_clock);
+  const ms = Date.now();
+  const extra = typeof performance !== "undefined" ? Math.floor((performance.now() % 1) * 1e6) : 0;
+  return BigInt(ms) * 1000000n + BigInt(extra);
+}
+
+/** @param {number} a @param {number} b */
+function rt_div(a, b) {
+  return Math.floor(a / b);
+}
+
+/** @param {number} a @param {number} b */
+function rt_rem(a, b) {
+  return ((a % b) + b) % b;
+}
+
+/** @param {number} year @param {number} month @param {number} day */
+function rt_days_from_civil(year, month, day) {
+  const y = month <= 2 ? year - 1 : year;
+  const era = rt_div(y, 400);
+  const yoe = y - era * 400;
+  const mp = (month + 9) % 12;
+  const doy = Math.floor((153 * mp + 2) / 5) + day - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+/** @param {number} days @returns {[number, number, number]} */
+function rt_civil(days) {
+  const z = days + 719468;
+  const era = rt_div(z, 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const m = mp < 10 ? mp + 3 : mp - 9;
+  return [yoe + era * 400 + (m <= 2 ? 1 : 0), m, d];
+}
+
+/** @param {number} y */
+function rt_is_leap(y) {
+  return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+}
+
+/** @param {number} y @param {number} m */
+function rt_month_days(y, m) {
+  if (m === 2) return rt_is_leap(y) ? 29 : 28;
+  return m === 4 || m === 6 || m === 9 || m === 11 ? 30 : 31;
+}
+
+/** @param {number} days */
+function rt_weekday(days) {
+  return rt_rem(days + 3, 7);
+}
+
+/** @param {number} n @param {number} width */
+function rt_pad0(n, width) {
+  return String(n).padStart(width, "0");
+}
+
+/** @param {number} year @param {number} month @param {number} day */
+function rt_check_date(year, month, day) {
+  if (year < 1 || year > 9999) throw `year ${year} is out of range (1 to 9999)`;
+  if (month < 1 || month > 12) throw `month ${month} is out of range (1 to 12)`;
+  const last = rt_month_days(year, month);
+  if (day < 1 || day > last) throw `day ${day} is out of range for ${rt_pad0(year, 4)}-${rt_pad0(month, 2)} (1 to ${last})`;
+}
+
+class RtDtCursor {
+  /** @param {string} text */
+  constructor(text) {
+    this.text = text;
+    this.chars = [...text];
+    this.at = 0; // a character index; positions in messages count bytes, which are the same for ASCII
+  }
+  peek() {
+    return this.chars[this.at];
+  }
+  /** @param {string} wanted */
+  unexpected(wanted) {
+    const c = this.peek();
+    const shown = rt_debug_str(this.text);
+    if (c !== undefined) {
+      const position = rt_slen(this.chars.slice(0, this.at).join("")) + 1;
+      return `unexpected ${rt_debug_char(c)} at position ${position} in ${shown}: expected ${wanted}`;
+    }
+    return `${shown} ends early: expected ${wanted}`;
+  }
+  /** @param {number} count @param {string} what */
+  digits(count, what) {
+    let value = 0;
+    for (let i = 0; i < count; i++) {
+      const c = this.peek();
+      if (c === undefined || c < "0" || c > "9") throw this.unexpected(what);
+      value = value * 10 + (c.charCodeAt(0) - 48);
+      this.at++;
+    }
+    return value;
+  }
+  /** @param {string} ch @param {string} what */
+  expect(ch, what) {
+    if (this.peek() !== ch) throw this.unexpected(what);
+    this.at++;
+  }
+  end() {
+    if (this.at !== this.chars.length) throw this.unexpected("the end of the text");
+  }
+}
+
+/** @param {RtDtCursor} c */
+function rt_parse_date_part(c) {
+  const year = c.digits(4, "a four-digit year");
+  c.expect("-", "`-`");
+  const month = c.digits(2, "a two-digit month");
+  c.expect("-", "`-`");
+  const day = c.digits(2, "a two-digit day");
+  rt_check_date(year, month, day);
+  return rt_days_from_civil(year, month, day);
+}
+
+/** RFC 3339 (with Viper's leniencies): [utc seconds, nano, offset]. @param {string} text */
+function rt_parse_datetime(text) {
+  const c = new RtDtCursor(text);
+  const days = rt_parse_date_part(c);
+  const sep = c.peek();
+  if (sep === "T" || sep === "t" || sep === " ") c.at++;
+  else throw c.unexpected("`T` or a space between the date and the time");
+  const hour = c.digits(2, "a two-digit hour");
+  c.expect(":", "`:`");
+  const minute = c.digits(2, "two-digit minutes");
+  let second = 0;
+  let nano = 0;
+  if (c.peek() === ":") {
+    c.at++;
+    second = c.digits(2, "two-digit seconds");
+    if (c.peek() === "." || c.peek() === ",") {
+      c.at++;
+      const start = c.at;
+      for (let d = c.peek(); d !== undefined && d >= "0" && d <= "9"; d = c.peek()) {
+        if (c.at - start === 9) throw c.unexpected("at most 9 digits of fractional seconds");
+        nano = nano * 10 + (d.charCodeAt(0) - 48);
+        c.at++;
+      }
+      if (c.at === start) throw c.unexpected("digits of fractional seconds");
+      nano *= 10 ** (9 - (c.at - start));
+    }
+  }
+  if (hour > 23) throw `hour ${hour} is out of range (0 to 23)`;
+  if (minute > 59) throw `minute ${minute} is out of range (0 to 59)`;
+  if (second > 60) throw `second ${second} is out of range (0 to 59)`;
+  let offset;
+  const z = c.peek();
+  if (z === "Z" || z === "z") {
+    c.at++;
+    offset = 0;
+  } else if (z === "+" || z === "-") {
+    c.at++;
+    const hours = c.digits(2, "a two-digit offset hour");
+    let minutes = 0;
+    let seconds = 0;
+    if (c.peek() === ":") {
+      c.at++;
+      minutes = c.digits(2, "two-digit offset minutes");
+      if (c.peek() === ":") {
+        c.at++;
+        seconds = c.digits(2, "two-digit offset seconds");
+      }
+    } else if (c.peek() !== undefined && c.peek() >= "0" && c.peek() <= "9") {
+      minutes = c.digits(2, "two-digit offset minutes");
+    }
+    if (hours > 23 || minutes > 59 || seconds > 59) throw `the offset in ${rt_debug_str(text)} is out of range`;
+    const total = hours * 3600 + minutes * 60 + seconds;
+    offset = z === "-" ? -total : total;
+  } else {
+    throw c.unexpected("`Z` or an offset such as `+01:00`");
+  }
+  c.end();
+  const local = days * RT_DAY + hour * 3600 + minute * 60 + second;
+  return [local - offset, nano, offset];
+}
+
+let rt_parsed = [false, 0, 0];
+
+/** Go's duration syntax: nanoseconds, or throws a message. @param {string} text */
+function rt_parse_duration(text) {
+  const invalid = (/** @type {string} */ why) => `invalid duration ${rt_debug_str(text)}: ${why}`;
+  let rest = text;
+  const negative = rest.startsWith("-");
+  if (negative || rest.startsWith("+")) rest = rest.slice(1);
+  if (rest === "0") return 0;
+  if (rest === "") throw invalid("expected a number and a unit, such as `30s` or `1h30m`");
+  const units = { ns: 1n, us: 1000n, "µs": 1000n, "μs": 1000n, ms: 1000000n, s: 1000000000n, m: 60000000000n, h: 3600000000000n };
+  let total = 0n;
+  while (rest !== "") {
+    const whole = /^[0-9]*/.exec(rest)[0];
+    rest = rest.slice(whole.length);
+    let fraction = "";
+    if (rest.startsWith(".")) {
+      fraction = /^[0-9]*/.exec(rest.slice(1))[0];
+      rest = rest.slice(1 + fraction.length);
+    }
+    if (whole === "" && fraction === "") throw invalid("expected a number");
+    const unitText = /^[^0-9.]*/.exec(rest)[0];
+    rest = rest.slice(unitText.length);
+    if (unitText === "") throw invalid("a number needs a unit (ns, us, ms, s, m or h)");
+    const unit = /** @type {any} */ (units)[unitText];
+    if (unit === undefined) throw invalid(`unknown unit \`${unitText}\` (use ns, us, ms, s, m or h)`);
+    let value = (whole === "" ? 0n : BigInt(whole)) * unit;
+    let scale = unit;
+    for (const digit of fraction) {
+      scale /= 10n;
+      if (scale === 0n) break;
+      value += BigInt(digit) * scale;
+    }
+    total += value;
+    if (total > 9223372036854775808n) throw invalid("too large");
+  }
+  if (negative) total = -total;
+  if (total > 9223372036854775807n || total < -9223372036854775808n) throw invalid("too large");
+  return Number(total);
+}
+
+/** @param {number} value @param {number} scale */
+function rt_push_decimal(value, scale) {
+  let out = String(Math.floor(value / scale));
+  const fraction = value % scale;
+  if (fraction > 0) out += "." + rt_pad0(fraction, Math.round(Math.log10(scale))).replace(/0+$/, "");
+  return out;
+}
+
+/** @param {number} ns */
+function rt_format_duration(ns) {
+  if (ns === 0) return "0s";
+  let out = ns < 0 ? "-" : "";
+  const u = Math.abs(ns);
+  if (u < 1e9) {
+    const [scale, unit] = u < 1e3 ? [1, "ns"] : u < 1e6 ? [1e3, "µs"] : [1e6, "ms"];
+    return out + rt_push_decimal(u, scale) + unit;
+  }
+  const hours = Math.floor(u / 3.6e12);
+  const minutes = Math.floor(u / 6e10) % 60;
+  const rest = u % 6e10;
+  if (hours > 0) out += hours + "h";
+  if (hours > 0 || minutes > 0) out += minutes + "m";
+  return out + rt_push_decimal(rest, 1e9) + "s";
+}
+
+/** @param {number} offset @param {boolean} colon */
+function rt_offset_text(offset, colon) {
+  const minutes = Math.floor(Math.abs(offset) / 60);
+  return (offset < 0 ? "-" : "+") + rt_pad0(Math.floor(minutes / 60), 2) + (colon ? ":" : "") + rt_pad0(minutes % 60, 2);
+}
+
+/** @param {number} seconds @param {number} nano @param {number} offset */
+function rt_format_iso(seconds, nano, offset) {
+  const local = seconds + offset;
+  const days = rt_div(local, RT_DAY);
+  const time = rt_rem(local, RT_DAY);
+  const [y, m, d] = rt_civil(days);
+  let out = `${rt_pad0(y, 4)}-${rt_pad0(m, 2)}-${rt_pad0(d, 2)}T${rt_pad0(Math.floor(time / 3600), 2)}:${rt_pad0(Math.floor(time / 60) % 60, 2)}:${rt_pad0(time % 60, 2)}`;
+  if (nano > 0) out += "." + rt_pad0(nano, 9).replace(/0+$/, "");
+  return out + (offset === 0 ? "Z" : rt_offset_text(offset, true));
+}
+
+const RT_DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const RT_MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** @param {number} seconds @param {number} nano @param {number} offset @param {string} abbrev @param {string} pattern */
+function rt_format_pattern(seconds, nano, offset, abbrev, pattern) {
+  const local = seconds + offset;
+  const days = rt_div(local, RT_DAY);
+  const time = rt_rem(local, RT_DAY);
+  const [y, m, d] = rt_civil(days);
+  let out = "";
+  const chars = [...pattern];
+  for (let i = 0; i < chars.length; i++) {
+    if (chars[i] !== "%") {
+      out += chars[i];
+      continue;
+    }
+    const directive = chars[++i];
+    switch (directive) {
+      case "Y": out += rt_pad0(y, 4); break;
+      case "m": out += rt_pad0(m, 2); break;
+      case "d": out += rt_pad0(d, 2); break;
+      case "H": out += rt_pad0(Math.floor(time / 3600), 2); break;
+      case "M": out += rt_pad0(Math.floor(time / 60) % 60, 2); break;
+      case "S": out += rt_pad0(time % 60, 2); break;
+      case "f": out += rt_pad0(Math.floor(nano / 1000), 6); break;
+      case "z": out += rt_offset_text(offset, false); break;
+      case "Z": out += abbrev; break;
+      case "a": out += RT_DAY_NAMES[rt_weekday(days)].slice(0, 3); break;
+      case "A": out += RT_DAY_NAMES[rt_weekday(days)]; break;
+      case "b": out += RT_MONTH_NAMES[m - 1].slice(0, 3); break;
+      case "B": out += RT_MONTH_NAMES[m - 1]; break;
+      case "j": out += rt_pad0(days - rt_days_from_civil(y, 1, 1) + 1, 3); break;
+      case "%": out += "%"; break;
+      case undefined:
+        throw `the format ${rt_debug_str(pattern)} ends with a lone \`%\`; write \`%%\` for a percent sign`;
+      default:
+        throw `unknown directive \`%${directive}\` in the format ${rt_debug_str(pattern)}; the directives are %Y %m %d %H %M %S %f %z %Z %a %A %b %B %j and %%`;
+    }
+  }
+  return out;
+}
+
+/* Time zones. A browser has no zoneinfo files, so offsets and abbreviations come from Intl. Where
+ * Intl has no abbreviation (it says "GMT+10:30"), the numeric form a TZif file uses is given
+ * instead ("+1030"), as Viper would read from the database. */
+
+/** @type {string[]} index 0 is UTC */
+const rt_zones = ["UTC"];
+/** @type {Map<string, Intl.DateTimeFormat>} */
+const rt_zone_formats = new Map();
+
+/** @param {string} name */
+function rt_zone_format(name) {
+  let f = rt_zone_formats.get(name);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone: name, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", era: "short",
+    });
+    rt_zone_formats.set(name, f);
+  }
+  return f;
+}
+
+/** The zone's offset from UTC, in seconds, at an instant. @param {string} name @param {number} seconds */
+function rt_zone_offset(name, seconds) {
+  const parts = rt_zone_format(name).formatToParts(new Date(seconds * 1000));
+  const get = (/** @type {string} */ type) => Number(parts.find((p) => p.type === type)?.value);
+  let year = get("year");
+  if (parts.find((p) => p.type === "era")?.value === "BC") year = 1 - year;
+  const local = rt_days_from_civil(year, get("month"), get("day")) * RT_DAY + get("hour") * 3600 + get("minute") * 60 + get("second");
+  return local - seconds;
+}
+
+/** @param {string} name @param {number} seconds */
+function rt_zone_abbrev(name, seconds) {
+  const date = new Date(seconds * 1000);
+  for (const locale of ["en-US", "en-GB"]) {
+    const part = new Intl.DateTimeFormat(locale, { timeZone: name, timeZoneName: "short" }).formatToParts(date).find((p) => p.type === "timeZoneName");
+    if (part && !/^(GMT|UTC)[+-]/.test(part.value)) return part.value;
+  }
+  const offset = rt_zone_offset(name, seconds);
+  const minutes = Math.floor(Math.abs(offset) / 60);
+  return (offset < 0 ? "-" : "+") + rt_pad0(Math.floor(minutes / 60), 2) + (minutes % 60 ? rt_pad0(minutes % 60, 2) : "");
+}
+
+/** @param {string} name @param {number} seconds */
+function rt_zone_is_dst(name, seconds) {
+  const [year] = rt_civil(rt_div(seconds, RT_DAY));
+  const jan = rt_zone_offset(name, rt_days_from_civil(year, 1, 1) * RT_DAY);
+  const jul = rt_zone_offset(name, rt_days_from_civil(year, 7, 1) * RT_DAY);
+  return jan !== jul && rt_zone_offset(name, seconds) > Math.min(jan, jul);
+}
+
+/** The offset that applies to a local time (seconds as if in UTC): for a time that happens
+ * twice, the earlier instant's; in a gap, the offset from before it. As Viper resolves it.
+ * @param {string} name @param {number} local */
+function rt_zone_resolve(name, local) {
+  const early = rt_zone_offset(name, local - RT_DAY);
+  const late = rt_zone_offset(name, local + RT_DAY);
+  const valid = (/** @type {number} */ offset) => rt_zone_offset(name, local - offset) === offset;
+  const a = valid(early);
+  const b = valid(late);
+  return a && b ? Math.max(early, late) : a ? early : b ? late : early;
+}
+
+/** @param {string} name */
+function rt_zone_register(name) {
+  const at = rt_zones.indexOf(name);
+  if (at > 0) return at;
+  rt_zones.push(name);
+  return rt_zones.length - 1;
+}
+
+const RT_DT_EXTERNS = {
+  lrt_dt_now_ns: () => Number(rt_now_ns_big()),
+  /** @param {number} ns @param {number} on */
+  lrt_dt_set_clock: (ns, on) => {
+    rt_fixed_clock = on ? ns : null;
+  },
+  /** @param {number} year @param {number} month @param {number} day */
+  lrt_dt_days: (year, month, day) => {
+    try {
+      rt_check_date(year, month, day);
+      return rt_days_from_civil(year, month, day);
+    } catch (message) {
+      rt_record_error(String(message));
+      return 0;
+    }
+  },
+  /** @param {number} days @param {number} part */
+  lrt_dt_civil: (days, part) => {
+    const [y, m, d] = rt_civil(days);
+    return [y, m, d, rt_weekday(days)][part] ?? days - rt_days_from_civil(y, 1, 1) + 1;
+  },
+  /** @param {string} text */
+  lrt_dt_parse: (text) => {
+    try {
+      const [seconds, nano, offset] = rt_parse_datetime(text);
+      rt_parsed = [true, nano, offset];
+      return seconds;
+    } catch (message) {
+      rt_parsed = [false, 0, 0];
+      rt_record_error(String(message));
+      return 0;
+    }
+  },
+  /** @param {number} part */
+  lrt_dt_parsed: (part) => (part === 0 ? rt_parsed[1] : part === 1 ? rt_parsed[2] : rt_parsed[0] ? 1 : 0),
+  /** @param {string} text */
+  lrt_dt_parse_date: (text) => {
+    try {
+      const c = new RtDtCursor(text);
+      const days = rt_parse_date_part(c);
+      c.end();
+      return days;
+    } catch (message) {
+      rt_record_error(String(message));
+      return 0;
+    }
+  },
+  /** @param {string} text */
+  lrt_dt_parse_duration: (text) => {
+    try {
+      return rt_parse_duration(text);
+    } catch (message) {
+      rt_record_error(String(message));
+      return 0;
+    }
+  },
+  lrt_dt_duration_str: rt_format_duration,
+  lrt_dt_format_iso: rt_format_iso,
+  /** @param {number} seconds @param {number} nano @param {number} offset @param {string} abbrev @param {string} pattern */
+  lrt_dt_format: (seconds, nano, offset, abbrev, pattern) => {
+    try {
+      return rt_format_pattern(seconds, nano, offset, abbrev, pattern);
+    } catch (message) {
+      rt_record_error(String(message));
+      return "";
+    }
+  },
+  /** @param {string} name */
+  lrt_tz_load: (name) => {
+    try {
+      rt_zone_format(name).format(0);
+      return rt_zone_register(name);
+    } catch {
+      rt_record_error(`unknown time zone ${rt_debug_str(name)}`);
+      return 0;
+    }
+  },
+  lrt_tz_local: () => {
+    const name = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return !name || name === "UTC" || name === "Etc/UTC" ? 0 : rt_zone_register(name);
+  },
+  /** @param {number} id @param {number} seconds */
+  lrt_tz_offset: (id, seconds) => (id === 0 ? 0 : rt_zone_offset(rt_zones[id], seconds)),
+  /** @param {number} id @param {number} seconds */
+  lrt_tz_abbrev: (id, seconds) => (id === 0 ? "UTC" : rt_zone_abbrev(rt_zones[id], seconds)),
+  /** @param {number} id @param {number} seconds */
+  lrt_tz_is_dst: (id, seconds) => (id !== 0 && rt_zone_is_dst(rt_zones[id], seconds) ? 1 : 0),
+  /** @param {number} id @param {number} local */
+  lrt_tz_resolve: (id, local) => (id === 0 ? 0 : rt_zone_resolve(rt_zones[id], local)),
+  /** @param {number} id */
+  lrt_tz_name: (id) => rt_zones[id] ?? "UTC",
+};
+
+/* ---- log: one line per message on standard error (the browser console) ---- */
+
+let rt_log_level = -1;
+let rt_log_json = false;
+
+/** @param {string} level */
+function rt_log_level_number(level) {
+  switch (level.toLowerCase()) {
+    case "debug": return 0;
+    case "info": return 1;
+    case "warn": case "warning": return 2;
+    case "error": return 3;
+    case "off": case "none": return 4;
+    default: return 1;
+  }
+}
+
+function rt_log_threshold() {
+  if (rt_log_level < 0) {
+    const env = rt_node ? process.env.FANG_LOG : undefined;
+    rt_log_level = env === undefined ? 1 : rt_log_level_number(env);
+  }
+  return rt_log_level;
+}
+
+/** @param {number} millis */
+function rt_log_timestamp(millis) {
+  return new Date(millis).toISOString();
+}
+
+/** @param {string} text */
+function rt_log_json_string(text) {
+  let out = '"';
+  for (const ch of text) {
+    const c = ch.codePointAt(0) || 0;
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (c < 0x20 || c === 0x7f) out += "\\u" + c.toString(16).padStart(4, "0");
+    else out += ch;
+  }
+  return out + '"';
+}
+
+/** @param {string} name @param {string} value */
+function rt_log_text_field(name, value) {
+  const odd = /[\s\p{Cc}="]/u;
+  let n = name === "" ? "_" : "";
+  for (const ch of name) n += odd.test(ch) ? "_" : ch;
+  return " " + n + "=" + (value === "" || odd.test(value) ? rt_log_json_string(value) : value);
+}
+
+/** @param {string} level @param {string} message @param {string} fields */
+function rt_log_write(level, message, fields) {
+  const number = rt_log_level_number(level);
+  if (number < rt_log_threshold()) return;
+  const parts = fields.split("\0");
+  /** @type {[string, string][]} */
+  const pairs = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) pairs.push([parts[i], parts[i + 1]]);
+  const time = rt_log_timestamp(Date.now());
+  let line;
+  if (rt_log_json) {
+    line = '{"time":"' + time + '","level":' + rt_log_json_string(level.toLowerCase()) + ',"msg":' + rt_log_json_string(message);
+    for (const [name, value] of pairs) {
+      const key = ["time", "level", "msg", "request_id", "trace_id", "span_id"].includes(name) ? "_" + name : name;
+      line += "," + rt_log_json_string(key) + ":" + rt_log_json_string(value);
+    }
+    line += "}";
+  } else {
+    line = time + " " + level.toUpperCase().padEnd(5) + " " + message;
+    for (const [name, value] of pairs) line += rt_log_text_field(name, value);
+  }
+  rt_flush();
+  rt_ewrite(line + "\n");
+}
+
+const RT_LOG_EXTERNS = {
+  /** @param {string} level @param {string} message */
+  lrt_log_write: (level, message) => rt_log_write(level, message, ""),
+  /** @param {string} level @param {string} message @param {string} fields */
+  lrt_log_write_fields: (level, message, fields) => rt_log_write(level, message, fields),
+  /** @param {string} level */
+  lrt_log_enabled: (level) => (rt_log_level_number(level) >= rt_log_threshold() ? 1 : 0),
+  /** @param {string} level */
+  lrt_log_set_level: (level) => {
+    rt_log_level = rt_log_level_number(level);
+  },
+  /** @param {string} format */
+  lrt_log_set_format: (format) => {
+    rt_log_json = format === "json";
+  },
+};
+
 /* ------------------------------------------------------------------ externs */
 
 /** Functions the prelude and standard library bind with `@extern`. Missing ones are not
  * available in the browser yet. @type {Record<string, (...args: any[]) => any>} */
 const RT_EXTERNS = {
+  ...RT_RE_EXTERNS,
+  ...RT_BYTES_EXTERNS,
+  ...RT_UUID_EXTERNS,
+  ...RT_LOG_EXTERNS,
+  ...RT_DT_EXTERNS,
+  // The last error, which reading clears, as in Viper.
+  lrt_io_error: () => {
+    const message = rt_last_error;
+    rt_last_error = "";
+    return message;
+  },
   lrt_panic: (message, where) => rt_panic(message, where),
   lrt_time_sleep: (seconds) => rt_sleep(seconds),
   lrt_time_monotonic: () => (rt_now_ms() - rt_clock_start) / 1000,

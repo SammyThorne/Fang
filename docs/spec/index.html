@@ -283,7 +283,7 @@ def main():
   <div class="tbl"><table><thead><tr><th>Area</th><th>Viper</th><th>Fang</th></tr></thead><tbody>
     <tr><td>Compiles to</td><td>Native executable via LLVM</td><td>JavaScript modules, CSS, HTML</td></tr>
     <tr><td>File extension</td><td><code>.vi</code></td><td><code>.fg</code>; <code>.vi</code> files can be imported</td></tr>
-    <tr><td><code>int</code></td><td>64-bit, wraps</td><td>53-bit safe range; debug builds panic on overflow. Send larger IDs as strings</td></tr>
+    <tr><td><code>int</code></td><td>64-bit, wraps</td><td>Exact up to ±2<sup>53</sup>−1; debug builds panic when a result is not exact. Send larger IDs as strings</td></tr>
     <tr><td><code>spawn</code>, <code>join</code></td><td>Fibers on many threads</td><td>Tasks on the browser's single thread</td></tr>
     <tr><td><code>Mutex</code>, <code>Atomic</code></td><td>Real locks</td><td>Allowed, nearly free; there is one thread</td></tr>
     <tr><td>Server modules</td><td><code>postgres</code>, <code>sqlite</code>, <code>os</code>, <code>io</code>, <code>redis</code>, <code>jobs</code>…</td><td>Compile error (<a href="#compiler-errors">F0305</a>)</td></tr>
@@ -1326,14 +1326,14 @@ Store(S()) / use[S]()                   # shared state
     <tr><td><code>json</code></td><td><code>encode</code>, <code>decode[T]</code>, <code>parse</code>, <code>Value</code></td></tr>
     <tr><td><code>time</code>, <code>datetime</code></td><td>Clocks, timers (<code>every</code>, <code>after</code>), formatting</td></tr>
     <tr><td><code>storage</code></td><td><code>local</code> and <code>session</code> browser storage, typed</td></tr>
-    <tr><td><code>re</code>, <code>uuid</code>, <code>log</code></td><td>Same as Viper</td></tr>
+    <tr><td><code>re</code>, <code>uuid</code>, <code>log</code>, <code>datetime</code></td><td>Same as Viper, with these differences: <code>re</code> matching is not linear-time in the browser, so don't compile patterns that users type; time zones come from the browser's own data; <code>log</code> writes to the console</td></tr>
   </tbody></table></div>
 </section>
 
 <section id="js-mapping">
   <h2>How Fang maps to JavaScript</h2>
   <div class="tbl"><table><thead><tr><th>Fang</th><th>JavaScript</th><th>Notes</th></tr></thead><tbody>
-    <tr><td><code>int</code>, <code>float</code></td><td><code>number</code></td><td><code>int</code> panics outside ±2<sup>53</sup> in debug builds</td></tr>
+    <tr><td><code>int</code>, <code>float</code></td><td><code>number</code></td><td>Debug builds panic when an <code>int</code> result is not exact (always exact within ±2<sup>53</sup>−1)</td></tr>
     <tr><td>JSON integers</td><td><code>number</code></td><td>Decoding a larger integer than ±2<sup>53</sup>−1 into an <code>int</code> is an error; <code>json.parse</code> keeps it as a <code>Float</code></td></tr>
     <tr><td><code>str</code></td><td><code>string</code></td><td><code>len</code> and slices count UTF-8 bytes</td></tr>
     <tr><td><code>list</code>, <code>dict</code>, <code>set</code></td><td><code>Array</code>, <code>Map</code>, <code>Set</code></td><td>Tracked when held in state</td></tr>

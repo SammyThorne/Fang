@@ -20,9 +20,16 @@ impl Gen<'_> {
         )
     }
 
-    /// Debug builds check that an `int` result is exact.
-    fn checked(&self, ty: Ty, js: String) -> String {
-        if self.debug && matches!(self.kind(ty), TyKind::Int) { format!("rt_ci({js})") } else { js }
+    /// An `int` operation; debug builds check that its result is exact (decision F7).
+    fn int_op(&self, ty: Ty, op: &str, a: &str, b: &str) -> String {
+        if self.debug && matches!(self.kind(ty), TyKind::Int) {
+            return format!("rt_ci(\"{op}\", {a}, {b})");
+        }
+        match op {
+            "neg" => format!("(-{a})"),
+            "**" => format!("({a} ** {b})"),
+            _ => format!("({a} {op} {b})"),
+        }
     }
 
     fn args(&mut self, args: &[Expr]) -> String {
@@ -79,7 +86,7 @@ impl Gen<'_> {
             ExprKind::Unary { op, operand } => {
                 let x = self.expr(operand);
                 match op {
-                    UnaryOp::IntNeg => self.checked(e.ty, format!("(-{x})")),
+                    UnaryOp::IntNeg => self.int_op(e.ty, "neg", &x, "0"),
                     UnaryOp::FloatNeg => format!("(-{x})"),
                     UnaryOp::Not => format!("(!{x})"),
                     UnaryOp::IntInvert => format!("(-{x} - 1)"),
@@ -325,12 +332,15 @@ impl Gen<'_> {
         let (a, b) = (self.expr(lhs), self.expr(rhs));
         let at = || self.where_(e.span);
         match op {
-            IntAdd => self.checked(e.ty, format!("({a} + {b})")),
-            IntSub => self.checked(e.ty, format!("({a} - {b})")),
-            IntMul => self.checked(e.ty, format!("({a} * {b})")),
+            IntAdd => self.int_op(e.ty, "+", &a, &b),
+            IntSub => self.int_op(e.ty, "-", &a, &b),
+            IntMul => self.int_op(e.ty, "*", &a, &b),
             IntFloorDiv => format!("rt_floordiv({a}, {b}, {})", at()),
             IntMod => format!("rt_mod({a}, {b}, {})", at()),
-            IntPow => self.checked(e.ty, format!("rt_ipow({a}, {b}, {})", at())),
+            IntPow => {
+                let checked = self.debug && matches!(self.kind(e.ty), TyKind::Int);
+                format!("rt_ipow({a}, {b}, {}, {checked})", at())
+            }
             IntAnd => format!("rt_bits(\"&\", {a}, {b})"),
             IntOr => format!("rt_bits(\"|\", {a}, {b})"),
             IntXor => format!("rt_bits(\"^\", {a}, {b})"),

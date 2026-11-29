@@ -48,7 +48,8 @@ The Viper compiler keeps its own records in `docs/08-decisions-and-risks.md` in 
 - Markup is strict: every tag closes.
 
 ### F7: Number and string semantics in JS (2026-11-29)
-- `int` maps to JS `number`. Viper's `int` wraps at 64 bits; Fang's is exact up to ±2^53−1. Debug builds panic outside that range; release builds don't check.
+- `int` maps to JS `number`. Viper's `int` wraps at 64 bits; Fang's is exact up to ±2^53−1.
+- **Refined (Phase 1 close):** debug builds panic when an `int` result is *not exact*, rather than whenever it leaves ±2^53−1. Results inside the range are always exact. Larger ones are compared with the exact BigInt answer, so a one-year `datetime.Duration` (3.15×10^16 ns, stored exactly) works, and 2^53 + 1 panics. Release builds don't check.
 - **Correction (P1.10):** the original plan said `i64`/`u64` map to `BigInt`. Viper's source shows that `i64` is another name for `int`, so it can't. All integer types are JS numbers. JSON decoding refuses integers it can't hold exactly (F19).
 - `str` maps to JS `string`, but `len` and slicing use UTF-8 byte offsets like Viper, with an ASCII fast path. Shared validation code then gives the same answers on both sides.
 - The differential conformance suite (Phase 1) avoids overflow cases and documents this gap.
@@ -148,3 +149,20 @@ The Viper compiler keeps its own records in `docs/08-decisions-and-risks.md` in 
 - **Typed decoding.** Decoding an integer outside ±(2^53 − 1) into an `int` field is a decode error naming the limit, instead of rounding silently. IDs that size should be strings in the API.
 - **`json.Value`.** `json.parse` keeps such an integer as the nearest `Float`, so parsing arbitrary JSON still works.
 - **JSONTestSuite** (commit `1ef36fa`) gives the same result as Viper: 95/95 `y_` accepted, 188/188 `n_` rejected, and 6 of 35 `i_` accepted. `tests/conformance/README.md` says how to run it.
+
+### F20: Standard library modules in the browser (2026-11-29, Phase 1 close)
+These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `datetime` and `time` modules, ported in `runtime/src/rt.js`. Viper's own `.lang` sources are reused unchanged.
+- **`re`.** Patterns are translated from Viper's (Rust's) syntax to a JS `RegExp` with the `u` flag:
+  - `(?P<name>…)` becomes `(?<name>…)`; `\d` and `\w` stay Unicode-aware; `(?i)`-style flags work at the start
+  - look-around and backreferences stay errors, as in Viper
+  - positions are UTF-8 byte offsets
+
+  **Difference:** Viper guarantees linear-time matching, which makes patterns from users safe. A JS `RegExp` backtracks, so a hostile pattern can take exponential time. The spec says so: don't compile patterns from users in the browser.
+- **`bytes`.** Data kept in a `str` may be invalid UTF-8. A byte that isn't part of valid UTF-8 is held as the lone code unit U+DC80 + byte, like Python's "surrogateescape". `len`, slicing, equality and `decode()` treat it as one byte.
+- **`datetime`.**
+  - Calendar maths, the RFC 3339, date and duration parsers, and the formatter are ported, with Viper's messages word for word.
+  - Time zones come from the browser's `Intl` data instead of TZif files, so `TZDIR` has no effect. Where `Intl` has no abbreviation, the numeric form a TZif file uses (`+1030`) is given.
+  - Viper's `dates_and_times.vi` (214 lines, run with `TZ=Europe/London`) matches exactly.
+- **`uuid`.** v4 and v7 (same counter scheme as Viper) use `crypto.getRandomValues`; parse error messages match.
+- **`log`.** Same line format, levels and JSON mode as Viper, written to standard error (the console in a browser). The level comes from `FANG_LOG`. Request and trace ids don't apply in the browser.
+- **Task stack overflow.** As in Viper, it ends the whole program with status 101. The message doesn't name a stack-size variable, since JS tasks share one stack.

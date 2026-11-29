@@ -15,7 +15,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | Phase | Title | Needs | Size | Status |
 |---|---|---|---|---|
 | [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done, except P0.2 and the P0.4 skeleton (deferred to Phase 2, F16) |
-| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | in progress (2026-11-29): all tasks done; left: the `re`/`datetime`/`uuid`/`log`/`bytes` externs |
+| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | done (see the handoff log, 2026-11-29) |
 | [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | not started |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | not started |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | not started |
@@ -53,6 +53,28 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 ## Handoff log
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
+
+### 2026-11-29: Phase 1 done
+
+**Done**
+- `re`, `bytes`, `uuid`, `log` and `datetime` are ported (decision F20).
+- Four more Viper programs match: `regex.vi`, `raw_strings.vi`, `bytes.vi` and `dates_and_times.vi`, the last with every time-zone case. The shared suite now has 56 of Viper's 99 programs.
+- The other 43 are server-only (38), 64-bit integers (4, F7, plus `json_reader.vi` for F19), or a task stack overflow message naming a Viper setting (1). See `tests/shared/EXCLUDED.md`.
+- The test harness and `scripts/refresh-shared.sh` now support `# env:` lines.
+- `tests/run/stdlib_modules.fg` covers `uuid`, `log`, and `re` on non-ASCII text.
+- The debug `int` check now panics only on inexact results (F7, refined).
+
+**Phase 1 exit criteria**
+- [x] Every task's acceptance line holds.
+- [x] The differential suite passes, with exclusions documented.
+- [x] Generated code uses no `eval` or `new Function` (test `no_eval_in_output`).
+- [x] The spec matches what was built: `#values`, `#js-mapping` and `#async` were updated as each task landed.
+
+**What Phase 2 should know**
+- **Start with P0.2.** It was deferred (F16): the upstream `Dialect` switch in the Viper repo, followed by the markup f-string parser (P2.1). Both change `new_language`, so read "Upstream changes" in AGENTS.md first.
+- Type descriptors (`td()` in `crates/fang_codegen_js/src/lib.rs`) are the runtime's view of types. Markup will need its own descriptors or a parallel structure.
+- `fang run` executes in Node. DOM tests will need a DOM shim (happy-dom, pinned) or Playwright (Phase 2 decides).
+
 
 ### 2026-11-29: P1.10 JSON
 

@@ -1,10 +1,15 @@
-# `int` is exact up to ±(2**53 - 1) in Fang; debug builds panic outside that range (decision F7).
+# `int` is exact up to ±(2**53 - 1) in Fang. Beyond that, debug builds panic when a result is
+# not exact (decision F7): 2**53 is exact, 2**53 + 1 is not.
 # debug-only: release builds do not check int overflow
 # expect: 9007199254740991
+# expect: 9007199254740992
+# expect: 31536000000000000
 # expect-exit: 101
-# expect-stderr: panic: integer overflow
+# expect-stderr: panic: integer overflow: the result of this `+` is not exact
 
 def main():
     big = 9007199254740991
     print(big)
     print(big + 1)
+    print(365 * 24 * 3600 * 1_000_000_000)
+    print(big + 2)

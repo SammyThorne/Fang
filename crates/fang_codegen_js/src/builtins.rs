@@ -158,7 +158,7 @@ impl Gen<'_> {
             Sum => {
                 let start = a.get(1).cloned().unwrap_or_else(|| "0".into());
                 match self.kind(e.ty) {
-                    TyKind::Int if self.debug => format!("rt_ci({}.reduce((s, x) => s + x, {start}))", arg(0)),
+                    TyKind::Int if self.debug => format!("rt_ci_sum({}, {start})", arg(0)),
                     _ => format!("{}.reduce((s, x) => s + x, {start})", arg(0)),
                 }
             }

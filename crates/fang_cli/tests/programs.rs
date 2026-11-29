@@ -4,7 +4,8 @@
 //!   in debug and release builds. Its standard output must equal the `# expect:` comment lines,
 //!   in order; `# expect-exit:` gives the exit status (default 0) and every `# expect-stderr:`
 //!   line must appear in standard error. Same format as Viper's `tests/run`, plus
-//!   `# debug-only: <reason>` for checks that only debug builds make.
+//!   `# debug-only: <reason>` for checks that only debug builds make. `# env: NAME=value` sets an
+//!   environment variable for the run.
 //! - `tests/ui/*.<ext>`: each program is checked, and the compiler's standard error must equal
 //!   the `.stderr` file next to it. Set `FANG_BLESS` (see `fang_names::env_var`) to rewrite the
 //!   `.stderr` files from the current output.
@@ -42,6 +43,8 @@ struct Expectations {
     exit: i32,
     stderr: Vec<String>,
     args: Vec<String>,
+    /// `# env: NAME=value` lines.
+    env: Vec<(String, String)>,
     /// `# debug-only:` (with a reason): the behaviour is a debug-build check (decision F7).
     debug_only: bool,
 }
@@ -59,6 +62,11 @@ fn expectations(source: &str) -> Expectations {
         exit: directive("# expect-exit:").first().map_or(0, |code| code.trim().parse().expect("exit code")),
         stderr: directive("# expect-stderr:"),
         args: directive("# args:").iter().flat_map(|line| line.split_whitespace().map(String::from)).collect(),
+        env: directive("# env:")
+            .iter()
+            .map(|line| line.split_once('=').expect("# env: NAME=value"))
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect(),
         debug_only: !directive("# debug-only:").is_empty(),
     }
 }
@@ -74,6 +82,7 @@ fn run_all(files: Vec<String>) {
             }
             let mut command = Command::new(compiler());
             command.arg("run").arg(program).args(&expected.args).current_dir(repo_root());
+            command.envs(expected.env.iter().map(|(name, value)| (name, value)));
             if release {
                 command.env(env_var("RELEASE"), "1");
             }

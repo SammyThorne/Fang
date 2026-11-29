@@ -1,0 +1,39 @@
+# The standard library modules ported in Phase 1: uuid, log, and re on non-ASCII text.
+# expect: v4 36 4 True
+# expect: v7 36 7 True
+# expect: 123e4567-e89b-12d3-a456-426614174000
+# expect: error: expected a hex digit at position 1, found `x`
+# expect: error: a UUID is 36 characters (8-4-4-4-12 hex digits with hyphens), not 3
+# expect: round trip True
+# expect: café 3 13
+# expect: ['١٢', '34']
+# expect: done
+# expect-stderr: INFO  saved order order=42 customer="Ann Lee"
+# expect-stderr: WARN  disk low
+
+import log
+import re
+import uuid
+
+def main():
+    a = uuid.v4()
+    print("v4", len(str(a)), str(a)[14:15], uuid.parse(str(a)).unwrap() == a)
+    b = uuid.v7()
+    c = uuid.v7()
+    print("v7", len(str(b)), str(b)[14:15], str(b) < str(c))
+    print(uuid.parse("123E4567-E89B-12D3-A456-426614174000").unwrap())
+    match uuid.parse("x23e4567-e89b-12d3-a456-426614174000"):
+        case Ok(_): print("ok?")
+        case Err(e): print("error:", e.message())
+    match uuid.parse("abc"):
+        case Ok(_): print("ok?")
+        case Err(e): print("error:", e.message())
+    print("round trip", uuid.from_bytes(a.bytes()).unwrap() == a)
+    # Positions are UTF-8 byte offsets, as in Viper; \d matches any decimal digit.
+    m = re.compile("(café) (\\w+)").unwrap().find("au café noir").unwrap()
+    print(m.group(1).unwrap(), m.start, m.end)
+    print([x.text for x in re.compile("\\d+").unwrap().find_all("١٢ and 34")])
+    log.info("saved order", {"order": "42", "customer": "Ann Lee"})
+    log.debug("not shown at the default level")
+    log.warn("disk low")
+    print("done")

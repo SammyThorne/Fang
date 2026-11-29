@@ -6,12 +6,12 @@ Today Fang loads Viper's own `.lang` sources for these modules (through `lang_se
 
 | Module | Status | Reason |
 |---|---|---|
-| `json` | browser, port in progress (P1.10) | Pure data. Encode and decode run on the runtime's type descriptors |
-| `re` | browser, externs to port | Maps to JS `RegExp`, with care for Viper's syntax |
-| `time` | browser, externs to port | `monotonic` and `now` map to `performance.now()` and `Date.now()`; `sleep` suspends (P1.9) |
-| `datetime` | browser, externs to port | Pure computation plus the local time zone from `Intl` |
-| `uuid` | browser, externs to port | `crypto.randomUUID()` and `crypto.getRandomValues` |
-| `log` | browser, externs to port | Writes to `console` |
+| `json` | browser, ported (F19) | Viper's codec; JSONTestSuite matches Viper's results |
+| `re` | browser, ported (F20) | Translated to JS `RegExp`. Not linear-time in the browser: don't compile patterns from users |
+| `time` | browser, ported (P1.9) | `sleep` suspends the task; `monotonic` uses `performance.now()` |
+| `datetime` | browser, ported (F20) | Time zones from `Intl` instead of TZif files |
+| `uuid` | browser, ported (F20) | v4 and v7 with `crypto.getRandomValues` |
+| `log` | browser, ported (F20) | Viper's line format, to standard error or the console |
 | `http` | client part only (Phase 4) | `get`, `fetch` and `decode_json` map to `fetch`. The server (`Server`, routes, `serve`) is server-only |
 | `crypto` | server-only until reviewed | Hashing could map to `crypto.subtle`, but it's asynchronous and some algorithms differ; review before allowing |
 | `template` | server-only | Fang has markup f-strings instead (Phase 2) |
