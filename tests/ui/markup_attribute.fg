@@ -1,0 +1,5 @@
+def Link(id: int) -> StaticHtml:
+    return f"<a href=\"/u/{id}\">x</a>"
+
+def main():
+    print(Link(1))

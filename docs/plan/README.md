@@ -14,9 +14,9 @@ Update this table when you start or finish a phase. A phase may start only when 
 
 | Phase | Title | Needs | Size | Status |
 |---|---|---|---|---|
-| [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done, except P0.2 and the P0.4 skeleton (deferred to Phase 2, F16) |
+| [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done (P0.2 on Viper's unpushed `fang-dialect` branch, F22) |
 | [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | done (see the handoff log, 2026-11-29) |
-| [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | not started |
+| [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | in progress (2026-11-29): P2.1, P2.4 done; P2.3 mostly; P2.2, P2.5 tests, P2.6 left |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | not started |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | not started |
 | [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | not started |
@@ -53,6 +53,33 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 ## Handoff log
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
+
+### 2026-11-29: Phase 2 started (paused part-way through)
+
+**Done**
+- **P0.2 upstream.** On Viper's `fang-dialect` branch (commit `06ad2a7`, not pushed): `Dialect::Fang`, the Fang prelude, the markup parser, the markup rewrite, and the codes `F0100`–`F0302`, documented in Viper's `docs/errors.md` and `docs/03`. Viper's behaviour is unchanged (F22).
+- **P2.1** markup parsing: strict tags, attributes, entities, JSX whitespace.
+- **P2.3 (most of it):**
+  - element names checked (F0200)
+  - props checked as call arguments
+  - `StaticHtml` purity (F0302)
+  - boolean attributes need a `bool`
+  - values that can't go in markup (F0300)
+- **P2.4** rendering to text, with escaping, a URL check and `unsafe_html`. `tests/run/markup.fg` covers the spec's examples and an XSS set.
+- **Fang's stdlib.** A first module, `fang`, with `mount` (which prints outside a browser) and `render`.
+- **Fang uses `Dialect::Fang`.** `FANG_DIALECT=viper` checks as Viper does, for comparing against Viper's goldens.
+
+**Deviations**
+- `Node` is gone; children are `list[Html]` (F21).
+- Markup is rewritten into prelude calls instead of a new HIR node (F22).
+
+**Left in Phase 2**
+- P2.2 attribute data and per-element attribute checking.
+- `W0901`.
+- P2.5: run the DOM rendering, after the user approves downloading happy-dom or a test browser.
+- P2.6: `dom.*` element structs.
+- Push Viper's branch and bump the pinned rev. **This needs the user.**
+
 
 ### 2026-11-29: Phase 1 done
 

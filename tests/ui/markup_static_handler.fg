@@ -1,0 +1,8 @@
+def go():
+    pass
+
+def Like() -> StaticHtml:
+    return f"<button on:click={go}>Like</button>"
+
+def main():
+    print(Like())

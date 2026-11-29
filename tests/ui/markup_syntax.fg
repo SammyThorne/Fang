@@ -1,0 +1,5 @@
+def Page() -> StaticHtml:
+    return f"<div><span></div>"
+
+def main():
+    print(Page())

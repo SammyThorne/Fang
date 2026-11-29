@@ -13,6 +13,17 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The language's own standard library modules (`stdlib/` in this repository), found before
+/// Viper's.
+const STDLIB: &[(&str, &str)] = &[("fang", include_str!("../../../stdlib/fang.lang"))];
+
+fn stdlib_source(name: &str) -> Option<(String, &'static str)> {
+    if let Some((_, source)) = STDLIB.iter().find(|(n, _)| *n == name) {
+        return Some((format!("<stdlib>/{name}.lang"), source));
+    }
+    lang_sema::stdlib::source(name).map(|source| (lang_sema::stdlib::display_name(name), source))
+}
+
 pub struct LoadedModule {
     pub name: String,
     pub ast: ast::Module,
@@ -72,7 +83,7 @@ impl Loader<'_> {
         let span: Span = import.path[0].span.to(import.path.last().expect("a path").span);
         match self.states.get(&name) {
             Some(State::Done) => return,
-            Some(State::Loading) if self.stack.len() == 1 && lang_sema::stdlib::source(&name).is_some() => {
+            Some(State::Loading) if self.stack.len() == 1 && stdlib_source(&name).is_some() => {
                 self.diags.push(
                     Diagnostic::error(
                         codes::IMPORT_CYCLE,
@@ -120,9 +131,9 @@ impl Loader<'_> {
                     return;
                 }
             }
-        } else if let Some(source) = lang_sema::stdlib::source(&name) {
+        } else if let Some((display, source)) = stdlib_source(&name) {
             stdlib = true;
-            (lang_sema::stdlib::display_name(&name), source.to_string())
+            (display, source.to_string())
         } else {
             self.diags.push(
                 Diagnostic::error(

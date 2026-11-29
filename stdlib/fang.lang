@@ -1,0 +1,20 @@
+"""
+The `fang` module: putting markup in the page.
+
+    from fang import mount
+
+    def main():
+        mount("#app", HelloWorld("Ada"))
+
+Outside a browser (`fang run`, tests), `mount` prints the HTML instead.
+"""
+
+@extern("lrt_mount")
+pub def mount(selector: str, node: Html)
+
+@extern("lrt_h_render")
+def render_raw(node: Html) -> str
+
+pub def render(node: Html) -> str:
+    """The HTML of markup, as text: what a server sends."""
+    return render_raw(node)

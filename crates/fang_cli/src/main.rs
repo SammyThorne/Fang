@@ -124,7 +124,13 @@ fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<(hir::Program, Sou
         .iter()
         .map(|m| lang_sema::ModuleInput { name: m.name.clone(), ast: &m.ast, stdlib: m.stdlib })
         .collect();
-    let program = lang_sema::check_program(&inputs, &mut sources, &mut diags, "main");
+    // `FANG_DIALECT=viper` checks as Viper does: for comparing diagnostics with Viper's own
+    // goldens when the shared front end changes.
+    let dialect = match std::env::var(env_var("DIALECT")).as_deref() {
+        Ok("viper") => lang_sema::Dialect::Viper,
+        _ => lang_sema::Dialect::Fang,
+    };
+    let program = lang_sema::check_program_in(&inputs, &mut sources, &mut diags, "main", dialect);
     report(&display, &sources, &diags)?;
     let program = program.expect("the checker returns a program when it reports no errors");
     if emit == Some(Emit::Hir) {

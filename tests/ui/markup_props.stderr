@@ -1,0 +1,10 @@
+error[E0316]: `Price` has no parameter named `color`
+ --> tests/ui/markup_props.fg:5:12
+  |
+1 | def Price(amount: float) -> StaticHtml:
+  |     ----- `Price` is defined here
+  ...
+5 |     return f"<Price amount=\"cheap\" color=\"red\" />"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no such parameter
+
+error: could not compile `tests/ui/markup_props.fg` due to 1 error

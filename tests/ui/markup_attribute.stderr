@@ -1,0 +1,7 @@
+error[F0101]: a value inside quotes in `href="..."`: put the whole value in braces, `href={...}`, using an f-string for mixed text
+ --> tests/ui/markup_attribute.fg:2:12
+  |
+2 |     return f"<a href=\"/u/{id}\">x</a>"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ in this markup
+
+error: could not compile `tests/ui/markup_attribute.fg` due to 1 error

@@ -3019,11 +3019,137 @@ const RT_LOG_EXTERNS = {
   },
 };
 
+/* ------------------------------------------------------------------ markup (Phase 2)
+ * Markup f-strings are rewritten by the checker into calls of the Fang prelude's `__h_`
+ * functions, which build this tree:
+ *   { h: "el", tag, attrs: [name, value, ...], kids: [...] }   value null: left out;
+ *                                                               "\0": present, written bare
+ *   { h: "text", text }   { h: "frag", kids }   { h: "raw", html }   (from unsafe_html)
+ * Children arrive as `Node` trait objects ({ v, vt }); a value that is not a markup node is a
+ * user type implementing `Node`, shown as its `Display` text. Text and attribute values are
+ * escaped when rendered, so a hole can never add markup. */
+
+const RT_VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+
+/** A child as a markup node. @param {any} x */
+function rt_h_node(x) {
+  if (x && x.vt && !x.h) {
+    if (x.v && x.v.h) return x.v;
+    // A user type implementing Node: its Display text (Node's first required trait).
+    return { h: "text", text: String(x.vt[1][1](x.v)) };
+  }
+  return x;
+}
+
+/** @param {string} s */
+function rt_h_escape(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** @param {string} s */
+function rt_h_escape_attr(s) {
+  return rt_h_escape(s).replace(/"/g, "&quot;");
+}
+
+/** HTML text for a node. @param {any} node @returns {string} */
+function rt_h_render(node) {
+  node = rt_h_node(node);
+  switch (node.h) {
+    case "text":
+      return rt_h_escape(node.text);
+    case "raw":
+      return node.html;
+    case "frag":
+      return node.kids.map(rt_h_render).join("");
+    case "el": {
+      let out = "<" + node.tag;
+      for (let i = 0; i < node.attrs.length; i += 2) {
+        const value = node.attrs[i + 1];
+        if (value === null) continue;
+        out += " " + node.attrs[i] + (value === "\0" ? "" : '="' + rt_h_escape_attr(value) + '"');
+      }
+      out += ">";
+      if (RT_VOID.has(node.tag)) return out;
+      return out + node.kids.map(rt_h_render).join("") + "</" + node.tag + ">";
+    }
+    default:
+      return "";
+  }
+}
+
+/** DOM nodes for a node, in the browser. @param {any} node @param {Document} doc @returns {globalThis.Node} */
+function rt_h_dom(node, doc) {
+  node = rt_h_node(node);
+  switch (node.h) {
+    case "text":
+      return doc.createTextNode(node.text);
+    case "raw": {
+      const t = doc.createElement("template");
+      t.innerHTML = node.html;
+      return t.content;
+    }
+    case "frag": {
+      const f = doc.createDocumentFragment();
+      for (const kid of node.kids) f.appendChild(rt_h_dom(kid, doc));
+      return f;
+    }
+    default: {
+      const svg = node.tag === "svg" || node.svg;
+      const el = svg ? doc.createElementNS("http://www.w3.org/2000/svg", node.tag) : doc.createElement(node.tag);
+      for (let i = 0; i < node.attrs.length; i += 2) {
+        const value = node.attrs[i + 1];
+        if (value !== null) el.setAttribute(node.attrs[i], value === "\0" ? "" : value);
+      }
+      for (const kid of node.kids) {
+        const k = rt_h_node(kid);
+        if (svg && k.h === "el") k.svg = true;
+        el.appendChild(rt_h_dom(k, doc));
+      }
+      return el;
+    }
+  }
+}
+
+/** A URL from a hole: `javascript:` and `vbscript:` URLs, and `data:` URLs other than images,
+ * become `about:blank`. @param {string} url */
+function rt_h_url(url) {
+  const compact = url.replace(/[\u0000- ]/g, "").toLowerCase();
+  if (/^(javascript|vbscript):/.test(compact)) return "about:blank";
+  if (compact.startsWith("data:") && !/^data:image\/(png|gif|jpeg|webp|avif|bmp)[;,]/.test(compact)) return "about:blank";
+  return url;
+}
+
+const RT_MARKUP_EXTERNS = {
+  /** @param {string} tag @param {(string|null)[]} attrs @param {any[]} kids */
+  lrt_h_el: (tag, attrs, kids) => ({ h: "el", tag, attrs, kids: kids.map(rt_h_node) }),
+  /** @param {string} text */
+  lrt_h_text: (text) => ({ h: "text", text }),
+  /** @param {any[]} kids */
+  lrt_h_frag: (kids) => ({ h: "frag", kids: kids.map(rt_h_node) }),
+  lrt_h_render: rt_h_render,
+  lrt_h_url: rt_h_url,
+  /** @param {string} html */
+  lrt_unsafe_html: (html) => ({ h: "raw", html }),
+  /** `mount(selector, node)`: in a browser, the node replaces the element's content; elsewhere
+   * the HTML is printed. @param {string} selector @param {any} node */
+  lrt_mount: (selector, node) => {
+    const doc = typeof document !== "undefined" ? document : null;
+    if (!doc) {
+      rt_write(rt_h_render(node) + "\n");
+      return;
+    }
+    const target = doc.querySelector(selector);
+    if (!target) rt_panic(`mount(): nothing in the page matches ${rt_str_repr(selector)}`);
+    target.replaceChildren(rt_h_dom(node, doc));
+  },
+};
+
 /* ------------------------------------------------------------------ externs */
 
 /** Functions the prelude and standard library bind with `@extern`. Missing ones are not
  * available in the browser yet. @type {Record<string, (...args: any[]) => any>} */
 const RT_EXTERNS = {
+  ...RT_MARKUP_EXTERNS,
   ...RT_RE_EXTERNS,
   ...RT_BYTES_EXTERNS,
   ...RT_UUID_EXTERNS,

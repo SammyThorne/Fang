@@ -22,4 +22,8 @@ Today Fang loads Viper's own `.lang` sources for these modules (through `lang_se
 | `auth` | server-only | Sessions and OAuth run on the server; the browser reads `/api/me` (spec `#csrf`) |
 | `metrics`, `trace` | server-only | Server observability |
 
-Fang's own modules (`fang`, `fang.dom`, `fang.router`, `fang.testing`, browser `http`) start in Phase 2. P0.4's `stdlib/` skeleton is deferred to then (decision F16).
+Fang's own modules live in `stdlib/` and are found before Viper's:
+- **`fang`** (Phase 2): `mount(selector, html)` and `render(html)`.
+- **Still to come:** `fang.dom`, `fang.router`, `fang.testing`, and the browser `http` client.
+
+The markup types (`Html`, `StaticHtml`, `unsafe_html`) are in the Fang prelude, in Viper's `lang_sema/src/prelude_fang.lang`.

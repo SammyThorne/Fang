@@ -1,0 +1,9 @@
+error[F0302]: `StaticHtml` cannot contain `<Live>`, which gives `Html`
+ --> tests/ui/markup_static_contains_html.fg:5:12
+  |
+5 |     return f"<div><Live /></div>"
+  |            ^^^^^^^^^^^^^^^^^^^^^^ not static
+  |
+  = help: change the return type to `Html`
+
+error: could not compile `tests/ui/markup_static_contains_html.fg` due to 1 error

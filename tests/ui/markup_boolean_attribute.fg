@@ -1,0 +1,5 @@
+def Box(on: str) -> StaticHtml:
+    return f"<input type=\"checkbox\" checked={on} />"
+
+def main():
+    print(Box("yes"))

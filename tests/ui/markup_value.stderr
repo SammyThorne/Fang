@@ -1,0 +1,9 @@
+error[F0300]: a `def()` cannot be put in markup
+ --> tests/ui/markup_value.fg:2:18
+  |
+2 |     return f"<p>{main}</p>"
+  |                  ^^^^ not text or markup
+  |
+  = help: markup takes text (anything with `Display`), `StaticHtml`, `Html`, or a list or option of those
+
+error: could not compile `tests/ui/markup_value.fg` due to 1 error

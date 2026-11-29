@@ -1,0 +1,8 @@
+def Price(amount: float) -> StaticHtml:
+    return f"<span>{amount}</span>"
+
+def Page() -> StaticHtml:
+    return f"<Price amount=\"cheap\" color=\"red\" />"
+
+def main():
+    print(Page())

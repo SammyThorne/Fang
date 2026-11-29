@@ -1,0 +1,5 @@
+def Page() -> StaticHtml:
+    return f"<blink>old</blink>"
+
+def main():
+    print(Page())

@@ -113,7 +113,7 @@ The Viper compiler keeps its own records in `docs/08-decisions-and-risks.md` in 
 - `runtime/src/rt.js` is plain ES2022 with `// @ts-check` and JSDoc types. It has no npm dependencies and no build step, and the compiler inlines it with `include_str!`.
 - This defers F4's "TypeScript package". Moving to `.ts` source with a build step is fine once the runtime grows DOM code (Phase 3), as long as the compiler still inlines a single built file.
 
-### F16: The Viper dialect switch waits for Phase 2 (2026-11-29, Phase 0)
+### F16: The Viper dialect switch waits for Phase 2 (2026-11-29, Phase 0; done in Phase 2, see F22)
 - P0.2, the upstream `Dialect` setting, is deferred.
 - Phase 1 needs no upstream change. Fang's own loader (`crates/fang_cli/src/loader.rs`) finds `.fg` and `.vi` files and passes them to `lang_sema::check_program`, which never looks at extensions. The standard library comes from `lang_sema::stdlib`.
 - The dialect switch lands with the first Fang-only syntax, the markup f-strings (P2.1). The Fang `stdlib/` skeleton (P0.4) moves with it.
@@ -166,3 +166,23 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **`uuid`.** v4 and v7 (same counter scheme as Viper) use `crypto.getRandomValues`; parse error messages match.
 - **`log`.** Same line format, levels and JSON mode as Viper, written to standard error (the console in a browser). The level comes from `FANG_LOG`. Request and trace ids don't apply in the browser.
 - **Task stack overflow.** As in Viper, it ends the whole program with status 101. The message doesn't name a stack-size variable, since JS tasks share one stack.
+
+### F21: `Html` instead of a separate `Node` type (2026-11-29, Phase 2)
+- The spec had a `Node` trait for "anything renderable". The type that markup and components produce is now just `Html`: a trait in the Fang prelude, which `StaticHtml` implements. Children are `children: list[Html]`.
+- **Why:**
+  - Viper doesn't let a program redefine a prelude name, and programs often define their own `Node` (linked lists, trees). Three of Viper's shared test programs broke.
+  - `Node` added nothing over `Html`: text goes into holes through `Display` either way.
+- `StaticHtml` may contain only text and other `StaticHtml`. A value or component of type `Html` inside it is `F0302`, since it may not be static.
+- A component that takes children therefore returns `Html`, as the spec's `Card` already did.
+
+### F22: How markup f-strings are built (2026-11-29, Phase 2)
+- **Upstream.** In the Viper repo (branch `fang-dialect`, commit `06ad2a7`), `lang_sema::Dialect::Fang` appends `prelude_fang.lang` (`Html`, `StaticHtml`, `unsafe_html` and the `__h_` builder functions) and turns on markup f-strings. Viper's checking is unchanged: its front-end tests pass, and all 85 `tests/ui` goldens give the same diagnostics through the changed checker. Viper's end-to-end suite wasn't run, because this machine lacks LLVM 19's development files.
+- **Markup is rewritten, not added to HIR.** An f-string expected as `StaticHtml` or `Html` is parsed (`lang_syntax::markup`) and rewritten into ordinary calls: `__h_el(tag, [name, value, ...], [children])`, `__h_text(...)`, `__h_frag(...)`. A component tag becomes `Card(prop=..., children=[...])`. The rewritten code is checked as usual, so props get normal argument checks. HIR, Viper's code generator and Fang's code generator are untouched; the runtime implements the `__h_` functions.
+- **Holes.** Each hole's type, learnt by checking it quietly first, decides how it goes in: text, markup, or a list or option of either. F-strings inside a hole's lists, comprehensions or conditionals are markup too.
+- **Escaping and rendering.** The runtime builds a small tree and escapes text and attribute values when rendering. A URL attribute from a hole is sanitised: `javascript:`, `vbscript:` and non-image `data:` URLs become `about:blank`. A boolean attribute that is present is written bare (`checked`).
+- **Not yet built:**
+  - per-element attribute checking (P2.2 data); only element names are checked
+  - `W0901`
+  - the `dom.*` element structs (P2.6)
+  - DOM rendering tests (P2.5). The DOM code exists (`rt_h_dom`, `mount` in a browser) but hasn't been run; it needs a DOM in tests (happy-dom or a browser), which means a download.
+- **Until the Viper branch is pushed** and the pinned `rev` bumped, building Fang needs `../new_language` on `fang-dialect` and the local Cargo patch (`docs/building.md`).

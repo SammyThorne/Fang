@@ -38,7 +38,13 @@ Debug builds check `int` overflow (decision F7). Set `FANG_RELEASE=1` to build w
 
 The front-end crates come from [SammyThorne/new_language](https://github.com/SammyThorne/new_language), pinned by `rev` in the root `Cargo.toml`.
 
-**To work against a local Viper checkout** (for tasks marked [upstream]): clone it next to this repository as `../new_language`, then add the following to the root `Cargo.toml` without committing it:
+**Right now (Phase 2):** Fang needs Viper's `fang-dialect` branch (decision F22), which isn't pushed yet. To build:
+1. Check out that branch in `../new_language`.
+2. Put the patch below in `.cargo/config.toml`, which is git-ignored.
+
+Once the branch is on GitHub, bump `rev` and drop the patch.
+
+**To work against a local Viper checkout** (for tasks marked [upstream]): clone it next to this repository as `../new_language`, then add the following to `.cargo/config.toml` (git-ignored), or to the root `Cargo.toml` without committing it:
 
 ```toml
 [patch."https://github.com/SammyThorne/new_language"]

@@ -1,0 +1,67 @@
+# Markup f-strings (Phase 2), rendered to text: the spec's examples, then the escaping rules.
+# expect: <p>Hello, Ada!</p>
+# expect: <header><h1>Shop</h1><span class="price">19.50 USD</span></header>
+# expect: <section class="card"><h2>Welcome</h2><p>Signed in as Ada.</p><button>Go</button></section>
+# expect: <ul class="menu"><li><a href="/">Home</a></li><li><a href="/about">About</a></li></ul>
+# expect: <p>2 items</p><p>none</p>
+# expect: <input type="checkbox" checked><input type="checkbox">
+# expect: <p>Point(x=1, y=2) 3.14 &amp; &lt;b&gt;</p>
+# expect: <div><b>raw</b> &lt;b&gt;escaped&lt;/b&gt;</div>
+# expect: <p>&lt;script&gt;alert(1)&lt;/script&gt;</p>
+# expect: <p title="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">x</p>
+# expect: <a href="about:blank">1</a><a href="about:blank">2</a><a href="about:blank">3</a><a href="data:image/png;base64,AAAA">4</a><a href="/ok?a=1&amp;b=2">5</a>
+# expect: <img src="/a.png" alt="">
+
+from fang import mount, render
+
+def HelloWorld(name: str) -> StaticHtml:
+    return f"<p>Hello, {name}!</p>"
+
+def Price(amount: float, currency: str = "USD") -> StaticHtml:
+    return f"<span class=\"price\">{amount:,.2f} {currency}</span>"
+
+def Header(title: str) -> StaticHtml:
+    return f"""
+    <header>
+        <h1>{title}</h1>
+        <Price amount={19.5} />
+    </header>
+    """
+
+def Card(title: str, children: list[Html] = []) -> Html:
+    return f"""
+    <section class="card">
+        <h2>{title}</h2>
+        {children}
+    </section>
+    """
+
+def Menu(links: list[tuple[str, str]]) -> StaticHtml:
+    return f"<ul class=\"menu\">{[f'<li><a href={u}>{t}</a></li>' for t, u in links]}</ul>"
+
+def Count(items: list[str]) -> StaticHtml:
+    return f"<p>{len(items)} items</p>{f'<p>none</p>' if len(items) > 5 else f'<p>none</p>'}"
+
+@derive(Display)
+struct Point:
+    x: int
+    y: int
+
+def main():
+    mount("#app", HelloWorld("Ada"))
+    print(Header("Shop"))
+    print(render(f"<Card title=\"Welcome\"><p>Signed in as Ada.</p><button>Go</button></Card>"))
+    print(Menu([("Home", "/"), ("About", "/about")]))
+    print(Count(["a", "b"]))
+    on = True
+    print(render(f"<input type=\"checkbox\" checked={on} /><input type=\"checkbox\" checked={not on} />"))
+    pi = 3.14159
+    print(render(f"<p>{Point(1, 2)} {pi:.2f} &amp; {'<b>'}</p>"))
+    print(render(f"<div>{unsafe_html('<b>raw</b>')} {'<b>escaped</b>'}</div>"))
+    # Cross-site scripting: holes never add markup.
+    payload = "<script>alert(1)</script>"
+    print(render(f"<p>{payload}</p>"))
+    print(render(f"<p title={'\"><script>alert(1)</script>'}>x</p>"))
+    urls = ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,<script>", "data:image/png;base64,AAAA", "/ok?a=1&b=2"]
+    print(render(f"{[f'<a href={u}>{i + 1}</a>' for i, u in enumerate(urls)]}"))
+    print(render(f"<img src=\"/a.png\" alt=\"\" />"))

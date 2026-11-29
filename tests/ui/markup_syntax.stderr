@@ -1,0 +1,7 @@
+error[F0100]: `</div>` closes `<span>`; close `<span>` first
+ --> tests/ui/markup_syntax.fg:2:12
+  |
+2 |     return f"<div><span></div>"
+  |            ^^^^^^^^^^^^^^^^^^^^ in this markup
+
+error: could not compile `tests/ui/markup_syntax.fg` due to 1 error

@@ -1,0 +1,8 @@
+def Live() -> Html:
+    return f"<b>x</b>"
+
+def Page() -> StaticHtml:
+    return f"<div><Live /></div>"
+
+def main():
+    print(Page())
