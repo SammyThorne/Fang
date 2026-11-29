@@ -73,7 +73,7 @@ impl Gen<'_> {
             ExprKind::Call { func, args } => {
                 let f = self.fname(*func);
                 let a = self.args(args);
-                format!("{f}({a})")
+                self.call_of(*func, format!("{f}({a})"))
             }
             ExprKind::Builtin { op, args } => self.builtin(*op, args, e),
             ExprKind::Unary { op, operand } => {
@@ -182,7 +182,13 @@ impl Gen<'_> {
                 let steps: String = path.iter().map(|p| format!("[{}]", p + 1)).collect();
                 let slot = 1 + self.p.traits[trait_id.0].supertraits.len() + method;
                 let comma = if a.is_empty() { "" } else { ", " };
-                format!("((r) => r.vt{steps}[{slot}](r.v{comma}{a}))({r})")
+                // Arguments are evaluated outside the arrow function, where `await` is allowed.
+                let call = format!("((r, ...a) => r.vt{steps}[{slot}](r.v, ...a))({r}{comma}{a})");
+                if self.suspension.dyn_methods.contains(&(*trait_id, *method)) && self.is_async() {
+                    format!("(await {call})")
+                } else {
+                    call
+                }
             }
             ExprKind::Try { value, conversion } => {
                 self.uses_try = true;
@@ -220,7 +226,11 @@ impl Gen<'_> {
             ExprKind::CallValue { callee, args } => {
                 let c = self.expr(callee);
                 let a = self.args(args);
-                format!("({c})({a})")
+                if self.suspension.values && self.is_async() {
+                    format!("(await ({c})({a}))")
+                } else {
+                    format!("({c})({a})")
+                }
             }
             ExprKind::Spawn { func, callee, args } => {
                 let a = self.args(args);
@@ -242,7 +252,11 @@ impl Gen<'_> {
                 self.line(&format!("return {v};"));
                 let body = std::mem::replace(&mut self.out, saved);
                 self.indent = saved_indent;
-                format!("(() => {{\n{body}}})()")
+                if self.is_async() {
+                    format!("(await (async () => {{\n{body}}})())")
+                } else {
+                    format!("(() => {{\n{body}}})()")
+                }
             }
         }
     }

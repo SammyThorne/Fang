@@ -126,3 +126,39 @@ fn ui_diagnostics() {
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
+
+/// The program part of the output, after the inlined runtime.
+fn program_js(program: &str) -> String {
+    let output =
+        Command::new(compiler()).args(["build", program, "--emit=js"]).current_dir(repo_root()).output().unwrap();
+    assert!(output.status.success(), "{program} did not build: {}", String::from_utf8_lossy(&output.stderr));
+    let js = String::from_utf8(output.stdout).unwrap();
+    let start = js.find("------ program */").expect("the program marker");
+    js[start..].to_string()
+}
+
+/// Suspension inference (P1.9) makes only waiting functions `async`: a program without tasks
+/// has none, and in one with tasks exactly the waiting functions are.
+#[test]
+fn async_only_where_needed() {
+    let sync = program_js(&format!("tests/run/basics.{SOURCE_EXTENSION}"));
+    assert!(!sync.contains("async ") && !sync.contains("await "), "basics has no waiting code:\n{sync}");
+    let tasks = program_js(&format!("tests/run/tasks.{SOURCE_EXTENSION}"));
+    let mut async_fns: Vec<&str> =
+        tasks.lines().filter_map(|l| l.strip_prefix("async function ")).map(|l| l.split('(').next().unwrap()).collect();
+    async_fns.sort();
+    let names: Vec<String> = async_fns.iter().map(|n| n.rsplit_once('_').unwrap().0.to_string()).collect();
+    for expected in ["pinger", "ponger", "slow_double", "apply", "total", "send_one", "main", "Slow_run", "Gate_exit"] {
+        assert!(names.iter().any(|n| n == expected), "{expected} should be async: {names:?}");
+    }
+    assert!(!names.iter().any(|n| n == "Gate_enter"), "Gate.enter does not wait: {names:?}");
+}
+
+/// Generated code never builds code from strings (P1 exit criterion; CSP, docs/spec #js-mapping).
+#[test]
+fn no_eval_in_output() {
+    for program in programs("tests/run", SOURCE_EXTENSION) {
+        let js = program_js(&program);
+        assert!(!js.contains("eval(") && !js.contains("new Function"), "{program} uses eval or new Function");
+    }
+}

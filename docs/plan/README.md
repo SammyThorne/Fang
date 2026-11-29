@@ -15,7 +15,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | Phase | Title | Needs | Size | Status |
 |---|---|---|---|---|
 | [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done, except P0.2 and the P0.4 skeleton (deferred to Phase 2, F16) |
-| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | in progress (2026-11-29): P1.1–P1.8, P1.11, P1.12 done; P1.9, P1.10 partial |
+| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | in progress (2026-11-29): P1.1–P1.9, P1.11, P1.12 done; P1.10 partial |
 | [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | not started |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | not started |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | not started |
@@ -54,6 +54,25 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
+### 2026-11-29: P1.9 suspension inference done
+
+**Done**
+- `crates/fang_codegen_js/src/suspend.rs` finds the functions that can wait, and the code generator emits exactly those as `async`, with `await` at their call sites (decision F18).
+- The runtime's tasks, channels and mutexes are promise-based. `time.sleep`, `time.monotonic` and `time.now` are ported.
+- `task_panic.vi`, `worker_pool.vi` and `shared_counter.vi` now match Viper, so the shared suite has 49 programs.
+- New Fang tests:
+  - `tests/run/tasks.fg`: suspending closures, trait methods, comprehensions, `with` exits, unbuffered channels
+  - `tests/run/deadlock.fg`
+  - `async_only_where_needed`, and the P1 `no_eval_in_output` check
+
+**What the next agent should know**
+- Waiting externs are listed in `suspend::WAITING_EXTERNS`. Add to it when porting any extern that returns a promise.
+- Sort keys and user `Display`/`Eq`/`Ord` methods must not suspend (F18).
+- **Left in Phase 1:**
+  - P1.10, the JSON port
+  - the `re`, `datetime`, `uuid`, `log` and `bytes` externs
+
+
 ### 2026-11-29: Phases 0 and 1 (paused part-way through Phase 1)
 
 **Done**
@@ -91,12 +110,11 @@ Newest first. One entry per finished or paused phase: date, phase, final commit,
 - Tasks run to completion when spawned until P1.9.
 
 **Left in Phase 1**
-- **P1.9:** real suspension inference: functions that wait become `async`, and `spawn`/`join`/channels become promise-backed. Until then, `tests/shared/EXCLUDED.md` lists the 3 programs that need it.
+- **P1.9:** done in the next entry.
 - **P1.10:**
   - build `json.JsonError` values (the program's `json` field in HIR gives its struct id) instead of strings
   - decode `json.Value`
   - port Viper's JSON reader messages from `lang_rt/src/json.rs` so the 4 JSON programs match
 - **Externs to port:** `re` (`lrt_re_*`), `time`, `datetime`, `uuid`, `log`, `bytes`.
-- **Not yet checked:** that the generated code never uses `eval` or `new Function` (it doesn't today; add a test).
 
 **Re-running Viper's programs.** `scripts/refresh-shared.sh <viper checkout>` reports which Viper programs match. Add `--copy` to copy the passing ones into `tests/shared/`.

@@ -116,6 +116,22 @@ The Viper compiler keeps its own records in `docs/08-decisions-and-risks.md` in 
 - Phase 1 needs no upstream change. Fang's own loader (`crates/fang_cli/src/loader.rs`) finds `.fg` and `.vi` files and passes them to `lang_sema::check_program`, which never looks at extensions. The standard library comes from `lang_sema::stdlib`.
 - The dialect switch lands with the first Fang-only syntax, the markup f-strings (P2.1). The Fang `stdlib/` skeleton (P0.4) moves with it.
 
-### F17: Tasks run to completion until suspension inference lands (2026-11-29, Phase 1)
+### F17: Tasks run to completion until suspension inference lands (2026-11-29, Phase 1; superseded by F18)
 - Until P1.9, `spawn` runs the task's function immediately and keeps its result, and channels are plain queues.
 - Programs whose tasks must interleave (a receive that waits for a later send) panic with a message saying so. Three Viper programs are excluded for this reason (`tests/shared/EXCLUDED.md`).
+
+### F18: How suspension inference works (2026-11-29, P1.9)
+- **Which functions are `async`.** A function is emitted `async function` when it can reach a waiting operation:
+  - `join` or `join_timeout`
+  - a channel `send` or `recv`, or `for x in channel`
+  - `mutex.lock()`
+  - an extern in the waiting list: today only `lrt_time_sleep`
+  - a direct call, iterator `next`, or `with` exit that suspends
+
+  Its call sites `await` it. A program with no tasks has no `async` or `await`, which a test checks.
+- **Calls through values and traits.** Calls through function values aren't traced to their targets: if any function used as a value suspends, every such call `await`s, and those calling functions become `async`. Calls through trait objects `await` when any implementation of that method suspends.
+- **Tasks and channels.** A task is a promise, started on the next microtask turn, so `spawn` returns at once and tasks interleave at their waits.
+  - A task panic prints `panic in task N: …` and ends only that task. Joining it panics, as in Viper.
+  - Channels and mutexes keep queues of waiting promises. An unbuffered channel (capacity 0) makes a send wait for its receiver.
+  - When `main` is still waiting and Node has nothing left to run, the program panics with a deadlock message and exits with status 101.
+- **Not covered.** A sort key, or a user `Display`/`Eq`/`Ord` method, that suspends: the runtime calls these synchronously. Viper programs rarely do this. Fixing it needs async versions of those runtime helpers.

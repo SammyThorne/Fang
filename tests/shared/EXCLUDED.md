@@ -1,6 +1,6 @@
 # Viper programs not in the shared suite
 
-The shared suite (`tests/shared/*.vi`) is Viper's `tests/run` at commit `7341c57`. Each program is copied unchanged, except that `tests/run/` in `# expect-stderr:` paths becomes `tests/shared/`. 46 of Viper's 99 programs run under Fang with identical output and exit status. The other 53 are listed below with the reason, grouped by what would bring them in.
+The shared suite (`tests/shared/*.vi`) is Viper's `tests/run` at commit `7341c57`. Each program is copied unchanged, except that `tests/run/` in `# expect-stderr:` paths becomes `tests/shared/`. 49 of Viper's 99 programs run under Fang with identical output and exit status. The other 50 are listed below with the reason, grouped by what would bring them in.
 
 Re-check this list whenever Viper's pinned rev is bumped or a Phase 1 task lands. See `README.md` for how.
 
@@ -9,7 +9,6 @@ Re-check this list whenever Viper's pinned rev is bumped or a Phase 1 task lands
 | Program | Why | Brought in by |
 |---|---|---|
 | `json_dynamic.vi`, `json_reader.vi`, `json_roundtrip.vi`, `sets_more.vi` | The `json` module's error type, `json.Value`, and Viper's exact JSON error messages are not ported yet | P1.10 |
-| `task_panic.vi`, `worker_pool.vi`, `shared_counter.vi` | Need tasks that really interleave, plus `time.sleep`/`time.monotonic` | P1.9 (and `time` externs) |
 | `raw_strings.vi`, `regex.vi` | The `re` module's externs (`lrt_re_*`) are not ported | P1.3 follow-up: port `re` |
 | `bytes.vi` | `bytes` externs (`lrt_bytes_*`) need a byte-array representation | P1.3 follow-up |
 

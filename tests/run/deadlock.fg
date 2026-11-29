@@ -1,0 +1,10 @@
+# main waits on a channel that nothing will ever send on.
+# expect: waiting
+# expect-exit: 101
+# expect-stderr: panic: deadlock: main is waiting, and no task can run
+
+def main():
+    ch = Channel[int](1)
+    print("waiting")
+    _ = ch.recv()
+    print("not reached")

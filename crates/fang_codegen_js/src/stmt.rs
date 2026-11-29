@@ -102,23 +102,31 @@ impl Gen<'_> {
             Stmt::Continue => self.line("continue;"),
             Stmt::With { object, exit, body } => {
                 let obj = self.local(*object);
-                self.line("try {");
-                self.nested(body);
-                self.line("} finally {");
                 match exit {
                     WithExit::Method(f) => {
-                        let f = self.fname(*f);
-                        self.line(&format!("  {f}({obj});"));
+                        let call = self.call_of(*f, format!("{}({obj})", self.fname(*f)));
+                        self.line("try {");
+                        self.nested(body);
+                        self.line("} finally {");
+                        self.line(&format!("  {call};"));
+                        self.line("}");
                     }
                     WithExit::Unlock { value } => {
+                        // The guarded value is written back only when the block ends without a
+                        // panic; the lock is released either way (Viper, milestone 10).
+                        let failure = self.fresh("failure");
+                        self.line(&format!("let {failure} = null;"));
+                        self.line("try {");
+                        self.nested(body);
+                        self.line(&format!("}} catch ($x) {{ {failure} = $x; throw $x; }} finally {{"));
                         if let Some(value) = value {
                             let v = self.local(*value);
-                            self.line(&format!("  {obj}.value = {v};"));
+                            self.line(&format!("  if (!({failure} instanceof RtPanic)) {obj}.value = {v};"));
                         }
-                        self.line(&format!("  {obj}.locked = false;"));
+                        self.line(&format!("  {obj}.unlock();"));
+                        self.line("}");
                     }
                 }
-                self.line("}");
             }
         }
     }
@@ -179,10 +187,12 @@ impl Gen<'_> {
             }
             LoopSource::Iterator { iterator, next } => {
                 let (it, n) = (self.fresh("it"), self.fresh("n"));
+                let next_id = next;
                 let next = self.fname(*next);
                 let iterator = self.expr(iterator);
                 self.line(&format!("for (const {it} = {iterator}; ; ) {{"));
-                self.line(&format!("  const {n} = {next}({it});"));
+                let call = self.call_of(*next_id, format!("{next}({it})"));
+                self.line(&format!("  const {n} = {call};"));
                 self.line(&format!("  if ({n} === null) break;"));
                 self.bind_target(target, &n);
             }
@@ -190,7 +200,7 @@ impl Gen<'_> {
                 let (c, n) = (self.fresh("ch"), self.fresh("n"));
                 let ch = self.expr(ch);
                 self.line(&format!("for (const {c} = {ch}; ; ) {{"));
-                self.line(&format!("  const {n} = {c}.recv();"));
+                self.line(&format!("  const {n} = await {c}.recv();"));
                 self.line(&format!("  if ({n} === null) break;"));
                 self.bind_target(target, &n);
             }

@@ -13,6 +13,7 @@
 mod builtins;
 mod expr;
 mod stmt;
+mod suspend;
 
 use lang_diag::{SourceMap, Span};
 use lang_sema::hir::{self, FuncId, LocalId, Program};
@@ -42,6 +43,7 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
         vt_decls: String::new(),
         vt_fills: String::new(),
         f: None,
+        suspension: suspend::analyze(program),
         tmp: 0,
         indent: 0,
         uses_try: false,
@@ -89,6 +91,8 @@ pub(crate) struct Gen<'a> {
     vt_fills: String,
     /// The function being generated.
     pub(crate) f: Option<FuncId>,
+    /// Which functions are emitted `async` (P1.9).
+    pub(crate) suspension: suspend::Suspension,
     tmp: usize,
     pub(crate) indent: usize,
     /// The function being generated contains `?`, so its body catches the early return.
@@ -163,6 +167,16 @@ impl<'a> Gen<'a> {
 
     pub(crate) fn struct_class(&self, id: lang_sema::types::StructId) -> String {
         format!("S_{}", ident(&self.p.structs[id.0].name, id.0))
+    }
+
+    /// Whether the function being generated is `async`.
+    pub(crate) fn is_async(&self) -> bool {
+        self.f.is_some_and(|f| self.suspension.functions.contains(&f))
+    }
+
+    /// `await`, when calling a function that suspends.
+    pub(crate) fn call_of(&self, callee: FuncId, call: String) -> String {
+        if self.suspension.functions.contains(&callee) { format!("(await {call})") } else { call }
     }
 
     pub(crate) fn func(&self) -> &'a hir::Function {
@@ -243,7 +257,8 @@ impl<'a> Gen<'a> {
         for &param in &def.params {
             params.push(ident(&def.locals[param.0].name, param.0));
         }
-        let _ = writeln!(self.out, "function {name}({}) {{", params.join(", "));
+        let keyword = if self.is_async() { "async function" } else { "function" };
+        let _ = writeln!(self.out, "{keyword} {name}({}) {{", params.join(", "));
         if let Some(symbol) = &def.extern_symbol {
             let args: Vec<String> = def.params.iter().map(|p| ident(&def.locals[p.0].name, p.0)).collect();
             let _ = writeln!(self.out, "  return rt_extern({}, [{}]);\n}}\n", lit(symbol), args.join(", "));

@@ -188,18 +188,22 @@ impl Gen<'_> {
                 }
             }
             Input => "rt_input()".into(),
-            TaskJoin => format!("{}.join()", arg(0)),
-            // `T?` of a task whose value is `None` prints as `True` once it has finished.
-            TaskJoinTimeout => format!("({0}.done ? {0}.join() ?? true : null)", arg(0)),
+            TaskJoin => format!("(await {}.join({at}))", arg(0)),
+            TaskJoinTimeout => {
+                // For a task with no value, `join_timeout` says whether it finished (a `bool`).
+                let finished_only = matches!(self.kind(e.ty), TyKind::Bool)
+                    || matches!(self.kind(e.ty), TyKind::Option(inner) if matches!(self.kind(*inner), TyKind::None));
+                format!("(await {}.join_timeout({}, {finished_only}, {at}))", arg(0), arg(1))
+            }
             TaskIsDone => format!("{}.done", arg(0)),
             TaskPanicked => format!("{}.panicked", arg(0)),
             ChannelNew => format!("new RtChannel({})", a.first().cloned().unwrap_or_else(|| "0".into())),
-            ChannelSend => format!("{}.send({})", arg(0), arg(1)),
-            ChannelRecv => format!("{}.recv()", arg(0)),
+            ChannelSend => format!("(await {}.send({}, {at}))", arg(0), arg(1)),
+            ChannelRecv => format!("(await {}.recv())", arg(0)),
             ChannelTryRecv => format!("{}.try_recv()", arg(0)),
             ChannelClose => format!("{}.close()", arg(0)),
-            MutexNew => format!("{{ value: {}, locked: false }}", arg(0)),
-            MutexLock => format!("rt_lock({})", arg(0)),
+            MutexNew => format!("new RtMutex({})", arg(0)),
+            MutexLock => format!("(await {}.lock())", arg(0)),
             GuardGet => format!("{}.value", arg(0)),
             AtomicNew => format!("{{ value: {} }}", arg(0)),
             AtomicGet => format!("{}.value", arg(0)),

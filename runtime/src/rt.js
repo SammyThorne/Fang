@@ -56,17 +56,21 @@ function rt_ewrite(text) {
   else console.error(text);
 }
 
-/** Run `main`. A panic prints its message and ends the program with status 101.
+/** Run `main`, which is `async` when it waits (P1.9). A panic prints its message and ends the
+ * program with status 101; a main that is still waiting when nothing else can run is a deadlock.
  * @param {() => any} main @param {any} [resultTd] the type descriptor when main returns a Result */
 function rt_main(main, resultTd) {
-  try {
-    const result = main();
+  let finished = false;
+  const done = (/** @type {any} */ result) => {
+    finished = true;
     rt_flush();
     if (resultTd && result && result.ok === false) {
       rt_ewrite("error: " + rt_error_text(result.e, resultTd.err) + "\n");
       if (rt_node) process.exitCode = 1;
     }
-  } catch (error) {
+  };
+  const fail = (/** @type {any} */ error) => {
+    finished = true;
     rt_flush();
     if (error instanceof RtPanic) {
       rt_ewrite("panic: " + error.message + "\n" + (error.where ? "  --> " + error.where + "\n" : ""));
@@ -77,7 +81,27 @@ function rt_main(main, resultTd) {
     } else {
       throw error;
     }
+  };
+  let result;
+  try {
+    result = main();
+  } catch (error) {
+    fail(error);
+    return;
   }
+  if (!(result instanceof Promise)) {
+    done(result);
+    return;
+  }
+  if (rt_node) {
+    process.once("beforeExit", () => {
+      if (finished) return;
+      rt_flush();
+      rt_ewrite("panic: deadlock: main is waiting, and no task can run\n");
+      process.exitCode = 101;
+    });
+  }
+  result.then(done, fail);
 }
 
 /** `?`: an early return through any number of expression levels, caught by the function. */
@@ -388,8 +412,7 @@ function rt_show(v, td, repr) {
     case "str":
       return repr ? rt_str_repr(v) : v;
     case "opt":
-      if (v === null) return "None";
-      return td.inner.k === "none" ? "True" : rt_show(v, td.inner, repr);
+      return v === null ? "None" : rt_show(v, td.inner, repr);
     case "res":
       return v.ok ? "Ok(" + rt_show(v.v, td.ok, true) + ")" : "Err(" + rt_show(v.e, td.err, true) + ")";
     case "tuple":
@@ -914,58 +937,159 @@ function rt_parse_float(text, ParseError) {
   return { ok: false, e: new ParseError(text, "float") };
 }
 
-/* ------------------------------------------------------------------ tasks and channels
- * Phase 1 stage 1: tasks run to completion when spawned, on the one thread. Suspension
- * inference (P1.9) replaces this with promise-backed tasks. */
+/* ------------------------------------------------------------------ tasks, channels, mutexes
+ * Tasks are promises on the one JavaScript thread (P1.9, decision F8). A task starts on a later
+ * turn of the microtask queue, so `spawn` returns at once; tasks interleave wherever one of them
+ * waits (join, channel send/receive, lock, sleep). */
+
+let rt_task_ids = 0;
 
 class RtTask {
   /** @param {() => any} body */
   constructor(body) {
+    this.id = ++rt_task_ids;
     this.done = false;
     this.panicked = false;
     /** @type {any} */
     this.result = undefined;
-    try {
-      this.result = body();
-    } catch (error) {
-      if (!(error instanceof RtPanic)) throw error;
-      this.panicked = true;
-      this.error = error;
-      rt_ewrite("panic: " + error.message + "\n");
-    }
-    this.done = true;
+    this.promise = Promise.resolve()
+      .then(body)
+      .then(
+        (value) => {
+          this.result = value;
+          this.done = true;
+        },
+        (error) => {
+          this.done = true;
+          if (!(error instanceof RtPanic)) throw error;
+          // A panic ends only this task (Viper, milestone 10); joining it panics.
+          this.panicked = true;
+          rt_flush();
+          rt_ewrite(`panic in task ${this.id}: ${error.message}` + (error.where ? `\n  --> ${error.where}` : "") + "\n");
+        },
+      );
   }
-  join() {
-    if (this.panicked) rt_panic("joined a task that panicked");
+  /** @param {string} [where] */
+  async join(where) {
+    await this.promise;
+    if (this.panicked) rt_panic("joined a task that panicked", where);
     return this.result;
+  }
+  /** The value, or None if the task is still running after `seconds`. For a task with no value,
+   * whether it finished. @param {number} seconds @param {boolean} finishedOnly @param {string} [where] */
+  async join_timeout(seconds, finishedOnly, where) {
+    if (!this.done) {
+      let timer;
+      const timeout = new Promise((resolve) => (timer = setTimeout(resolve, Math.max(0, seconds * 1000))));
+      await Promise.race([this.promise, timeout]);
+      clearTimeout(timer);
+    }
+    if (!this.done) return finishedOnly ? false : null;
+    if (this.panicked) rt_panic("joined a task that panicked", where);
+    return finishedOnly ? true : this.result;
+  }
+}
+
+/** Resolvers waiting for a condition, woken in order. */
+class RtWaiters {
+  constructor() {
+    /** @type {(() => void)[]} */
+    this.queue = [];
+  }
+  wait() {
+    return new Promise((/** @type {(value?: any) => void} */ resolve) => this.queue.push(resolve));
+  }
+  wakeOne() {
+    const w = this.queue.shift();
+    if (w) w();
+  }
+  wakeAll() {
+    const ws = this.queue.splice(0);
+    for (const w of ws) w();
   }
 }
 
 class RtChannel {
-  /** @param {number} capacity */
+  /** A channel with room for `capacity` values; 0 means a send waits for its receiver.
+   * @param {number} capacity */
   constructor(capacity) {
-    this.capacity = capacity;
+    this.capacity = Math.max(0, capacity);
     /** @type {any[]} */
     this.items = [];
     this.closed = false;
+    this.receivers = new RtWaiters();
+    this.senders = new RtWaiters();
+    this.taken = 0;
   }
-  /** @param {any} v */
-  send(v) {
-    if (this.closed) rt_panic("send on a closed channel");
+  /** @param {any} v @param {string} [where] */
+  async send(v, where) {
+    while (!this.closed && this.capacity > 0 && this.items.length >= this.capacity) await this.senders.wait();
+    if (this.closed) rt_panic("send on a closed channel", where);
     this.items.push(v);
+    this.receivers.wakeOne();
+    if (this.capacity === 0) {
+      // Unbuffered: wait until a receiver has taken this value.
+      const target = this.taken + this.items.length;
+      while (this.taken < target && !this.closed) await this.senders.wait();
+    }
   }
-  recv() {
-    if (this.items.length > 0) return this.items.shift();
-    if (this.closed) return null;
-    rt_panic("receive on an empty channel would wait forever (tasks run to completion in this build)");
+  /** The next value, or None once the channel is closed and empty. */
+  async recv() {
+    while (this.items.length === 0 && !this.closed) await this.receivers.wait();
+    if (this.items.length === 0) return null;
+    return this.take();
   }
   try_recv() {
-    return this.items.length > 0 ? this.items.shift() : null;
+    return this.items.length > 0 ? this.take() : null;
+  }
+  take() {
+    const v = this.items.shift();
+    this.taken++;
+    this.senders.wakeAll();
+    return v;
   }
   close() {
     this.closed = true;
+    this.receivers.wakeAll();
+    this.senders.wakeAll();
   }
 }
+
+class RtMutex {
+  /** @param {any} value */
+  constructor(value) {
+    this.value = value;
+    this.locked = false;
+    this.waiters = new RtWaiters();
+  }
+  /** Wait for the lock; the guard is the mutex itself. */
+  async lock() {
+    while (this.locked) await this.waiters.wait();
+    this.locked = true;
+    return this;
+  }
+  unlock() {
+    this.locked = false;
+    this.waiters.wakeOne();
+  }
+}
+
+/** The monotonic clock, in milliseconds. */
+function rt_now_ms() {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+/** `time.sleep(seconds)`. Timers can fire a little early by the monotonic clock, so wait again
+ * until the full time has passed, as Viper's sleep guarantees. */
+async function rt_sleep(/** @type {number} */ seconds) {
+  if (!(seconds > 0)) return;
+  const end = rt_now_ms() + Math.min(seconds, 1e9) * 1000;
+  for (let left = end - rt_now_ms(); left > 0; left = end - rt_now_ms()) {
+    await new Promise((resolve) => setTimeout(resolve, Math.ceil(left)));
+  }
+}
+
+const rt_clock_start = rt_now_ms();
 
 /* ------------------------------------------------------------------ JSON (decision F7: i64 as text) */
 
@@ -1233,12 +1357,6 @@ function rt_input() {
   return line === "" ? null : line;
 }
 
-/** @param {any} m */
-function rt_lock(m) {
-  m.locked = true;
-  return m;
-}
-
 /** @param {any} a @param {number} expected @param {number} next */
 function rt_cas(a, expected, next) {
   if (a.value !== expected) return false;
@@ -1252,6 +1370,9 @@ function rt_cas(a, expected, next) {
  * available in the browser yet. @type {Record<string, (...args: any[]) => any>} */
 const RT_EXTERNS = {
   lrt_panic: (message, where) => rt_panic(message, where),
+  lrt_time_sleep: (seconds) => rt_sleep(seconds),
+  lrt_time_monotonic: () => (rt_now_ms() - rt_clock_start) / 1000,
+  lrt_time_now: () => Date.now() / 1000,
   lrt_str_count: (text, sub) => (sub === "" ? [...text].length + 1 : text.split(sub).length - 1),
   lrt_str_rfind: (text, sub) => rt_srfind(text, sub),
   lrt_str_title: (text) => text.replace(/[A-Za-z]+/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase()),

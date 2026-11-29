@@ -977,7 +977,11 @@ impl NoteList:
             case Err(e): self.error = e.message()
         self.saving = False</code></pre>
   <ul class="points">
-    <li><b>What waits:</b> <code>http.*</code>, <code>time.sleep</code>, <code>task.join()</code>, <code>channel.recv()</code>, and any function that calls one of them.</li>
+    <li><b>What waits:</b> <code>http.*</code>, <code>time.sleep</code>, <code>task.join()</code> and <code>join_timeout()</code>, <code>channel.send()</code> and <code>recv()</code>, <code>for x in channel</code>, <code>mutex.lock()</code>, and any function that calls one of them. That includes calls through a function value, when some function used as a value waits, and calls through a trait object, when some implementation of that method waits.</li>
+    <li><b>Tasks take turns at their waits.</b> <code>spawn</code> returns at once, and the new task starts the next time the current code waits. A channel made with <code>Channel[T](0)</code> makes each <code>send</code> wait until a receiver takes the value.</li>
+    <li><b>A panic in a task ends only that task.</b> It prints <code>panic in task N: …</code>, and joining the task panics in the joiner. A <code>with mutex.lock() as v:</code> block writes <code>v</code> back only when it ends without a panic, and always releases the lock.</li>
+    <li><b>Waiting forever is reported.</b> If the program is waiting and no task can run, it ends with <code>panic: deadlock: main is waiting, and no task can run</code> and status 101.</li>
+    <li><b>Some callbacks must not wait:</b> a <code>sort(key=…)</code> key, and <code>to_str</code>, <code>eq</code> or <code>cmp</code> methods. These are called while printing, comparing or sorting, which cannot pause.</li>
     <li><b>The page stays live while waiting.</b> Updates before the wait (<code>saving = True</code>) are shown straight away.</li>
     <li><b>Run things side by side</b> with <code>spawn</code>: <code>a = spawn api.user(1)</code>, <code>b = spawn api.notes()</code>, then <code>a.join()</code> and <code>b.join()</code>.</li>
     <li><b><code>render</code> and methods it calls may not wait</b> (F0303). Use a <code>Resource</code>.</li>
