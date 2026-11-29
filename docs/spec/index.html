@@ -1,0 +1,1444 @@
+<title>Fang Documentation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: fixed left sidebar (search + section nav) beside one long reading column; collapses to a top menu on phones. */
+:root{
+  --bg:#f5f6f4; --panel:#ffffff; --fg:#16191c; --muted:#5b6268; --line:#dde1dd;
+  --accent:#0b6e65; --accent-soft:#e1f0ed; --warn:#9a4a0c; --warn-soft:#fbefe3;
+  --code-bg:#11171a; --code-fg:#dfe6e3; --code-line:#253036;
+  --tk-kw:#7fd1c3; --tk-str:#e8c07d; --tk-com:#6f7f86; --tk-type:#9fc0f0; --tk-dec:#f09fb5; --tk-num:#d9a6f2; --tk-tag:#f2a27a;
+  --f-display:"Space Grotesk",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1312; --panel:#161b1a; --fg:#e3e8e5; --muted:#99a3a0; --line:#28302e;
+  --accent:#5cc7b8; --accent-soft:#173430; --warn:#f0ae6e; --warn-soft:#2e2216;
+  --code-bg:#0a0e0d; --code-fg:#dfe6e3; --code-line:#222c2a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1312; --panel:#161b1a; --fg:#e3e8e5; --muted:#99a3a0; --line:#28302e;
+  --accent:#5cc7b8; --accent-soft:#173430; --warn:#f0ae6e; --warn-soft:#2e2216;
+  --code-bg:#0a0e0d; --code-fg:#dfe6e3; --code-line:#222c2a; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.65 var(--f-body)}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr)}
+aside{position:sticky;top:env(safe-area-inset-top,0px);height:100vh;overflow-y:auto;border-right:1px solid var(--line);background:var(--panel);padding-block:20px 40px;padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:18px}
+.brand{display:flex;align-items:baseline;gap:10px;font-family:var(--f-display);font-weight:700;font-size:1.35rem;letter-spacing:-.01em}
+.brand .mark{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:7px;background:var(--fg);color:var(--bg);font-size:.95rem;transform:translateY(5px)}
+.ver{font:500 .75rem var(--f-mono);color:var(--muted)}
+.search{margin:16px 0 8px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:.9rem}
+.nomatch{font-size:.85rem;color:var(--muted);padding:6px 2px}
+nav h4{margin:18px 0 4px;font:600 .72rem var(--f-body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+nav ul{list-style:none;margin:0;padding:0}
+nav a{display:block;padding:3px 8px;margin-left:-8px;border-radius:5px;color:var(--fg);text-decoration:none;font-size:.9rem;line-height:1.45}
+nav a:hover{background:var(--accent-soft)}
+nav a.on{background:var(--accent-soft);color:var(--accent);font-weight:500}
+.menu-btn{display:none}
+
+main{min-width:0;padding-block:40px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.col{max-width:780px;margin:0 auto}
+h1,h2,h3,h4{font-family:var(--f-display);text-wrap:balance;letter-spacing:-.015em;line-height:1.2}
+h1{font-size:clamp(2rem,4.6vw,2.9rem);margin:.2em 0 .4em}
+h2{font-size:1.75rem;margin:0 0 .5em;padding-top:28px}
+h3{font-size:1.2rem;margin:1.8em 0 .4em}
+h4{font-size:1rem;margin:1.6em 0 .3em}
+section{border-top:1px solid var(--line);margin-top:56px;scroll-margin-top:16px}
+section.first{border-top:0;margin-top:0}
+.group-label{display:block;margin-top:72px;font:600 .75rem var(--f-body);text-transform:uppercase;letter-spacing:.1em;color:var(--accent)}
+p,li{max-width:68ch}
+code{font-family:var(--f-mono);font-size:.86em;background:var(--accent-soft);padding:.08em .32em;border-radius:4px}
+pre{margin:16px 0 0;background:var(--code-bg);color:var(--code-fg);border-radius:8px;padding:14px 16px;overflow-x:auto;font:13.5px/1.6 var(--f-mono);tab-size:4}
+pre code{background:none;padding:0;font-size:inherit;color:inherit}
+.blk{position:relative}
+.blk .lbl{position:absolute;top:0;right:10px;transform:translateY(-50%);font:600 .66rem var(--f-body);text-transform:uppercase;letter-spacing:.08em;background:var(--panel);color:var(--muted);border:1px solid var(--line);padding:1px 7px;border-radius:99px}
+pre.out{background:var(--panel);color:var(--fg);border:1px solid var(--line);margin-top:8px}
+pre.err{background:var(--code-bg);color:#f3b0a8;border-left:3px solid #d0604f}
+.err .h{color:#ff8f80;font-weight:600}.err .help{color:#8fd3c7}
+.tk-kw{color:var(--tk-kw)}.tk-str{color:var(--tk-str)}.tk-com{color:var(--tk-com);font-style:italic}.tk-type{color:var(--tk-type)}.tk-dec{color:var(--tk-dec)}.tk-num{color:var(--tk-num)}.tk-tag{color:var(--tk-tag)}
+.note{margin:22px 0;padding:14px 16px;border-radius:8px;background:var(--accent-soft)}
+.note b:first-child{display:block;font-family:var(--f-display);margin-bottom:2px}
+.note.warn{background:var(--warn-soft)}.note.warn b:first-child{color:var(--warn)}
+.note p{margin:0}
+ul.points{padding-left:1.2em}ul.points li{margin:.35em 0}
+.tbl{overflow-x:auto;margin:18px 0}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+td code{white-space:nowrap}
+.hero{padding-top:8px}
+.status{display:inline-flex;gap:8px;align-items:center;font:500 .78rem var(--f-mono);color:var(--warn);background:var(--warn-soft);padding:4px 10px;border-radius:99px}
+.lede{font-size:1.15rem;color:var(--muted);max-width:62ch}
+.claims{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;padding:0;list-style:none;margin:22px 0}
+.claims li{padding-left:18px;position:relative}
+.claims li::before{content:"";position:absolute;left:0;top:.62em;width:7px;height:7px;border-radius:2px;background:var(--accent)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:24px 0}
+.cards a{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel);text-decoration:none;color:var(--fg)}
+.cards a:hover{border-color:var(--accent)}
+.cards b{display:block;font-family:var(--f-display)}.cards span{font-size:.88rem;color:var(--muted)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 0}
+.btn{display:inline-block;padding:9px 16px;border-radius:6px;border:1px solid var(--line);text-decoration:none;color:var(--fg);font-weight:500;font-size:.93rem;background:var(--panel)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+footer{margin-top:80px;padding-top:20px;border-top:1px solid var(--line);font-size:.9rem;color:var(--muted)}
+
+@media (max-width:860px){
+  .shell{display:block}
+  aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px}
+  .top-row{display:flex;justify-content:space-between;align-items:center}
+  .menu-btn{display:inline-block;font:inherit;font-size:.9rem;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+  aside .navwrap{display:none}aside.open .navwrap{display:block}
+  .claims{grid-template-columns:1fr}
+  main{padding-block:24px 72px}
+}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+
+<div class="shell">
+<aside id="side">
+  <div class="top-row">
+    <div class="brand"><span class="mark">fg</span>Fang <span class="ver">0.1 draft</span></div>
+    <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="side">Contents</button>
+  </div>
+  <div class="navwrap">
+  <input class="search" id="q" type="search" placeholder="Search topics" aria-label="Search topics">
+  <div class="nomatch" id="nomatch" hidden>No topic matches.</div>
+  <nav id="nav">
+    <h4>Getting started</h4>
+    <ul><li><a href="#introduction">Introduction</a></li><li><a href="#install">Installing</a></li><li><a href="#first-page">Your first page</a></li><li><a href="#tour">A tour in ten minutes</a></li></ul>
+    <h4>Coming from</h4>
+    <ul><li><a href="#from-react">React</a></li><li><a href="#from-viper">Viper</a></li><li><a href="#from-python">Python</a></li></ul>
+    <h4>The language</h4>
+    <ul><li><a href="#values">Values and types</a></li><li><a href="#control-flow">Control flow</a></li><li><a href="#functions">Functions and closures</a></li><li><a href="#strings">Strings and f-strings</a></li><li><a href="#collections">Lists, dicts, tuples, sets</a></li><li><a href="#structs">Structs and methods</a></li><li><a href="#optionals">Optional values</a></li><li><a href="#enums">Enums and match</a></li><li><a href="#errors">Errors and panics</a></li><li><a href="#traits">Traits and generics</a></li><li><a href="#modules">Modules and packages</a></li></ul>
+    <h4>Building pages</h4>
+    <ul><li><a href="#markup">Markup f-strings</a></li><li><a href="#components">Components</a></li><li><a href="#children">Children</a></li><li><a href="#elements">Elements are objects</a></li><li><a href="#ui-types">Html, StaticHtml and Node</a></li><li><a href="#attributes">Attributes</a></li><li><a href="#events">Events</a></li><li><a href="#state">State and updates</a></li><li><a href="#conditionals">Showing and hiding</a></li><li><a href="#lists">Lists and keys</a></li><li><a href="#forms">Forms and binding</a></li><li><a href="#styles">Styles</a></li><li><a href="#lifecycle">Lifecycle and refs</a></li></ul>
+    <h4>Building apps</h4>
+    <ul><li><a href="#routing">Routing</a></li><li><a href="#fetching">Fetching data</a></li><li><a href="#async">Waiting without async</a></li><li><a href="#stores">Shared state</a></li><li><a href="#error-boundaries">Error boundaries</a></li></ul>
+    <h4>Working with backends</h4>
+    <ul><li><a href="#shared-types">Shared types with Viper</a></li><li><a href="#api-clients">API clients from OpenAPI</a></li><li><a href="#serving">Serving the build</a></li><li><a href="#dev-proxy">The dev server and proxy</a></li><li><a href="#csrf">Cookies, CSRF and sign-in</a></li><li><a href="#ssr">Rendering on the server</a></li></ul>
+    <h4>JavaScript</h4>
+    <ul><li><a href="#extern">Calling JavaScript</a></li></ul>
+    <h4>Tools</h4>
+    <ul><li><a href="#cli">The fang command</a></li><li><a href="#compiler-errors">Reading compiler errors</a></li><li><a href="#testing">Writing tests</a></li></ul>
+    <h4>Reference</h4>
+    <ul><li><a href="#cheatsheet">Cheat sheet</a></li><li><a href="#js-mapping">How Fang maps to JavaScript</a></li><li><a href="#left-out">What Fang leaves out</a></li><li><a href="#status">Spec status</a></li></ul>
+  </nav>
+  </div>
+</aside>
+
+<main><div class="col">
+
+<!-- ============ GETTING STARTED ============ -->
+<section id="introduction" class="first hero">
+  <span class="status">Draft spec v0 · 29 Nov 2026 · compiler not built yet</span>
+  <h1>Python's syntax. Typed markup. Built for the browser.</h1>
+  <p class="lede">Fang is a statically typed language for web frontends. It reads like Python, uses Viper's type system, and compiles to plain HTML, CSS and JavaScript. Components are structs, markup is an f-string the compiler checks, and the page updates only the parts that changed.</p>
+  <ul class="claims">
+    <li>Static types, inferred inside functions</li>
+    <li>Markup checked at compile time</li>
+    <li>No virtual DOM, small runtime</li>
+    <li>No exceptions: <code>Result</code> and <code>?</code></li>
+    <li>Same syntax and types as Viper</li>
+    <li>Talks to any backend over JSON</li>
+  </ul>
+  <div class="cards">
+    <a href="#from-react"><b>From React</b><span>Hooks, JSX and props, mapped to Fang</span></a>
+    <a href="#tour"><b>The tour</b><span>A working to-do app in one file</span></a>
+    <a href="#serving"><b>With your backend</b><span>Viper, Flask, Django, Go, Node</span></a>
+  </div>
+  <div class="btns"><a class="btn primary" href="#install">Install</a><a class="btn" href="#tour">Take the tour</a><a class="btn" href="#cheatsheet">Cheat sheet</a></div>
+  <div class="note warn"><b>This page is the specification</b><p>It describes how Fang behaves. Where the compiler and this page disagree, the compiler is wrong. Sections marked <em>planned</em> describe parts that are designed but scheduled for later phases. See <a href="#status">Spec status</a>.</p></div>
+</section>
+
+<section id="install">
+  <h2>Installing</h2>
+  <p>Fang ships as one binary, <code>fang</code>, plus a small JavaScript runtime that the build adds to your bundle. You need Node.js 20 or newer for the dev server and npm packages.</p>
+  <div class="blk"><span class="lbl">shell</span><pre><code class="sh">curl -fsSL https://fang.example/install.sh | sh
+fang --version</code></pre></div>
+  <pre class="out">fang 0.1.0</pre>
+  <p>Start a project:</p>
+  <pre><code class="sh">fang new hello
+cd hello
+fang dev</code></pre>
+  <pre class="out">  ready  http://localhost:5173
+  watch  src/**/*.fg</pre>
+  <div class="tbl"><table><thead><tr><th>Path</th><th>Holds</th></tr></thead><tbody>
+    <tr><td><code>fang.toml</code></td><td>Package name, dependencies, proxy and build settings</td></tr>
+    <tr><td><code>src/main.fg</code></td><td><code>def main()</code>, which mounts the app</td></tr>
+    <tr><td><code>index.html</code></td><td>The page shell with <code>&lt;div id="app"&gt;</code></td></tr>
+    <tr><td><code>dist/</code></td><td>Build output: HTML, hashed JS and CSS, <code>manifest.json</code></td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="first-page">
+  <h2>Your first page</h2>
+  <p>A function that returns <code>StaticHtml</code> is a component. The f-string is parsed as markup because of that return type.</p>
+  <div class="blk"><span class="lbl">src/main.fg</span><pre><code class="fg">from fang import mount
+
+def HelloWorld(name: str) -> StaticHtml:
+    return f"&lt;p>Hello, {name}!&lt;/p>"
+
+def main():
+    mount("#app", HelloWorld("Ada"))</code></pre></div>
+  <div class="blk"><span class="lbl">renders</span><pre class="out">&lt;div id="app"&gt;&lt;p&gt;Hello, Ada!&lt;/p&gt;&lt;/div&gt;</pre></div>
+  <ul class="points">
+    <li><b>Files hold declarations only.</b> Code runs from <code>main</code>, as in Viper.</li>
+    <li><b>The return type decides.</b> An f-string expected as <code>StaticHtml</code> or <code>Html</code> is markup. Anywhere else it is a <code>str</code>.</li>
+    <li><b>Values are escaped.</b> If <code>name</code> were <code>"&lt;script&gt;"</code>, the page would show the text, not run it.</li>
+  </ul>
+</section>
+
+<section id="tour">
+  <h2>A tour in ten minutes</h2>
+  <p>A to-do list covers most of what a web page needs: state, events, a form, a list and a count.</p>
+  <div class="blk"><span class="lbl">src/main.fg</span><pre><code class="fg">from fang import mount
+
+struct Todo:
+    id: int
+    text: str
+    done: bool = False
+
+@component
+struct TodoApp:
+    priv todos: list[Todo] = []
+    priv draft: str = ""
+    priv next_id: int = 1
+
+impl TodoApp:
+    def add(self):
+        text = self.draft.strip()
+        if text == "": return
+        self.todos.append(Todo(self.next_id, text))
+        self.next_id += 1
+        self.draft = ""
+
+    def toggle(self, todo: Todo):
+        todo.done = not todo.done
+
+    def left(self) -> int:
+        return len([t for t in self.todos if not t.done])
+
+    def render(self) -> Html:
+        return f"""
+        &lt;section class="todos">
+            &lt;form on:submit={self.add}>
+                &lt;input bind:value={self.draft} placeholder="What needs doing?" />
+                &lt;button type="submit">Add&lt;/button>
+            &lt;/form>
+            &lt;ul>
+                {[f"&lt;li key={t.id} class:done={t.done} on:click={lambda: self.toggle(t)}>{t.text}&lt;/li>"
+                  for t in self.todos]}
+            &lt;/ul>
+            &lt;p>{self.left()} left&lt;/p>
+        &lt;/section>
+        """
+
+const STYLES = css"""
+.done { text-decoration: line-through; opacity: .6; }
+"""
+
+def main():
+    mount("#app", TodoApp())</code></pre></div>
+  <h3>What happens when you click Add</h3>
+  <ul class="points">
+    <li><b><code>on:submit</code> stops the page reload for you.</b> Form submit handlers call <code>preventDefault</code> unless you take the event and choose otherwise.</li>
+    <li><b><code>self.todos.append(...)</code> is a tracked write.</b> The compiler sees it, and only the <code>&lt;ul&gt;</code> and the count update. The form is not touched, so the input keeps focus.</li>
+    <li><b><code>key=</code> makes the list keyed.</b> Items move instead of being rebuilt when the list changes.</li>
+    <li><b><code>priv</code> means internal state.</b> A parent cannot pass <code>todos</code> in. Fields without <code>priv</code> are props.</li>
+    <li><b>The CSS is scoped.</b> <code>.done</code> only matches markup written in this file.</li>
+  </ul>
+  <div class="note"><b>Why there is no useState</b><p>A component is a struct, and its fields are its state. Writing a field is the update. The compiler finds every place a field is read in markup and wires that spot to the field, so there is no hook order, dependency array or re-render to think about.</p></div>
+</section>
+
+<section id="from-react">
+  <span class="group-label">Coming from</span>
+  <h2>React</h2>
+  <div class="tbl"><table><thead><tr><th>In React</th><th>In Fang</th><th>Why</th></tr></thead><tbody>
+    <tr><td><code>function Card(props)</code></td><td><code>def Card(title: str) -> Html:</code></td><td>Props are typed parameters</td></tr>
+    <tr><td>Class or function with hooks</td><td><code>@component struct</code> + <code>impl</code></td><td>Fields are state, methods are handlers</td></tr>
+    <tr><td><code>useState(0)</code></td><td><code>priv count: int = 0</code></td><td>A field write updates the page</td></tr>
+    <tr><td><code>useMemo(() => a + b, [a, b])</code></td><td>A method or local, e.g. <code>def total(self)</code></td><td>Dependencies are found by the compiler</td></tr>
+    <tr><td><code>useEffect(..., [])</code></td><td><code>def mount(self):</code></td><td>Runs once after the component is in the page</td></tr>
+    <tr><td>Effect cleanup</td><td><code>def unmount(self):</code></td><td>Runs once before removal</td></tr>
+    <tr><td>JSX <code>&lt;div className=...&gt;</code></td><td><code>f"&lt;div class=...&gt;"</code></td><td>Plain HTML attribute names</td></tr>
+    <tr><td><code>{cond &amp;&amp; &lt;X/&gt;}</code></td><td><code>{f"&lt;X/&gt;" if cond else None}</code></td><td>No truthiness; conditions are <code>bool</code></td></tr>
+    <tr><td><code>items.map(i =&gt; &lt;li key=...&gt;)</code></td><td><code>{[f"&lt;li key=...&gt;" for i in items]}</code></td><td>Comprehensions, like Python</td></tr>
+    <tr><td><code>props.children</code></td><td><code>self.children</code></td><td>Every component has it</td></tr>
+    <tr><td><code>useRef</code></td><td><code>ref={self.box}</code> on a <code>dom.Div?</code> field</td><td>Typed element object</td></tr>
+    <tr><td>Context / Redux / Zustand</td><td><code>Store[T]</code> + <code>provide</code>/<code>use</code></td><td>No mutable globals</td></tr>
+    <tr><td>React Router</td><td><code>@route("/notes/{id}")</code></td><td>Path params checked at compile time</td></tr>
+    <tr><td>try/catch in effects</td><td><code>Result</code>, <code>?</code>, <code>match</code></td><td>No exceptions</td></tr>
+    <tr><td>Error boundary class</td><td><code>&lt;ErrorBoundary&gt;</code></td><td>Catches panics in its subtree</td></tr>
+    <tr><td>CSS modules</td><td><code>css"""..."""</code> in the file</td><td>Scoped to the file by default</td></tr>
+  </tbody></table></div>
+  <div class="note"><b>Components run once</b><p>In React a component function runs on every render. In Fang <code>render</code> runs once to build the DOM. After that, only the expressions that read a changed field run again. Code in <code>render</code> must not have side effects, and the compiler enforces it (<a href="#compiler-errors">F0304</a>).</p></div>
+</section>
+
+<section id="from-viper">
+  <h2>Viper</h2>
+  <p>Fang is Viper with a browser backend. A Viper file that does not touch server-only modules compiles in Fang unchanged. These are the differences.</p>
+  <div class="tbl"><table><thead><tr><th>Area</th><th>Viper</th><th>Fang</th></tr></thead><tbody>
+    <tr><td>Compiles to</td><td>Native executable via LLVM</td><td>JavaScript modules, CSS, HTML</td></tr>
+    <tr><td>File extension</td><td><code>.vi</code></td><td><code>.fg</code>; <code>.vi</code> files can be imported</td></tr>
+    <tr><td><code>int</code></td><td>64-bit, wraps</td><td>53-bit safe range; debug builds panic on overflow. Use <code>i64</code> for exact 64-bit</td></tr>
+    <tr><td><code>spawn</code>, <code>join</code></td><td>Fibers on many threads</td><td>Tasks on the browser's single thread</td></tr>
+    <tr><td><code>Mutex</code>, <code>Atomic</code></td><td>Real locks</td><td>Allowed, nearly free; there is one thread</td></tr>
+    <tr><td>Server modules</td><td><code>postgres</code>, <code>sqlite</code>, <code>os</code>, <code>io</code>, <code>redis</code>, <code>jobs</code>…</td><td>Compile error (<a href="#compiler-errors">F0305</a>)</td></tr>
+    <tr><td>New in Fang</td><td>—</td><td><code>@component</code>, <code>@route</code>, markup f-strings, <code>css"""</code>, <code>Html</code>, <code>StaticHtml</code>, <code>Store</code>, <code>Resource</code>, <code>dom</code></td></tr>
+    <tr><td>Error codes</td><td><code>E0xxx</code></td><td>Same <code>E0xxx</code> for the same rule; <code>F0xxx</code> for frontend rules</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="from-python">
+  <h2>Python</h2>
+  <p>Fang keeps Viper's rules, so Python habits that rely on a dynamic runtime are compile errors with a hint.</p>
+  <div class="tbl"><table><thead><tr><th>In Python</th><th>In Fang</th><th>Why</th></tr></thead><tbody>
+    <tr><td><code>class Card:</code></td><td><code>struct Card:</code> + <code>impl Card:</code></td><td>Data and behaviour are separate; traits replace inheritance</td></tr>
+    <tr><td><code>if items:</code></td><td><code>if len(items) > 0:</code></td><td>No truthiness (E0317)</td></tr>
+    <tr><td><code>count * price</code></td><td><code>float(count) * price</code></td><td>No implicit numeric conversion (E0321)</td></tr>
+    <tr><td><code>try:</code> / <code>except</code></td><td><code>match r:</code> / <code>?</code></td><td>Errors are values</td></tr>
+    <tr><td><code>async def</code> / <code>await</code></td><td>Plain <code>def</code></td><td>The compiler adds the waiting (<a href="#async">see</a>)</td></tr>
+    <tr><td>Module-level variables</td><td><code>const</code> or a <code>Store</code></td><td>No mutable globals</td></tr>
+    <tr><td><code>def f(*args, **kw)</code></td><td>Typed parameters with defaults</td><td>Signatures are checked</td></tr>
+  </tbody></table></div>
+</section>
+
+<!-- ============ THE LANGUAGE ============ -->
+<section id="values">
+  <span class="group-label">The language</span>
+  <h2>Values and types</h2>
+  <p>Types on function signatures and struct fields are written out. Inside functions they are inferred from the first value, and a variable keeps that type.</p>
+  <pre><code class="fg">def main():
+    count = 3                 # int
+    price: float = 9.5
+    label = f"{count} items"  # str
+    total = float(count) * price
+    print(f"{label}: {total:.2f}")</code></pre>
+  <pre class="out">3 items: 28.50</pre>
+  <h3>The built-in types</h3>
+  <div class="tbl"><table><thead><tr><th>Type</th><th>Example</th><th>Notes</th></tr></thead><tbody>
+    <tr><td><code>int</code></td><td><code>42</code></td><td>Exact up to ±2<sup>53</sup>−1 in the browser</td></tr>
+    <tr><td><code>float</code></td><td><code>9.5</code></td><td>64-bit</td></tr>
+    <tr><td><code>bool</code></td><td><code>True</code></td><td>The only type <code>if</code> accepts</td></tr>
+    <tr><td><code>str</code></td><td><code>"hi"</code></td><td>Immutable; <code>len</code> counts UTF-8 bytes, like Viper</td></tr>
+    <tr><td><code>bytes</code></td><td><code>b"\x00"</code></td><td>A <code>Uint8Array</code></td></tr>
+    <tr><td><code>i8</code>…<code>i32</code>, <code>u8</code>…<code>u32</code></td><td><code>i32(7)</code></td><td>Range-checked in debug builds</td></tr>
+    <tr><td><code>i64</code>, <code>u64</code></td><td><code>i64(9007199254740993)</code></td><td>Exact; a <code>BigInt</code>. JSON encodes it as a string</td></tr>
+    <tr><td><code>f32</code>, <code>f64</code></td><td><code>f32(1.5)</code></td><td>Sized floats</td></tr>
+  </tbody></table></div>
+  <h3>Constants and type aliases</h3>
+  <pre><code class="fg">const API_ROOT = "/api/v1"
+const PAGE_SIZE = 20
+type NoteId = int</code></pre>
+</section>
+
+<section id="control-flow">
+  <h2>Control flow</h2>
+  <pre><code class="fg">def grade(score: int) -> str:
+    if score >= 90: return "A"
+    elif score >= 75: return "B"
+    else: return "C"
+
+def main():
+    for s in [95, 80, 60]:
+        print(grade(s))
+    n = 0
+    while n &lt; 3:
+        n += 1
+    print("even" if n % 2 == 0 else "odd")</code></pre>
+  <pre class="out">A
+B
+C
+odd</pre>
+  <ul class="points">
+    <li><b>Conditions must be <code>bool</code>.</b> <code>if name:</code> is E0317; write <code>if name != "":</code>.</li>
+    <li><b><code>match</code> replaces switch.</b> See <a href="#enums">Enums and match</a>.</li>
+    <li><b><code>break</code>, <code>continue</code>, <code>pass</code></b> work as in Python.</li>
+  </ul>
+</section>
+
+<section id="functions">
+  <h2>Functions and closures</h2>
+  <pre><code class="fg">def clamp(n: int, low: int = 0, high: int = 100) -> int:
+    if n &lt; low: return low
+    if n > high: return high
+    return n
+
+def make_adder(step: int) -> def(int) -> int:
+    return lambda x: x + step
+
+def main():
+    print(clamp(150))
+    print(clamp(-4, low=-2))
+    print(make_adder(5)(10))</code></pre>
+  <pre class="out">100
+-2
+15</pre>
+  <ul class="points">
+    <li><b>Functions are values.</b> Their type is written <code>def(A, B) -> R</code>. Event handlers are just functions of that type.</li>
+    <li><b>Closures read, they do not reassign.</b> A lambda can read <code>step</code> but not assign to it. State that changes lives in component fields.</li>
+  </ul>
+</section>
+
+<section id="strings">
+  <h2>Strings and f-strings</h2>
+  <pre><code class="fg">def main():
+    name = "Ada"
+    price = 1234.5
+    print(f"{name} owes ${price:,.2f}")
+    print(r"C:\temp")
+    print("""two
+lines""")</code></pre>
+  <pre class="out">Ada owes $1,234.50
+C:\temp
+two
+lines</pre>
+  <p>Format specs follow Python: <code>{x:.2f}</code>, <code>{n:,}</code>, <code>{x!r}</code>. An f-string becomes markup only when the expected type is <code>Html</code> or <code>StaticHtml</code>; see <a href="#markup">Markup f-strings</a>. A <code>css"""..."""</code> literal is a stylesheet; see <a href="#styles">Styles</a>.</p>
+</section>
+
+<section id="collections">
+  <h2>Lists, dicts, tuples, sets</h2>
+  <pre><code class="fg">def main():
+    nums = [3, 1, 2]
+    nums.append(4)
+    squares = [n * n for n in sorted(nums)]
+    ages: dict[str, int] = {"ada": 36}
+    ages["alan"] = 41
+    older = {k: v + 1 for k, v in ages.items()}
+    pair: tuple[str, int] = ("x", 1)
+    tags = {"a", "b"}
+    print(squares, older.get_or("ada", 0), pair, len(tags))</code></pre>
+  <pre class="out">[1, 4, 9, 16] 37 ("x", 1) 2</pre>
+  <ul class="points">
+    <li><b>One element type per collection.</b> <code>[1, "a"]</code> does not compile; use an enum or a struct.</li>
+    <li><b>No <code>.map</code> or <code>.filter</code>.</b> Use comprehensions. In markup, a list comprehension renders a list (<a href="#lists">Lists and keys</a>).</li>
+    <li><b>A missing dict key is a panic.</b> Use <code>get</code> (returns <code>T?</code>) or <code>get_or</code>.</li>
+  </ul>
+</section>
+
+<section id="structs">
+  <h2>Structs and methods</h2>
+  <p>There are no classes. Data is a <code>struct</code>; behaviour goes in <code>impl</code> blocks.</p>
+  <pre><code class="fg">@derive(Eq, Display, Json)
+struct Note:
+    id: int
+    title: str
+    tags: list[str] = []
+    pinned: bool = False
+
+impl Note:
+    def pin(self):
+        self.pinned = True
+
+    def blank() -> Note:
+        return Note(0, "Untitled")
+
+def main():
+    n = Note(id=1, title="Groceries")
+    n.pin()
+    print(n.pinned, Note.blank().title)</code></pre>
+  <pre class="out">True Untitled</pre>
+  <ul class="points">
+    <li><b>Structs are references.</b> Passing one to a function passes the same object.</li>
+    <li><b>Construct by position or name.</b> <code>Note(1, "x")</code> or <code>Note(id=1, title="x")</code>.</li>
+    <li><b><code>@frozen</code></b> makes every field read-only after construction (E0323 on write).</li>
+    <li><b><code>priv</code></b> on a field hides it outside the file. On a <code>@component</code> it also means "not a prop".</li>
+  </ul>
+  <div class="tbl"><table><thead><tr><th>Derive</th><th>Gives</th></tr></thead><tbody>
+    <tr><td><code>Eq</code>, <code>Hash</code>, <code>Ord</code></td><td><code>==</code>, use as dict key or set item, sorting</td></tr>
+    <tr><td><code>Display</code></td><td><code>str(x)</code> and use in f-strings and markup text</td></tr>
+    <tr><td><code>Copy</code></td><td><code>x.copy()</code></td></tr>
+    <tr><td><code>Json</code></td><td><code>json.encode(x)</code>, <code>json.decode[T](text)</code>, typed HTTP bodies</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="optionals">
+  <h2>Optional values</h2>
+  <pre><code class="fg">def find(notes: list[Note], id: int) -> Note?:
+    for n in notes:
+        if n.id == id: return n
+    return None
+
+def title_of(notes: list[Note], id: int) -> str:
+    n = find(notes, id)
+    if n is not None:
+        return n.title          # n is a Note here
+    return "(missing)"</code></pre>
+  <div class="tbl"><table><thead><tr><th>Way</th><th>Use it when</th></tr></thead><tbody>
+    <tr><td><code>if x is not None:</code></td><td>You need the value in a block</td></tr>
+    <tr><td><code>x.unwrap_or(d)</code></td><td>A default is fine</td></tr>
+    <tr><td><code>x?</code></td><td>Inside a function returning <code>T?</code>: give up early</td></tr>
+    <tr><td><code>match x: case Some(v): … case None: …</code></td><td>Both cases need real work</td></tr>
+    <tr><td><code>{x}</code> in markup where <code>x: Html?</code></td><td>Render it if present, nothing if <code>None</code></td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="enums">
+  <h2>Enums and match</h2>
+  <p>Enums are the right shape for UI states. <code>match</code> checks that every case is handled.</p>
+  <pre><code class="fg">enum Upload:
+    Idle
+    Sending(percent: int)
+    Done(url: str)
+    Failed(reason: str)
+
+def label(u: Upload) -> str:
+    return match u:
+        case Idle: "Choose a file"
+        case Sending(p) if p &lt; 100: f"Uploading {p}%"
+        case Sending(_): "Finishing…"
+        case Done(url): f"Saved to {url}"
+        case Failed(r): f"Failed: {r}"</code></pre>
+  <p>Leave out a case and the build stops with E0326. That is how a forgotten error state gets caught before a user sees a blank screen.</p>
+</section>
+
+<section id="errors">
+  <h2>Errors and panics</h2>
+  <p>There are no exceptions. A function that can fail returns <code>Result[T, E]</code>, and <code>?</code> passes an error up.</p>
+  <pre><code class="fg">def parse_qty(text: str) -> Result[int]:
+    n = int.parse(text)?
+    if n &lt;= 0:
+        return Err(f"quantity must be positive, got {n}")
+    return n                    # wrapped in Ok
+
+def main():
+    match parse_qty("0"):
+        case Ok(n): print(n)
+        case Err(e): print(f"error: {e}")</code></pre>
+  <pre class="out">error: quantity must be positive, got 0</pre>
+  <ul class="points">
+    <li><b>An ignored <code>Result</code> does not compile</b> (E0322). Discard on purpose with <code>_ = f()</code>.</li>
+    <li><b>Panics are for bugs:</b> out-of-range index, missing dict key, <code>unwrap()</code> on <code>None</code>, failed <code>assert</code>. In the browser a panic unmounts the nearest <a href="#error-boundaries"><code>ErrorBoundary</code></a> subtree and logs a backtrace.</li>
+    <li><b>Make your own errors</b> with <code>impl Error for MyError:</code> and <code>def message(self) -> str</code>.</li>
+  </ul>
+</section>
+
+<section id="traits">
+  <h2>Traits and generics</h2>
+  <pre><code class="fg">trait Labelled:
+    def label(self) -> str
+    def badge(self) -> str:
+        return f"[{self.label()}]"      # default method
+
+impl Labelled for Note:
+    def label(self) -> str:
+        return self.title
+
+def first[T: Labelled](items: list[T]) -> str?:
+    for i in items: return i.badge()
+    return None</code></pre>
+  <ul class="points">
+    <li><b>Traits replace inheritance.</b> Share behaviour with default methods; share data by putting one struct inside another.</li>
+    <li><b>Built-in traits run operators:</b> <code>Eq</code> for <code>==</code>, <code>Ord</code> for <code>&lt;</code>, <code>Display</code> for text, <code>AddNumber</code> for <code>+</code>.</li>
+    <li><b><code>Component</code> and <code>Node</code> are traits too</b> (<a href="#ui-types">see</a>).</li>
+  </ul>
+</section>
+
+<section id="modules">
+  <h2>Modules and packages</h2>
+  <pre><code class="fg">import api.notes as notes
+from shared.models import Note, Tag     # a .vi file, shared with the server
+from fang.dom import Input, MouseEvent</code></pre>
+  <ul class="points">
+    <li><b>One file is one module.</b> <code>import a.b</code> loads <code>a/b.fg</code> or <code>a/b.vi</code>.</li>
+    <li><b><code>pub</code> exports.</b> Without it a declaration is private to its file.</li>
+    <li><b>Importing never runs code,</b> and import cycles are an error.</li>
+    <li><b>Dependencies</b> go in <code>fang.toml</code>: Fang packages by git or path, npm packages under <code>[npm]</code>.</li>
+  </ul>
+  <pre><code class="toml">[package]
+name = "notes-web"
+
+[dependencies]
+shared = { path = "../server/shared" }
+
+[npm]
+chart.js = "4.4.1"</code></pre>
+</section>
+
+<!-- ============ BUILDING PAGES ============ -->
+<section id="markup">
+  <span class="group-label">Building pages</span>
+  <h2>Markup f-strings</h2>
+  <p>When an f-string is expected as <code>Html</code> or <code>StaticHtml</code>, the compiler parses it as HTML at build time. It never becomes a string that is assigned to <code>innerHTML</code>.</p>
+  <pre><code class="fg">def Price(amount: float, currency: str = "USD") -> StaticHtml:
+    return f"&lt;span class=\"price\">{amount:,.2f} {currency}&lt;/span>"
+
+def Header(title: str) -> StaticHtml:
+    return f"""
+    &lt;header>
+        &lt;h1>{title}&lt;/h1>
+        &lt;Price amount={19.5} />
+    &lt;/header>
+    """</code></pre>
+  <div class="blk"><span class="lbl">renders</span><pre class="out">&lt;header&gt;&lt;h1&gt;Shop&lt;/h1&gt;&lt;span class="price"&gt;19.50 USD&lt;/span&gt;&lt;/header&gt;</pre></div>
+  <h3>The rules</h3>
+  <ul class="points">
+    <li><b>Every tag closes.</b> Write <code>&lt;br /&gt;</code> and <code>&lt;input /&gt;</code>. HTML's optional end tags are not used.</li>
+    <li><b>Lowercase tags are elements, capitalised tags are components.</b> <code>&lt;Price /&gt;</code> calls <code>Price</code>.</li>
+    <li><b>Quoted attribute values are strings.</b> <code>class="price"</code>. Braces pass any typed value: <code>amount={19.5}</code>.</li>
+    <li><b>Text holes are escaped</b> and accept any <code>Display</code> or <code>Node</code> value, with format specs.</li>
+    <li><b>Holes can hold nested f-strings</b> using either quote style.</li>
+    <li><b>Raw HTML needs <code>unsafe_html(s)</code>.</b> Use it only for HTML you trust, such as your own sanitised Markdown output.</li>
+    <li><b>Annotate locals that hold markup:</b> <code>row: Html = f"&lt;tr&gt;…&lt;/tr&gt;"</code>. Without the annotation the local is a <code>str</code>, and the compiler warns (W0901).</li>
+  </ul>
+</section>
+
+<section id="components">
+  <h2>Components</h2>
+  <p>There are two kinds. A function is enough for anything without state. A struct marked <code>@component</code> holds state and handlers.</p>
+  <pre><code class="fg">def Avatar(src: str, size: int = 32) -> StaticHtml:
+    return f"&lt;img src={src} width={size} height={size} alt=\"\" />"
+
+@component
+struct Counter:
+    label: str                 # prop: set by the parent
+    step: int = 1              # prop with a default
+    priv count: int = 0        # state: only this component sets it
+
+impl Counter:
+    def bump(self):
+        self.count += self.step
+
+    def render(self) -> Html:
+        return f"&lt;button on:click={self.bump}>{self.label}: {self.count}&lt;/button>"</code></pre>
+  <pre><code class="fg">f"&lt;Counter label=\"Likes\" step={2} />"</code></pre>
+  <div class="tbl"><table><thead><tr><th>Field</th><th>Who sets it</th><th>When the parent's value changes</th></tr></thead><tbody>
+    <tr><td>Plain field</td><td>Parent (as a prop) or the component</td><td>The new value is written into the field</td></tr>
+    <tr><td>Field with a default</td><td>Optional prop</td><td>Same</td></tr>
+    <tr><td><code>priv</code> field</td><td>Only the component</td><td>Not settable from markup (F0301)</td></tr>
+  </tbody></table></div>
+  <ul class="points">
+    <li><b>A component struct implements <code>Component</code>:</b> a <code>render(self) -> Html</code> method, plus optional <code>mount</code> and <code>unmount</code>.</li>
+    <li><b>Missing or mistyped props are compile errors</b>, with the struct's field list in the message.</li>
+    <li><b>Function components get live parameters.</b> If a parent passes <code>{self.count}</code> to <code>Badge(n: int)</code>, the parts of <code>Badge</code> that read <code>n</code> update when <code>count</code> changes.</li>
+  </ul>
+</section>
+
+<section id="children">
+  <h2>Children</h2>
+  <p>Every component and every element has a <code>children: list[Node]</code> field. You do not declare it. Markup written between a component's tags fills it.</p>
+  <pre><code class="fg">@component
+struct Card:
+    title: str
+
+impl Card:
+    def render(self) -> Html:
+        return f"""
+        &lt;section class="card">
+            &lt;h2>{self.title}&lt;/h2>
+            {self.children}
+        &lt;/section>
+        """
+
+def Page() -> Html:
+    return f"""
+    &lt;Card title="Welcome">
+        &lt;p>Signed in as Ada.&lt;/p>
+        &lt;Counter label="Clicks" />
+    &lt;/Card>
+    """</code></pre>
+  <div class="blk"><span class="lbl">renders</span><pre class="out">&lt;section class="card"&gt;&lt;h2&gt;Welcome&lt;/h2&gt;&lt;p&gt;Signed in as Ada.&lt;/p&gt;&lt;button&gt;Clicks: 0&lt;/button&gt;&lt;/section&gt;</pre></div>
+  <ul class="points">
+    <li><b>Function components get children too.</b> Add a parameter named <code>children: list[Node]</code> and nested markup goes there.</li>
+    <li><b>Children are ordinary values.</b> You can count them (<code>len(self.children)</code>), slice them, or wrap each one.</li>
+  </ul>
+</section>
+
+<section id="elements">
+  <h2>Elements are objects</h2>
+  <p>Each level of the DOM is an object. The <code>fang.dom</code> module defines a struct for every HTML element, with typed attribute fields and <code>children</code>. Markup is a shorter way to build them; both forms type-check the same way.</p>
+  <pre><code class="fg">from fang.dom import Ul, Li, A
+
+def Menu(links: list[tuple[str, str]]) -> Html:
+    return Ul(class_="menu", children=[
+        Li(children=[A(href=url, children=[text])]) for text, url in links
+    ])
+
+# The same thing as markup:
+def Menu2(links: list[tuple[str, str]]) -> Html:
+    return f"&lt;ul class=\"menu\">{[f'&lt;li>&lt;a href={u}>{t}&lt;/a>&lt;/li>' for t, u in links]}&lt;/ul>"</code></pre>
+  <ul class="points">
+    <li><b>Attribute names follow HTML,</b> except names that are keywords get a trailing underscore in struct form: <code>class_</code>, <code>for_</code>.</li>
+    <li><b>Element structs are what <code>ref</code> gives you</b> (<a href="#lifecycle">see</a>): <code>dom.Input</code> has <code>.value</code>, <code>.focus()</code> and so on.</li>
+    <li><b>At runtime, markup compiles to cloned templates,</b> not to struct allocations. The struct form is for code that builds trees from data.</li>
+  </ul>
+</section>
+
+<section id="ui-types">
+  <h2>Html, StaticHtml and Node</h2>
+  <div class="tbl"><table><thead><tr><th>Type</th><th>Meaning</th></tr></thead><tbody>
+    <tr><td><code>Node</code></td><td>Trait for anything that can go in the page: markup, components, <code>str</code>, numbers, <code>list[Node]</code>, <code>Node?</code></td></tr>
+    <tr><td><code>StaticHtml</code></td><td>Markup with no state reads, events or bindings. Renders the same every time for the same arguments. Can be rendered on a server and needs no JavaScript.</td></tr>
+    <tr><td><code>Html</code></td><td>Markup that may contain events, bindings and interactive components. A <code>StaticHtml</code> value is accepted anywhere <code>Html</code> is.</td></tr>
+    <tr><td><code>Component</code></td><td>Trait: <code>render</code>, <code>mount</code>, <code>unmount</code>. Added by <code>@component</code>.</td></tr>
+    <tr><td><code>Css</code></td><td>A <code>css"""..."""</code> stylesheet</td></tr>
+    <tr><td><code>dom.Element</code></td><td>Trait for element structs: <code>dom.Div</code>, <code>dom.Input</code>, …</td></tr>
+  </tbody></table></div>
+  <div class="note"><b>Choose StaticHtml when you can</b><p>A page built from <code>StaticHtml</code> can be rendered by your server and sent as plain HTML. Only the <code>Html</code> parts ship JavaScript. Putting <code>on:click</code> inside a <code>StaticHtml</code> function is a compile error (F0302), so the type stays truthful.</p></div>
+</section>
+
+<section id="attributes">
+  <h2>Attributes</h2>
+  <pre><code class="fg">f"""
+&lt;a href={note.url} target="_blank" rel="noopener">{note.title}&lt;/a>
+&lt;input type="checkbox" checked={note.done} disabled={not can_edit} />
+&lt;div class="row" class:selected={is_selected} style:width={f"{pct}%"}>&lt;/div>
+&lt;img src={avatar} alt={f"Photo of {name}"} />
+"""</code></pre>
+  <div class="tbl"><table><thead><tr><th>Form</th><th>Meaning</th></tr></thead><tbody>
+    <tr><td><code>name="text"</code></td><td>A string attribute</td></tr>
+    <tr><td><code>name={expr}</code></td><td>A typed attribute; updates when <code>expr</code> changes</td></tr>
+    <tr><td><code>checked={b}</code></td><td>Boolean attributes need a <code>bool</code> (E0317 otherwise)</td></tr>
+    <tr><td><code>class:name={b}</code></td><td>Adds or removes one class</td></tr>
+    <tr><td><code>style:prop={s}</code></td><td>Sets one CSS property</td></tr>
+    <tr><td><code>data-*</code>, <code>aria-*</code></td><td>Allowed on any element, values are <code>str</code></td></tr>
+    <tr><td><code>{**attrs}</code></td><td>Not supported. Pass named props instead.</td></tr>
+  </tbody></table></div>
+  <ul class="points">
+    <li><b>Unknown attributes are errors</b> (F0200), with a "did you mean" hint.</li>
+    <li><b>URL attributes are checked.</b> A <code>javascript:</code> URL in <code>href</code> or <code>src</code> from a hole is replaced with <code>about:blank</code> and logged in debug builds.</li>
+  </ul>
+</section>
+
+<section id="events">
+  <h2>Events</h2>
+  <p>Handlers are attached with <code>on:event={function}</code>. The function can take no arguments, or the typed event.</p>
+  <pre><code class="fg">from fang.dom import KeyboardEvent, MouseEvent
+
+impl Editor:
+    def save(self):
+        ...
+
+    def on_key(self, e: KeyboardEvent):
+        if e.key == "s" and e.ctrl:
+            e.prevent_default()
+            self.save()
+
+    def render(self) -> Html:
+        return f"""
+        &lt;div on:keydown={self.on_key}>
+            &lt;button on:click={self.save}>Save&lt;/button>
+            &lt;button on:click={lambda: self.select(None)}>Clear&lt;/button>
+        &lt;/div>
+        """</code></pre>
+  <div class="tbl"><table><thead><tr><th>Event</th><th>Type</th></tr></thead><tbody>
+    <tr><td><code>click</code>, <code>dblclick</code>, <code>pointerdown</code>…</td><td><code>MouseEvent</code> / <code>PointerEvent</code></td></tr>
+    <tr><td><code>keydown</code>, <code>keyup</code></td><td><code>KeyboardEvent</code></td></tr>
+    <tr><td><code>input</code>, <code>change</code></td><td><code>InputEvent</code> (<code>.value: str</code>)</td></tr>
+    <tr><td><code>submit</code></td><td><code>SubmitEvent</code>; default is prevented unless the handler takes the event</td></tr>
+    <tr><td><code>focus</code>, <code>blur</code></td><td><code>FocusEvent</code></td></tr>
+  </tbody></table></div>
+  <ul class="points">
+    <li><b>Handlers may wait.</b> A handler that calls <code>http.get</code> becomes asynchronous automatically (<a href="#async">see</a>).</li>
+    <li><b>Events are delegated</b> to the app root, so a list of 1,000 rows has one listener, not 1,000.</li>
+    <li><b>Writes in one handler are batched.</b> The DOM updates once after the handler returns or first waits.</li>
+  </ul>
+</section>
+
+<section id="state">
+  <h2>State and updates</h2>
+  <p>A component's fields are its state. Writing a field updates every place in the page that reads it, and nothing else.</p>
+  <pre><code class="fg">@component
+struct Cart:
+    priv items: list[Item] = []
+    priv coupon: str? = None
+
+impl Cart:
+    def subtotal(self) -> float:
+        return sum([i.price * float(i.qty) for i in self.items])
+
+    def total(self) -> float:
+        off = 0.1 if self.coupon is not None else 0.0
+        return self.subtotal() * (1.0 - off)
+
+    def render(self) -> Html:
+        return f"&lt;p>{len(self.items)} items · {self.total():.2f}&lt;/p>"</code></pre>
+  <h3>What counts as a change</h3>
+  <ul class="points">
+    <li><b>Field writes:</b> <code>self.coupon = "SAVE10"</code>, <code>self.count += 1</code>.</li>
+    <li><b>Collection changes through a field:</b> <code>self.items.append(x)</code>, <code>self.tags.add(t)</code>, <code>self.prices[k] = v</code>.</li>
+    <li><b>Writes to structs held in state:</b> <code>self.items[0].qty += 1</code>. State is tracked all the way down.</li>
+    <li><b>Methods are derived values.</b> <code>total()</code> reads <code>items</code> and <code>coupon</code>, so the text updates when either changes. Results are cached until an input changes.</li>
+  </ul>
+  <div class="note"><b>render runs once</b><p>Statements in <code>render</code> run when the component first appears. After that the compiler re-runs only the expressions that depend on a changed field. That is why <code>render</code> cannot write fields or call the network (F0304, F0303). Put that work in handlers or <code>mount</code>.</p></div>
+</section>
+
+<section id="conditionals">
+  <h2>Showing and hiding</h2>
+  <p>Use a conditional expression or <code>match</code>. <code>None</code> renders nothing.</p>
+  <pre><code class="fg">def render(self) -> Html:
+    banner: Html? = f"&lt;p class=\"warn\">Unsaved changes&lt;/p>" if self.dirty else None
+    body: Html = match self.view:
+        case List: f"&lt;NoteList notes={self.notes} />"
+        case Edit(id): f"&lt;NoteEditor id={id} />"
+        case Empty: f"&lt;p>No notes yet.&lt;/p>"
+    return f"&lt;main>{banner}{body}&lt;/main>"</code></pre>
+  <ul class="points">
+    <li><b>Locals in <code>render</code> are live.</b> <code>banner</code> and <code>body</code> depend on fields, so they update like any hole. Switching branches removes the old subtree and runs its <code>unmount</code>.</li>
+    <li><b>Hide without removing</b> with the <code>hidden</code> attribute: <code>hidden={not self.open}</code>. State inside is kept.</li>
+  </ul>
+</section>
+
+<section id="lists">
+  <h2>Lists and keys</h2>
+  <pre><code class="fg">f"""
+&lt;ul>
+  {[f"&lt;NoteRow key={n.id} note={n} />" for n in self.notes if not n.archived]}
+&lt;/ul>
+"""</code></pre>
+  <ul class="points">
+    <li><b>A comprehension in a hole renders a list.</b> Filters (<code>if</code>) work as in Python.</li>
+    <li><b><code>key=</code> on the top element makes it keyed.</b> When items move, their DOM nodes and component state move with them. The key must be <code>Eq + Hash</code>.</li>
+    <li><b>Without a key,</b> items are matched by position, which is fine for lists that only grow at the end. The compiler warns (W0902) when the list is sorted or filtered from state.</li>
+    <li><b>Empty lists render nothing.</b> Show a message with <code>{f"&lt;p&gt;None&lt;/p&gt;" if len(xs) == 0 else None}</code>.</li>
+  </ul>
+</section>
+
+<section id="forms">
+  <h2>Forms and binding</h2>
+  <p><code>bind:</code> links an input to a field both ways. Typing updates the field; writing the field updates the input.</p>
+  <pre><code class="fg">@derive(Json)
+struct SignUp:
+    email: str = ""
+    age: int = 18
+    news: bool = False
+
+impl SignUp:
+    def check(self) -> Result[SignUp]:
+        if "@" not in self.email: return Err("Enter an email address")
+        if self.age &lt; 13: return Err("You must be 13 or older")
+        return self
+
+@component
+struct SignUpForm:
+    priv form: SignUp = SignUp()
+    priv error: str? = None
+
+impl SignUpForm:
+    def submit(self):
+        match self.form.check():
+            case Err(e): self.error = e
+            case Ok(f): self.error = None; _ = api.sign_up(f)
+
+    def render(self) -> Html:
+        return f"""
+        &lt;form on:submit={self.submit}>
+            &lt;label>Email &lt;input type="email" bind:value={self.form.email} />&lt;/label>
+            &lt;label>Age &lt;input type="number" bind:value={self.form.age} />&lt;/label>
+            &lt;label>&lt;input type="checkbox" bind:checked={self.form.news} /> Send news&lt;/label>
+            {f"&lt;p role=\"alert\">{self.error}&lt;/p>" if self.error is not None else None}
+            &lt;button type="submit">Create account&lt;/button>
+        &lt;/form>
+        """</code></pre>
+  <div class="tbl"><table><thead><tr><th>Binding</th><th>Field type</th><th>Element</th></tr></thead><tbody>
+    <tr><td><code>bind:value</code></td><td><code>str</code></td><td>text inputs, <code>textarea</code>, <code>select</code></td></tr>
+    <tr><td><code>bind:value</code></td><td><code>int</code>, <code>float</code></td><td><code>type="number"</code>, <code>type="range"</code>; invalid text keeps the old value</td></tr>
+    <tr><td><code>bind:checked</code></td><td><code>bool</code></td><td>checkbox</td></tr>
+    <tr><td><code>bind:group</code></td><td><code>str</code> or an enum</td><td>radio buttons sharing a field</td></tr>
+    <tr><td><code>bind:files</code></td><td><code>list[dom.File]</code></td><td><code>type="file"</code></td></tr>
+  </tbody></table></div>
+  <div class="note"><b>Validate once, on both sides</b><p>If <code>SignUp</code> and <code>check</code> live in a shared <code>.vi</code> file, your Viper server runs the exact same validation. See <a href="#shared-types">Shared types</a>.</p></div>
+</section>
+
+<section id="styles">
+  <h2>Styles</h2>
+  <pre><code class="fg">const STYLES = css"""
+.card { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; }
+.card h2 { margin: 0 0 .5rem; }
+:global(body) { font-family: system-ui; }
+"""</code></pre>
+  <ul class="points">
+    <li><b>Styles are scoped to the file.</b> A <code>css"""</code> constant applies to markup written in the same file. Selectors get a hashed suffix at build time.</li>
+    <li><b><code>:global(...)</code></b> opts a selector out of scoping.</li>
+    <li><b>Plain <code>.css</code> files</b> can be imported with <code>import "./reset.css"</code> and are global.</li>
+    <li><b>CSS is checked and extracted.</b> Syntax errors fail the build, and the output is one minified <code>.css</code> file per route chunk.</li>
+    <li><b>Dynamic values</b> go through <code>style:prop={...}</code> or CSS variables: <code>style:--accent={color}</code>.</li>
+  </ul>
+</section>
+
+<section id="lifecycle">
+  <h2>Lifecycle and refs</h2>
+  <pre><code class="fg">from fang.dom import Input
+from fang import time
+
+@component
+struct Search:
+    priv box: Input? = None
+    priv timer: time.Interval? = None
+    priv now: str = ""
+
+impl Search:
+    def tick(self):
+        self.now = time.now().format("%H:%M:%S")
+
+    def mount(self):
+        if self.box is not None: self.box.focus()
+        self.timer = time.every(1000, self.tick)
+
+    def unmount(self):
+        if self.timer is not None: self.timer.stop()
+
+    def render(self) -> Html:
+        return f"&lt;input ref={self.box} placeholder=\"Search\" />&lt;small>{self.now}&lt;/small>"</code></pre>
+  <div class="tbl"><table><thead><tr><th>Method</th><th>Runs</th></tr></thead><tbody>
+    <tr><td><code>render(self)</code></td><td>Once, to build the DOM</td></tr>
+    <tr><td><code>mount(self)</code></td><td>Once, after the DOM is in the page and refs are set</td></tr>
+    <tr><td><code>unmount(self)</code></td><td>Once, before removal; stop timers and subscriptions here</td></tr>
+  </tbody></table></div>
+  <p><code>ref={self.field}</code> needs a field of type <code>dom.X?</code> matching the element. It is <code>None</code> until <code>mount</code>.</p>
+</section>
+
+<!-- ============ BUILDING APPS ============ -->
+<section id="routing">
+  <span class="group-label">Building apps</span>
+  <h2>Routing</h2>
+  <p>Put <code>@route</code> on a component to give it a URL. Path segments bind to fields, checked at compile time, the same way Viper binds <code>@http.get</code> parameters.</p>
+  <pre><code class="fg">from fang import router, mount
+
+@route("/")
+@component
+struct Home:
+    def render(self) -> Html:
+        return f"&lt;h1>Notes&lt;/h1>&lt;Link to=\"/notes/42\">Open note 42&lt;/Link>"
+
+@route("/notes/{id}")
+@component
+struct NotePage:
+    id: int                         # "/notes/abc" does not match
+    tab: str = "view"               # from ?tab=edit
+
+@route("*")
+@component
+struct NotFound:
+    def render(self) -> Html:
+        return f"&lt;p>Page not found.&lt;/p>"
+
+@component
+struct App:
+    def render(self) -> Html:
+        return f"&lt;Layout>{router.outlet()}&lt;/Layout>"
+
+def main():
+    mount("#app", App())</code></pre>
+  <div class="tbl"><table><thead><tr><th>Field</th><th>Bound from</th><th>If the URL does not fit</th></tr></thead><tbody>
+    <tr><td>Named in the path, <code>{id}</code></td><td>Path segment, parsed to the field's type</td><td>The route does not match; the next one is tried</td></tr>
+    <tr><td>Not in the path, has a default</td><td>Query string <code>?name=</code></td><td>The default is used</td></tr>
+    <tr><td><code>T?</code></td><td>Query string</td><td><code>None</code></td></tr>
+    <tr><td>Path name with no field</td><td>—</td><td>Compile error F0201</td></tr>
+  </tbody></table></div>
+  <ul class="points">
+    <li><b>Navigate</b> with <code>&lt;Link to="/path"&gt;</code> or <code>router.go("/path")</code>. Links to routes that do not exist are build warnings when the path is a literal.</li>
+    <li><b>Each route is its own chunk.</b> Its code loads the first time it is visited.</li>
+    <li><b>Layouts</b> are components that render <code>router.outlet()</code>. Routes nest by path prefix.</li>
+  </ul>
+</section>
+
+<section id="fetching">
+  <h2>Fetching data</h2>
+  <p>The browser <code>http</code> module has the same functions as Viper's HTTP client. Every call returns a <code>Result</code>.</p>
+  <pre><code class="fg">import http
+
+def load_notes() -> Result[list[Note], http.Error]:
+    resp = http.get("/api/notes")?
+    return http.decode_json[list[Note]](resp)
+
+def create(n: Note) -> Result[Note, http.Error]:
+    resp = http.fetch("POST", "/api/notes", json.encode(n), {"Content-Type": "application/json"})?
+    return http.decode_json[Note](resp)</code></pre>
+  <h3>Resource: data with loading and error states</h3>
+  <pre><code class="fg">@component
+struct NoteList:
+    priv notes: Resource[list[Note], http.Error] = Resource(load_notes)
+
+impl NoteList:
+    def render(self) -> Html:
+        return match self.notes.state():
+            case Loading: f"&lt;p>Loading…&lt;/p>"
+            case Ready(ns): f"&lt;ul>{[f'&lt;li key={n.id}>{n.title}&lt;/li>' for n in ns]}&lt;/ul>"
+            case Failed(e): f"&lt;p role=\"alert\">Could not load notes: {e.message()}&lt;/p>"</code></pre>
+  <ul class="points">
+    <li><b><code>Resource(f)</code> starts loading on mount</b> and holds <code>Loading</code>, <code>Ready(T)</code> or <code>Failed(E)</code>.</li>
+    <li><b><code>self.notes.reload()</code></b> fetches again and keeps showing the old data until the new data arrives.</li>
+    <li><b>A resource whose loader reads fields</b> (e.g. <code>Resource(lambda: api.note(self.id))</code>) reloads when those fields change, and drops responses that arrive out of order.</li>
+  </ul>
+</section>
+
+<section id="async">
+  <h2>Waiting without async</h2>
+  <p>Fang has no <code>async</code> or <code>await</code>, like Viper. You write code that looks like it blocks, and the compiler turns any function that waits into asynchronous JavaScript.</p>
+  <pre><code class="fg">impl NoteEditor:
+    def save(self):                        # a click handler
+        self.saving = True
+        match api.update_note(self.note):  # waits for the server
+            case Ok(n): self.note = n
+            case Err(e): self.error = e.message()
+        self.saving = False</code></pre>
+  <ul class="points">
+    <li><b>What waits:</b> <code>http.*</code>, <code>time.sleep</code>, <code>task.join()</code>, <code>channel.recv()</code>, and any function that calls one of them.</li>
+    <li><b>The page stays live while waiting.</b> Updates before the wait (<code>saving = True</code>) are shown straight away.</li>
+    <li><b>Run things side by side</b> with <code>spawn</code>: <code>a = spawn api.user(1)</code>, <code>b = spawn api.notes()</code>, then <code>a.join()</code> and <code>b.join()</code>.</li>
+    <li><b><code>render</code> and methods it calls may not wait</b> (F0303). Use a <code>Resource</code>.</li>
+  </ul>
+  <div class="note"><b>Why no async?</b><p>Keeping functions uncoloured means a shared <code>.vi</code> function that calls <code>http.get</code> compiles for both Viper, where it blocks a fiber, and the browser, where it awaits a promise.</p></div>
+</section>
+
+<section id="stores">
+  <h2>Shared state</h2>
+  <p>There are no mutable globals. State that several components need lives in a <code>Store[T]</code>, created in <code>main</code> and provided to a subtree.</p>
+  <pre><code class="fg">from fang import Store, provide, use
+
+struct Session:
+    user: User? = None
+    theme: str = "light"
+
+@component
+struct ThemeToggle:
+    def flip(self):
+        s = use[Session]()
+        s.theme = "dark" if s.theme == "light" else "light"
+
+    def render(self) -> Html:
+        return f"&lt;button on:click={self.flip}>Theme: {use[Session]().theme}&lt;/button>"
+
+def main():
+    session = Store(Session())
+    mount("#app", provide(session, App()))</code></pre>
+  <ul class="points">
+    <li><b><code>use[T]()</code></b> finds the nearest provided <code>Store[T]</code>. Using one that is not provided is a panic with the component path in the message.</li>
+    <li><b>Store fields track like component fields.</b> Anything reading <code>theme</code> updates when it changes.</li>
+  </ul>
+</section>
+
+<section id="error-boundaries">
+  <h2>Error boundaries</h2>
+  <pre><code class="fg">f"""
+&lt;ErrorBoundary fallback={lambda p: f"&lt;p>Something broke: {p.message}&lt;/p>"}>
+    &lt;Dashboard />
+&lt;/ErrorBoundary>
+"""</code></pre>
+  <p>A panic inside <code>Dashboard</code> (a bad index, an <code>unwrap()</code> on <code>None</code>) removes that subtree and shows the fallback. The rest of the page keeps working. Without a boundary, the app root shows a plain error message. Expected failures should be <code>Result</code> values, not panics.</p>
+</section>
+
+<!-- ============ BACKENDS ============ -->
+<section id="shared-types">
+  <span class="group-label">Working with backends</span>
+  <h2>Shared types with Viper</h2>
+  <p>Fang can import <code>.vi</code> files. Put your models and validation in a shared folder and both the Viper server and the Fang frontend compile it.</p>
+  <div class="blk"><span class="lbl">shared/models.vi</span><pre><code class="fg">@derive(Json, Eq)
+pub struct Note:
+    id: int
+    title: str
+    body: str = ""
+
+pub def check_title(t: str) -> Result[str]:
+    if len(t) == 0: return Err("Title is required")
+    if len(t) > 200: return Err("Title is too long")
+    return t</code></pre></div>
+  <div class="blk"><span class="lbl">server/main.vi</span><pre><code class="fg">from shared.models import Note, check_title
+
+@http.post("/api/notes", status=201)
+def create(body: Json[Note]) -> Result[Note]:
+    _ = check_title(body.title)?
+    ...</code></pre></div>
+  <div class="blk"><span class="lbl">web/src/editor.fg</span><pre><code class="fg">from shared.models import Note, check_title</code></pre></div>
+  <ul class="points">
+    <li><b>What can be shared:</b> structs, enums, traits, <code>const</code>s, and functions that only use the language and these modules: <code>json</code>, <code>re</code>, <code>time</code>, <code>datetime</code>, <code>uuid</code>, <code>http</code> (client).</li>
+    <li><b>What cannot:</b> anything that imports <code>postgres</code>, <code>sqlite</code>, <code>redis</code>, <code>os</code>, <code>io</code>, <code>jobs</code>, <code>migrate</code>, <code>auth</code>. Fang reports F0305 with the import chain.</li>
+  </ul>
+</section>
+
+<section id="api-clients">
+  <h2>API clients from OpenAPI</h2>
+  <p>For any backend that publishes an OpenAPI 3 document, Fang generates a typed client module.</p>
+  <pre><code class="sh">fang api import http://localhost:8000/openapi.json --module api --watch</code></pre>
+  <pre class="out">  wrote  src/api.fg   (14 functions, 9 structs)
+  watch  http://localhost:8000/openapi.json</pre>
+  <pre><code class="fg">import api
+
+def mount(self):
+    match api.get_note(id=self.id):          # -> Result[api.Note, http.Error]
+        case Ok(n): self.note = n
+        case Err(e): self.error = e.message()</code></pre>
+  <div class="tbl"><table><thead><tr><th>Backend</th><th>Where the OpenAPI document comes from</th></tr></thead><tbody>
+    <tr><td>Viper</td><td><code>server.docs("/docs", ...)</code> serves <code>/docs/openapi.json</code></td></tr>
+    <tr><td>FastAPI</td><td>Built in at <code>/openapi.json</code></td></tr>
+    <tr><td>Django</td><td>django-ninja (built in) or DRF with drf-spectacular</td></tr>
+    <tr><td>Flask</td><td>APIFlask or flask-smorest</td></tr>
+    <tr><td>Go</td><td>huma (built in), or swaggo / ogen</td></tr>
+    <tr><td>Node.js</td><td>Fastify with @fastify/swagger, NestJS, or tsoa</td></tr>
+  </tbody></table></div>
+  <p>Generated functions return <code>Result</code>. Non-2xx responses become <code>Err(http.Error)</code> with the status and decoded error body.</p>
+</section>
+
+<section id="serving">
+  <h2>Serving the build</h2>
+  <p><code>fang build</code> writes <code>dist/</code>: <code>index.html</code>, hashed JS and CSS in <code>dist/assets/</code>, and <code>dist/manifest.json</code> listing the files each entry needs. Any backend can serve it.</p>
+  <pre><code class="sh">fang build --release</code></pre>
+  <pre class="out">  dist/index.html                 0.6 kB
+  dist/assets/main-3f9a1c.js     21.4 kB  gzip  8.1 kB
+  dist/assets/main-a07e44.css     2.2 kB  gzip  0.9 kB
+  dist/manifest.json</pre>
+  <h3>A single-page app</h3>
+  <p>Serve <code>dist/</code> as static files and send <code>index.html</code> for unknown paths so the router can handle them.</p>
+  <h4>Viper</h4>
+  <pre><code class="fg">server.static("/", "dist", fallback="index.html")</code></pre>
+  <h4>Flask</h4>
+  <pre><code class="py">app = Flask(__name__, static_folder="dist", static_url_path="")
+
+@app.errorhandler(404)
+def spa(_):
+    return app.send_static_file("index.html")</code></pre>
+  <h4>Django</h4>
+  <pre><code class="py"># urls.py
+urlpatterns = [
+    path("api/", include("notes.urls")),
+    re_path(r"^(?!api/).*$", TemplateView.as_view(template_name="index.html")),
+]
+# settings.py: add BASE_DIR / "web/dist" to TEMPLATES DIRS and STATICFILES_DIRS</code></pre>
+  <h4>Go</h4>
+  <pre><code class="go">//go:embed all:dist
+var dist embed.FS
+
+sub, _ := fs.Sub(dist, "dist")
+mux.Handle("/", fang.SPA(sub))   // serves files, falls back to index.html</code></pre>
+  <h4>Node.js (Express)</h4>
+  <pre><code class="js">app.use(express.static("dist"));
+app.get(/^(?!\/api).*/, (req, res) => res.sendFile("index.html", { root: "dist" }));</code></pre>
+  <h3>Fang inside server-rendered pages</h3>
+  <p>To add Fang to pages your backend already renders, read the manifest and print the tags for an entry. Small helper packages do this: <code>fang-flask</code>, <code>django-fang</code>, <code>fang-go</code> and <code>@fang/express</code> <em>(planned)</em>.</p>
+  <pre><code class="html">{# Jinja2 / Django template #}
+&lt;div id="notes-app" data-user="{{ user.id }}">&lt;/div>
+{{ fang_assets("notes") }}</code></pre>
+  <pre class="out">&lt;link rel="stylesheet" href="/assets/notes-a07e44.css"&gt;
+&lt;script type="module" src="/assets/notes-3f9a1c.js"&gt;&lt;/script&gt;</pre>
+</section>
+
+<section id="dev-proxy">
+  <h2>The dev server and proxy</h2>
+  <p>During development, run your backend as usual and let <code>fang dev</code> forward API calls to it. The browser sees one origin, so cookies and CSRF work the same as in production.</p>
+  <pre><code class="toml">[dev]
+port = 5173
+proxy = { "/api" = "http://localhost:8000", "/ws" = "ws://localhost:8000" }</code></pre>
+  <div class="tbl"><table><thead><tr><th>Backend</th><th>Usual dev address</th></tr></thead><tbody>
+    <tr><td>Viper</td><td><code>http://localhost:8080</code></td></tr>
+    <tr><td>Flask</td><td><code>http://localhost:5000</code></td></tr>
+    <tr><td>Django</td><td><code>http://localhost:8000</code></td></tr>
+    <tr><td>Go</td><td><code>http://localhost:8080</code></td></tr>
+    <tr><td>Node.js</td><td><code>http://localhost:3000</code></td></tr>
+  </tbody></table></div>
+  <p>Saving a <code>.fg</code> file swaps the changed components in place and keeps their field values. Changing a struct's fields reloads that component from scratch.</p>
+</section>
+
+<section id="csrf">
+  <h2>Cookies, CSRF and sign-in</h2>
+  <p>Requests from <code>http</code> send same-origin cookies. For unsafe methods (POST, PUT, PATCH, DELETE) the client copies a CSRF cookie into a header, set once in <code>main</code>.</p>
+  <pre><code class="fg">def main():
+    http.configure(csrf_cookie="csrftoken", csrf_header="X-CSRFToken")   # Django
+    mount("#app", App())</code></pre>
+  <div class="tbl"><table><thead><tr><th>Backend</th><th>Cookie</th><th>Header</th></tr></thead><tbody>
+    <tr><td>Django</td><td><code>csrftoken</code></td><td><code>X-CSRFToken</code></td></tr>
+    <tr><td>Flask-WTF</td><td>set your own from <code>generate_csrf()</code></td><td><code>X-CSRFToken</code></td></tr>
+    <tr><td>Viper <code>http.csrf()</code></td><td>see the Viper docs</td><td>see the Viper docs</td></tr>
+    <tr><td>Express (csrf-csrf)</td><td>configured name</td><td>configured name</td></tr>
+  </tbody></table></div>
+  <p>Sign-in stays on the server. Send the user to the backend's login route (for Viper, its <code>auth</code> module) and read the signed-in user from an API call such as <code>/api/me</code> into a <code>Store[Session]</code>.</p>
+</section>
+
+<section id="ssr">
+  <h2>Rendering on the server <em>(planned)</em></h2>
+  <p>Anything typed <code>StaticHtml</code> can be rendered to plain HTML without a browser. Fang supports this in three ways, from least to most setup.</p>
+  <div class="tbl"><table><thead><tr><th>Way</th><th>Works with</th><th>How</th></tr></thead><tbody>
+    <tr><td>Prerender at build time</td><td>Any backend</td><td><code>@route(..., prerender=True)</code> writes <code>dist/notes/index.html</code></td></tr>
+    <tr><td>Render per request in Node</td><td>Node.js, or any backend through a sidecar</td><td><code>fang build --ssr</code> emits <code>render(path) -> str</code></td></tr>
+    <tr><td>Render natively in Viper</td><td>Viper</td><td><code>fang build --emit-viper</code> writes <code>.vi</code> render functions your server calls</td></tr>
+  </tbody></table></div>
+  <p>The page arrives as HTML. Only components typed <code>Html</code> load JavaScript and attach to the existing markup (islands).</p>
+</section>
+
+<!-- ============ JS ============ -->
+<section id="extern">
+  <span class="group-label">JavaScript</span>
+  <h2>Calling JavaScript</h2>
+  <p>Declare a JavaScript function or class with <code>@extern</code> and a body-less <code>def</code>, the same annotation Viper uses for C.</p>
+  <pre><code class="fg">struct ConfettiOptions:
+    particle_count: int = 100
+    spread: int = 70
+
+@extern(module="canvas-confetti", name="default")
+def confetti(opts: ConfettiOptions)
+
+@extern(module="chart.js", name="Chart")
+struct Chart:
+    def update(self)
+    def destroy(self)
+
+@extern(module="chart.js", name="Chart", new=True)
+def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></pre>
+  <ul class="points">
+    <li><b>Types are trusted, not checked.</b> Fang believes the declaration. Debug builds check values coming back from JavaScript against it.</li>
+    <li><b>Exceptions become values.</b> If the declared return is <code>Result</code>, a thrown JS error becomes <code>Err</code>. Otherwise it becomes a panic.</li>
+    <li><b>Structs cross as plain objects.</b> Field names convert from <code>snake_case</code> to <code>camelCase</code> unless marked <code>@json(name=...)</code>.</li>
+    <li><b><code>fang bind &lt;package&gt;</code></b> <em>(planned)</em> drafts these declarations from a package's TypeScript types.</li>
+  </ul>
+</section>
+
+
+<!-- ============ TOOLS ============ -->
+<section id="cli">
+  <span class="group-label">Tools</span>
+  <h2>The fang command</h2>
+  <div class="tbl"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody>
+    <tr><td><code>fang new &lt;name&gt;</code></td><td>Create a project</td></tr>
+    <tr><td><code>fang dev</code></td><td>Dev server with proxy and hot reload</td></tr>
+    <tr><td><code>fang build [--release]</code></td><td>Write <code>dist/</code></td></tr>
+    <tr><td><code>fang check</code></td><td>Type-check without building</td></tr>
+    <tr><td><code>fang run file.fg</code></td><td>Run <code>main</code> in Node (for scripts and tests without a page)</td></tr>
+    <tr><td><code>fang test [paths] [--filter text]</code></td><td>Run <code>@test</code> functions</td></tr>
+    <tr><td><code>fang fmt [--check]</code></td><td>Format code, using Viper's style</td></tr>
+    <tr><td><code>fang api import &lt;url&gt;</code></td><td>Generate a typed API client</td></tr>
+    <tr><td><code>fang explain F0303</code></td><td>Explain an error code</td></tr>
+    <tr><td><code>fang lsp</code></td><td>Language server for editors</td></tr>
+    <tr><td><code>fang build --emit=tokens|ast|hir|js</code></td><td>Show a compiler stage</td></tr>
+  </tbody></table></div>
+  <p>A Vite plugin, <code>vite-plugin-fang</code>, runs the same compiler for teams that already build with Vite.</p>
+</section>
+
+<section id="compiler-errors">
+  <h2>Reading compiler errors</h2>
+  <p>Errors name the rule, point at the code, and suggest a fix. Rules shared with Viper keep Viper's code. Fang-only codes follow Viper's ranges with an <code>F</code> prefix: <code>F01xx</code> syntax, <code>F02xx</code> names, <code>F03xx</code> types and rules, and <code>W09xx</code> for warnings.</p>
+  <h4>A handler in StaticHtml</h4>
+  <pre><code class="fg">def Like() -> StaticHtml:
+    return f"&lt;button on:click={like}>Like&lt;/button>"</code></pre>
+  <pre class="err"><span class="h">error[F0302]: `StaticHtml` cannot contain event handlers</span>
+ --> like.fg:2:22
+  |
+2 |     return f"&lt;button on:click={like}>Like&lt;/button>"
+  |                      ^^^^^^^^ handler here
+  |
+  <span class="help">= help: change the return type to `Html`</span></pre>
+  <h4>Waiting in render</h4>
+  <pre class="err"><span class="h">error[F0303]: `render` cannot wait</span>
+ --> notes.fg:14:16
+   |
+14 |         ns = api.list_notes()
+   |              ^^^^^^^^^^^^^^^^ this calls the network
+   |
+   <span class="help">= help: load it with `Resource(api.list_notes)` and `match` on its state</span></pre>
+  <h4>A condition that is not a bool</h4>
+  <pre class="err"><span class="h">error[E0317]: condition must be `bool`, found `list[Note]`</span>
+ --> list.fg:9:35
+  |
+9 |     {f"&lt;Empty />" if self.notes else None}
+  |                       ^^^^^^^^^^ `list[Note]`
+  |
+  <span class="help">= help: write `len(self.notes) == 0`</span></pre>
+  <div class="tbl"><table><thead><tr><th>Code</th><th>Rule</th></tr></thead><tbody>
+    <tr><td><code>F0100</code></td><td>Tag not closed, closed in the wrong place, or bad nesting</td></tr>
+    <tr><td><code>F0101</code></td><td>Bad attribute syntax: stray brace, duplicate attribute</td></tr>
+    <tr><td><code>F0200</code></td><td>Unknown element or attribute</td></tr>
+    <tr><td><code>F0201</code></td><td>Route path names a field that does not exist</td></tr>
+    <tr><td><code>F0300</code></td><td>Missing, unknown or mistyped prop</td></tr>
+    <tr><td><code>F0301</code></td><td><code>priv</code> field passed as a prop</td></tr>
+    <tr><td><code>F0302</code></td><td>Handler, binding or state read inside <code>StaticHtml</code></td></tr>
+    <tr><td><code>F0303</code></td><td><code>render</code> (or a method it calls) waits</td></tr>
+    <tr><td><code>F0304</code></td><td><code>render</code> writes state</td></tr>
+    <tr><td><code>F0305</code></td><td>Server-only module imported into browser code</td></tr>
+    <tr><td><code>F0306</code></td><td><code>bind:</code> target has the wrong type or is not a mutable field</td></tr>
+    <tr><td><code>F0307</code></td><td>Bad <code>@extern</code> declaration</td></tr>
+    <tr><td><code>W0901</code></td><td>F-string looks like markup but is typed <code>str</code></td></tr>
+    <tr><td><code>W0902</code></td><td>Reordered list without <code>key=</code></td></tr>
+    <tr><td><code>E0100</code></td><td><code>class</code> is not a keyword</td></tr>
+    <tr><td><code>E0317</code>, <code>E0321</code>, <code>E0322</code>, <code>E0326</code></td><td>Truthiness, numeric conversion, ignored <code>Result</code>, missing <code>match</code> case (as in Viper)</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="testing">
+  <h2>Writing tests</h2>
+  <pre><code class="fg">from fang.testing import render, click
+
+@test
+def counter_counts():
+    view = render(f"&lt;Counter label=\"Hits\" />")
+    click(view.find("button"))
+    click(view.find("button"))
+    assert view.find("button").text == "Hits: 2"
+
+@test
+def title_rules():
+    assert check_title("").is_err()</code></pre>
+  <pre class="out">test counter_counts ... ok
+test title_rules ... ok
+2 passed</pre>
+  <ul class="points">
+    <li><b><code>fang test</code> runs in Node</b> with a small DOM. Writes and waits settle before each <code>assert</code>.</li>
+    <li><b><code>http.mock(...)</code></b> answers requests in tests without a server.</li>
+    <li><b><code>fang test --browser</code></b> <em>(planned)</em> runs the same tests in a real browser.</li>
+  </ul>
+</section>
+
+<!-- ============ REFERENCE ============ -->
+<section id="cheatsheet">
+  <span class="group-label">Reference</span>
+  <h2>Cheat sheet</h2>
+  <pre><code class="fg">x = 1                                   # local, type inferred
+const LIMIT = 50                        # module constant
+def f(a: int, b: str = "") -> bool:     # function
+struct P: x: int = 0                    # data
+impl P: def m(self) -> int:             # methods
+trait T: def m(self) -> int             # interface
+enum E: A | B(v: int)                   # variants with data
+x: int? = None                          # optional
+r: Result[int] = Ok(1)                  # fallible value
+v = r?                                  # pass the error up
+
+def C(name: str) -> StaticHtml:         # function component, no JS
+@component struct C: label: str         # stateful component (prop)
+priv n: int = 0                         # state, not a prop
+def render(self) -> Html:               # markup
+f"&lt;p>{text}&lt;/p>"                        # escaped text hole
+f"&lt;C label=\"x\">…&lt;/C>"                  # component with children
+{self.children}                         # where children go
+on:click={self.go}                      # event
+bind:value={self.q}                     # two-way binding
+class:on={flag}                         # toggle a class
+ref={self.box}                          # element object, set at mount
+{[f"&lt;li key={i.id}>…&lt;/li>" for i in xs]} # keyed list
+{f"&lt;X />" if ok else None}             # conditional
+css"""…"""                              # scoped styles
+@route("/p/{id}")                       # page at a URL
+Resource(load)                          # Loading | Ready | Failed
+Store(S()) / use[S]()                   # shared state
+@extern(module="m", name="f")           # call JavaScript</code></pre>
+  <h3>Standard modules</h3>
+  <div class="tbl"><table><thead><tr><th>Module</th><th>For</th></tr></thead><tbody>
+    <tr><td><code>fang</code></td><td><code>mount</code>, <code>Store</code>, <code>provide</code>, <code>use</code>, <code>Resource</code>, <code>ErrorBoundary</code>, <code>unsafe_html</code></td></tr>
+    <tr><td><code>fang.dom</code></td><td>Element structs and event types</td></tr>
+    <tr><td><code>fang.router</code></td><td><code>Link</code>, <code>outlet</code>, <code>go</code>, <code>current</code></td></tr>
+    <tr><td><code>fang.testing</code></td><td><code>render</code>, <code>click</code>, <code>type_text</code>, <code>find</code></td></tr>
+    <tr><td><code>http</code></td><td><code>get</code>, <code>fetch</code>, <code>decode_json</code>, <code>configure</code>, <code>Error</code></td></tr>
+    <tr><td><code>json</code></td><td><code>encode</code>, <code>decode[T]</code>, <code>parse</code>, <code>Value</code></td></tr>
+    <tr><td><code>time</code>, <code>datetime</code></td><td>Clocks, timers (<code>every</code>, <code>after</code>), formatting</td></tr>
+    <tr><td><code>storage</code></td><td><code>local</code> and <code>session</code> browser storage, typed</td></tr>
+    <tr><td><code>re</code>, <code>uuid</code>, <code>log</code></td><td>Same as Viper</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="js-mapping">
+  <h2>How Fang maps to JavaScript</h2>
+  <div class="tbl"><table><thead><tr><th>Fang</th><th>JavaScript</th><th>Notes</th></tr></thead><tbody>
+    <tr><td><code>int</code>, <code>float</code></td><td><code>number</code></td><td><code>int</code> panics outside ±2<sup>53</sup> in debug builds</td></tr>
+    <tr><td><code>i64</code>, <code>u64</code></td><td><code>bigint</code></td><td>JSON as strings</td></tr>
+    <tr><td><code>str</code></td><td><code>string</code></td><td><code>len</code> and slices count UTF-8 bytes</td></tr>
+    <tr><td><code>list</code>, <code>dict</code>, <code>set</code></td><td><code>Array</code>, <code>Map</code>, <code>Set</code></td><td>Tracked when held in state</td></tr>
+    <tr><td><code>struct</code></td><td>class instance</td><td>Fields become signals when held in state</td></tr>
+    <tr><td><code>enum</code></td><td><code>{tag, ...fields}</code></td><td><code>match</code> becomes a <code>switch</code></td></tr>
+    <tr><td><code>T?</code></td><td>value or <code>null</code></td><td>—</td></tr>
+    <tr><td><code>Result</code></td><td><code>{ok, value}</code> / <code>{ok, error}</code></td><td>No exceptions thrown</td></tr>
+    <tr><td>Functions that wait</td><td><code>async function</code></td><td>Calls get <code>await</code></td></tr>
+    <tr><td>Markup</td><td>Cloned <code>&lt;template&gt;</code> plus bindings</td><td>No virtual DOM</td></tr>
+    <tr><td>Panic</td><td>thrown <code>FangPanic</code></td><td>Caught by <code>ErrorBoundary</code></td></tr>
+  </tbody></table></div>
+  <p>The output is ES2022 modules with source maps. It contains no <code>eval</code> and no inline scripts, so it runs under a strict Content Security Policy.</p>
+</section>
+
+<section id="left-out">
+  <h2>What Fang leaves out</h2>
+  <div class="tbl"><table><thead><tr><th>Left out</th><th>Why</th><th>Use instead</th></tr></thead><tbody>
+    <tr><td>Classes and inheritance</td><td>Same as Viper: deep hierarchies are hard to change</td><td><code>@component struct</code>, traits, composition</td></tr>
+    <tr><td>Virtual DOM</td><td>The compiler knows what can change</td><td>Field writes update exact nodes</td></tr>
+    <tr><td>Hooks</td><td>Order rules and dependency arrays cause bugs</td><td>Fields, methods, <code>mount</code>/<code>unmount</code></td></tr>
+    <tr><td><code>async</code> / <code>await</code></td><td>Splits every API in two</td><td>Plain <code>def</code>; the compiler adds the waiting</td></tr>
+    <tr><td>Exceptions</td><td>Hidden control flow</td><td><code>Result</code>, <code>?</code>, <code>ErrorBoundary</code> for bugs</td></tr>
+    <tr><td>Truthiness</td><td><code>0</code> and <code>""</code> showing up in the page</td><td>Real <code>bool</code> conditions</td></tr>
+    <tr><td><code>innerHTML</code> by default</td><td>Cross-site scripting</td><td>Markup f-strings; <code>unsafe_html</code> when you must</td></tr>
+    <tr><td>Mutable globals</td><td>Hidden coupling between components</td><td><code>Store[T]</code>, <code>provide</code>, <code>use</code></td></tr>
+    <tr><td>A template mini-language</td><td>One more syntax to learn</td><td>Python expressions in holes: ternaries, <code>match</code>, comprehensions</td></tr>
+    <tr><td>Spread props <code>{**p}</code></td><td>Props could not be checked</td><td>Named props</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="status">
+  <h2>Spec status</h2>
+  <p>This is draft v0 of the language. No compiler exists yet. The implementation plan, with one file per phase, is in <code>docs/plan/</code> in the Fang repository. Fang reuses Viper's parser and type checker, so syntax shared with Viper behaves exactly as Viper documents it.</p>
+  <div class="tbl"><table><thead><tr><th>Phase</th><th>Covers sections</th></tr></thead><tbody>
+    <tr><td>0. Foundations</td><td>Workspace, shared front end, test harnesses</td></tr>
+    <tr><td>1. Language to JavaScript</td><td>The language, Modules, How Fang maps to JavaScript</td></tr>
+    <tr><td>2. Markup</td><td>Markup f-strings, Components, Children, Elements, Attributes</td></tr>
+    <tr><td>3. Updates</td><td>Events, State and updates, Showing and hiding, Lists, Forms, Lifecycle, Error boundaries</td></tr>
+    <tr><td>4. Apps</td><td>Routing, Fetching data, Waiting without async, Shared state, Styles</td></tr>
+    <tr><td>5. Backends</td><td>Shared types, API clients, Serving, Dev proxy, CSRF, Server rendering</td></tr>
+    <tr><td>6. JavaScript</td><td>Calling JavaScript</td></tr>
+    <tr><td>7. Tools</td><td>Installing, The fang command, Reading compiler errors, Testing</td></tr>
+    <tr><td>8. Release</td><td>Security, budgets, accessibility lints, spec v1</td></tr>
+  </tbody></table></div>
+  <p>Viper behaviour described here follows <a href="https://viperlang.dev/">viperlang.dev</a> (Viper 1.1). When Viper changes, the shared parts of this page change with it.</p>
+  <footer><a href="#introduction">Back to the top</a> · Fang draft spec v0 · 29 November 2026</footer>
+</section>
+
+</div></main>
+</div>
+
+<script>
+(function(){
+  // Syntax colouring for Fang/Viper code blocks (decoration only; text is readable without it).
+  var KW="def|return|if|elif|else|for|while|in|not|and|or|is|None|True|False|struct|impl|trait|enum|match|case|const|type|import|from|as|pub|priv|lambda|pass|break|continue|with|spawn|self";
+  var re=new RegExp([
+    "(#[^\\n]*)",                                    // 1 comment
+    "((?:f|r|b|css)?\"\"\"[\\s\\S]*?\"\"\"|(?:f|r|b)?\"(?:\\\\.|[^\"\\\\\\n])*\"|(?:f|r|b)?'(?:\\\\.|[^'\\\\\\n])*')", // 2 string
+    "(@[A-Za-z_][\\w.]*)",                           // 3 decorator
+    "\\b("+KW+")\\b",                                // 4 keyword
+    "\\b(int|float|bool|str|bytes|list|dict|set|tuple|i64|u64|i32|Result|Ok|Err|Html|StaticHtml|Node|Css|Store|Resource|[A-Z][A-Za-z0-9]+)\\b", // 5 type
+    "\\b(\\d[\\d_]*(?:\\.\\d+)?)\\b"                 // 6 number
+  ].join("|"),"g");
+  function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+  function hlStr(s){ // colour markup tags inside strings
+    return esc(s).replace(/(&lt;\/?[A-Za-z][\w.-]*)/g,'<span class="tk-tag">$1</span>');
+  }
+  document.querySelectorAll("pre code.fg").forEach(function(el){
+    var src=el.textContent, out="", last=0, m;
+    re.lastIndex=0;
+    while((m=re.exec(src))){
+      out+=esc(src.slice(last,m.index));
+      if(m[1]) out+='<span class="tk-com">'+esc(m[1])+'</span>';
+      else if(m[2]) out+='<span class="tk-str">'+hlStr(m[2])+'</span>';
+      else if(m[3]) out+='<span class="tk-dec">'+esc(m[3])+'</span>';
+      else if(m[4]) out+='<span class="tk-kw">'+m[4]+'</span>';
+      else if(m[5]) out+='<span class="tk-type">'+m[5]+'</span>';
+      else out+='<span class="tk-num">'+m[6]+'</span>';
+      last=re.lastIndex;
+    }
+    el.innerHTML=out+esc(src.slice(last));
+  });
+
+  // Topic search
+  var q=document.getElementById("q"), nav=document.getElementById("nav"), none=document.getElementById("nomatch");
+  q.addEventListener("input",function(){
+    var t=q.value.trim().toLowerCase(), any=false;
+    nav.querySelectorAll("ul").forEach(function(ul){
+      var vis=0;
+      ul.querySelectorAll("li").forEach(function(li){
+        var ok=!t||li.textContent.toLowerCase().indexOf(t)>=0; li.hidden=!ok; if(ok)vis++;
+      });
+      ul.hidden=vis===0; ul.previousElementSibling.hidden=vis===0; if(vis)any=true;
+    });
+    none.hidden=any;
+  });
+
+  // Phone menu
+  var side=document.getElementById("side"), btn=document.getElementById("menuBtn");
+  btn.addEventListener("click",function(){var o=side.classList.toggle("open");btn.setAttribute("aria-expanded",o)});
+  nav.addEventListener("click",function(e){if(e.target.tagName==="A"){side.classList.remove("open");btn.setAttribute("aria-expanded","false")}});
+
+  // Highlight the section in view
+  var links={}; nav.querySelectorAll("a").forEach(function(a){links[a.getAttribute("href").slice(1)]=a});
+  if("IntersectionObserver" in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){
+      if(e.isIntersecting&&links[e.target.id]){Object.values(links).forEach(function(a){a.classList.remove("on")});links[e.target.id].classList.add("on")}
+    })},{rootMargin:"0px 0px -70% 0px"});
+    document.querySelectorAll("main section[id]").forEach(function(s){io.observe(s)});
+  }
+})();
+</script>

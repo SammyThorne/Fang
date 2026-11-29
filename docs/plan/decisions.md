@@ -1,0 +1,104 @@
+# Decision records
+
+Each decision has an id, a date, the decision itself, why it was made, and what it rules out. **Agents:** do not reverse a decision on your own. If a task cannot be done without changing one, stop and write the conflict in the phase's handoff log (see [README](README.md#handoff-log)) for the user to decide. New decisions made while you execute a phase go at the bottom of this file with the next free id.
+
+The Viper compiler keeps its own records in `docs/08-decisions-and-risks.md` in [SammyThorne/new_language](https://github.com/SammyThorne/new_language). Ids here start with `F` so the two sets never collide.
+
+---
+
+### F1: Name, extension, commands (2026-11-29)
+- The language is **Fang**. Source files use **`.fg`**. The CLI is `fang`. The manifest is `fang.toml`, the lock file `fang.lock`, and the environment prefix `FANG_`.
+- Like Viper, every name-dependent constant lives in one place (Fang's equivalent of `lang_names`). No other source file spells "Fang" or "fg".
+
+### F2: Components are `@component struct` + `impl` (2026-11-29)
+- A stateful component is a `struct` annotated `@component`, with its behaviour in `impl` blocks. It implements the `Component` trait (`render`, and optionally `mount` and `unmount`). A stateless component is a `def` that returns `Html` or `StaticHtml`.
+- Every component and every built-in element has an implicit `children: list[Node]` field.
+- Fields without `priv` are props. `priv` fields are internal state.
+- **This model is the same in Viper and Fang.** There is no `class` keyword in either language (Viper's E0100 applies).
+- **Rules out:** classes, inheritance, hooks.
+
+### F3: One shared front end with Viper (2026-11-29)
+- Fang reuses Viper's front-end crates (`lang_diag`, `lang_format`, `lang_syntax`, `lang_sema`) from [SammyThorne/new_language](https://github.com/SammyThorne/new_language) as git dependencies pinned to a commit. They have no LLVM dependency (Viper `docs/03`).
+- Fang-specific syntax and checks are added **upstream** in those crates behind a `Dialect` setting (`Viper` or `Fang`), not in a fork. This covers markup f-strings, `css"""` literals, `@component`, `@route`, the `Html`/`StaticHtml`/`Node` types, and the render and purity rules.
+- Viper rejects Fang-only constructs with a clear error until it chooses to support them. The shared parts (`@component`, `StaticHtml` rendering) may later be enabled in Viper for server-side rendering.
+- Fang's own repository holds what is browser-specific:
+  - the JS code generator
+  - reactivity and suspension analysis
+  - the CSS pipeline
+  - the JS runtime
+  - the browser standard library
+  - the CLI and dev tooling
+- **Rules out:** copying the crates into this repository, or a separate Fang parser.
+- **Why:** syntax and type rules can't drift apart, and every Viper fix reaches Fang with a rev bump.
+
+### F4: Implementation stack (2026-11-29)
+- The compiler is written in Rust (edition 2024, matching Viper's workspace).
+- It emits ES2022 modules with source maps.
+- The runtime is a TypeScript package (`runtime/`), built to ESM. Budget: 10 KB gzipped for counter-sized apps.
+- CSS is parsed, scoped and minified with `lightningcss`.
+
+### F5: Rendering model (2026-11-29)
+- No virtual DOM.
+- Markup compiles to `<template>` cloning plus fine-grained bindings: signals for state, effects for holes, keyed reconciliation for lists.
+- `render` runs once.
+
+### F6: Markup f-strings are type-directed (2026-11-29)
+- An f-string whose expected type is `Html` or `StaticHtml` is parsed as markup at compile time.
+- Holes are escaped. Raw HTML only goes through `unsafe_html`.
+- Markup is strict: every tag closes.
+
+### F7: Number and string semantics in JS (2026-11-29)
+- `int` maps to JS `number`. Viper's `int` wraps at 64 bits; Fang's is exact up to ±2^53−1. Debug builds panic outside that range; release builds don't check. `i64`/`u64` map to `BigInt`, and JSON encodes them as strings.
+- `str` maps to JS `string`, but `len` and slicing use UTF-8 byte offsets like Viper, with an ASCII fast path. Shared validation code then gives the same answers on both sides.
+- The differential conformance suite (Phase 1) avoids overflow cases and documents this gap.
+
+### F8: Colourless async (2026-11-29)
+- No `async` or `await` in the language.
+- The compiler infers which functions suspend and emits them as `async` functions, with `await` at their call sites.
+- `spawn` and `join` map to promises.
+- `render`, and anything `render` calls, may not suspend.
+
+### F9: No migration tooling (2026-11-29)
+- There is no plan to migrate existing React (or other framework) apps. Fang does not build web components for embedding in other frameworks, and does not wrap React components.
+- Calling plain npm JavaScript libraries through `@extern` stays in scope (Phase 6).
+
+### F10: Error codes (2026-11-29)
+- A rule shared with Viper reports Viper's code (`E0317`, `E0321`, `E0322`, `E0326`, …).
+- Fang-only rules use an `F` prefix with Viper's ranges: `F01xx` syntax, `F02xx` names, `F03xx` types and rules. Fang-only warnings use `W09xx`.
+- The codes are defined upstream in `lang_diag/src/codes.rs`, because the checks live there (F3).
+
+| Code | Rule |
+|---|---|
+| `F0100` | Markup syntax: tag not closed, closed in the wrong place, bad nesting |
+| `F0101` | Bad attribute syntax (unquoted string, stray brace, duplicate attribute) |
+| `F0200` | Unknown element or attribute |
+| `F0201` | Route path names a field that does not exist |
+| `F0300` | Missing, unknown or mistyped prop |
+| `F0301` | `priv` field passed as a prop |
+| `F0302` | Handler, binding or state read inside `StaticHtml` |
+| `F0303` | `render` (or something it calls) suspends |
+| `F0304` | `render` writes state |
+| `F0305` | Server-only module imported into browser code |
+| `F0306` | `bind:` target has the wrong type or is not a mutable field |
+| `F0307` | Bad `@extern` declaration |
+| `W0901` | F-string looks like markup but is typed `str` |
+| `W0902` | List built from reordered state without `key=` |
+
+### F11: The spec page is the source of truth (2026-11-29)
+- `docs/spec/index.html` describes how Fang behaves.
+- A change in behaviour updates the spec in the same commit, along with a test that shows the behaviour.
+- If the spec and the compiler disagree, the compiler is wrong, unless a decision record here changes the spec.
+
+### F12: Dev server and bundling via Vite (2026-11-29)
+- `fang dev` and `fang build` drive Vite, through `vite-plugin-fang` in this repository, for npm resolution, HMR and production bundling.
+- The plugin calls the compiler as a subprocess (`fang compile --json`). A napi-rs binding is an optimisation for later, only if subprocess cost shows up in measurements.
+- Node.js 20+ is required for development and builds, not for serving `dist/`.
+
+### F13: Tests mirror Viper's layout (2026-11-29)
+
+| Folder | Holds |
+|---|---|
+| `tests/run/*.fg` | `# expect:` header lines, run in Node |
+| `tests/ui/*.fg` | Each with a `.stderr` golden, blessed with `FANG_BLESS=1` |
+| `tests/dom/*.fg` | DOM behaviour tests (Phase 3+) |
+| `tests/shared/*.vi` | Run by both `viper run` and `fang run`, outputs compared |
