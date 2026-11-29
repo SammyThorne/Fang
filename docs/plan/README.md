@@ -14,7 +14,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 
 | Phase | Title | Needs | Size | Status |
 |---|---|---|---|---|
-| [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done (P0.2 on Viper's unpushed `fang-dialect` branch, F22) |
+| [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done (P0.2 on Viper's `fang-dialect` branch, F22) |
 | [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | done (see the handoff log, 2026-11-29) |
 | [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | in progress (2026-11-29): P2.1, P2.4 done; P2.3 mostly; P2.2, P2.5 tests, P2.6 left |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | not started |
@@ -57,7 +57,7 @@ Newest first. One entry per finished or paused phase: date, phase, final commit,
 ### 2026-11-29: Phase 2 started (paused part-way through)
 
 **Done**
-- **P0.2 upstream.** On Viper's `fang-dialect` branch (commit `06ad2a7`, not pushed): `Dialect::Fang`, the Fang prelude, the markup parser, the markup rewrite, and the codes `F0100`–`F0302`, documented in Viper's `docs/errors.md` and `docs/03`. Viper's behaviour is unchanged (F22).
+- **P0.2 upstream.** On Viper's `fang-dialect` branch (commit `06ad2a7`, later pushed to GitHub and pinned in `Cargo.toml`): `Dialect::Fang`, the Fang prelude, the markup parser, the markup rewrite, and the codes `F0100`–`F0302`, documented in Viper's `docs/errors.md` and `docs/03`. Viper's behaviour is unchanged (F22).
 - **P2.1** markup parsing: strict tags, attributes, entities, JSX whitespace.
 - **P2.3 (most of it):**
   - element names checked (F0200)
@@ -78,7 +78,7 @@ Newest first. One entry per finished or paused phase: date, phase, final commit,
 - `W0901`.
 - P2.5: run the DOM rendering, after the user approves downloading happy-dom or a test browser.
 - P2.6: `dom.*` element structs.
-- Push Viper's branch and bump the pinned rev. **This needs the user.**
+- Done after this entry: the branch is pushed, and Fang pins it.
 
 
 ### 2026-11-29: Phase 1 done

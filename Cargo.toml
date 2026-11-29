@@ -8,11 +8,11 @@ edition = "2024"
 rust-version = "1.85"
 publish = false
 
-# Viper's front end (decision F3). Pinned to a commit; bump the rev to take Viper changes.
+# Viper's front end (decision F3), pinned to a commit on its `fang-dialect` branch (decision F22).
 # To develop against a local checkout, see docs/building.md.
 [workspace.dependencies]
-lang_diag = { git = "https://github.com/SammyThorne/new_language", rev = "7341c5754f2721f46524e5c5d3d5403a6e021f4e" }
-lang_syntax = { git = "https://github.com/SammyThorne/new_language", rev = "7341c5754f2721f46524e5c5d3d5403a6e021f4e" }
-lang_sema = { git = "https://github.com/SammyThorne/new_language", rev = "7341c5754f2721f46524e5c5d3d5403a6e021f4e" }
+lang_diag = { git = "https://github.com/SammyThorne/new_language", rev = "06ad2a79b605a1822e9fed342c6dcf9407ba74ad" }
+lang_syntax = { git = "https://github.com/SammyThorne/new_language", rev = "06ad2a79b605a1822e9fed342c6dcf9407ba74ad" }
+lang_sema = { git = "https://github.com/SammyThorne/new_language", rev = "06ad2a79b605a1822e9fed342c6dcf9407ba74ad" }
 fang_names = { path = "crates/fang_names" }
 fang_codegen_js = { path = "crates/fang_codegen_js" }

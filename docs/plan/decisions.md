@@ -176,7 +176,7 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - A component that takes children therefore returns `Html`, as the spec's `Card` already did.
 
 ### F22: How markup f-strings are built (2026-11-29, Phase 2)
-- **Upstream.** In the Viper repo (branch `fang-dialect`, commit `06ad2a7`), `lang_sema::Dialect::Fang` appends `prelude_fang.lang` (`Html`, `StaticHtml`, `unsafe_html` and the `__h_` builder functions) and turns on markup f-strings. Viper's checking is unchanged: its front-end tests pass, and all 85 `tests/ui` goldens give the same diagnostics through the changed checker. Viper's end-to-end suite wasn't run, because this machine lacks LLVM 19's development files.
+- **Upstream.** In the Viper repo (branch `fang-dialect`, commit `06ad2a7`, pushed to GitHub and pinned in `Cargo.toml`), `lang_sema::Dialect::Fang` appends `prelude_fang.lang` (`Html`, `StaticHtml`, `unsafe_html` and the `__h_` builder functions) and turns on markup f-strings. Viper's checking is unchanged: its front-end tests pass, and all 85 `tests/ui` goldens give the same diagnostics through the changed checker. Viper's end-to-end suite wasn't run, because this machine lacks LLVM 19's development files.
 - **Markup is rewritten, not added to HIR.** An f-string expected as `StaticHtml` or `Html` is parsed (`lang_syntax::markup`) and rewritten into ordinary calls: `__h_el(tag, [name, value, ...], [children])`, `__h_text(...)`, `__h_frag(...)`. A component tag becomes `Card(prop=..., children=[...])`. The rewritten code is checked as usual, so props get normal argument checks. HIR, Viper's code generator and Fang's code generator are untouched; the runtime implements the `__h_` functions.
 - **Holes.** Each hole's type, learnt by checking it quietly first, decides how it goes in: text, markup, or a list or option of either. F-strings inside a hole's lists, comprehensions or conditionals are markup too.
 - **Escaping and rendering.** The runtime builds a small tree and escapes text and attribute values when rendering. A URL attribute from a hole is sanitised: `javascript:`, `vbscript:` and non-image `data:` URLs become `about:blank`. A boolean attribute that is present is written bare (`checked`).
@@ -185,4 +185,4 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
   - `W0901`
   - the `dom.*` element structs (P2.6)
   - DOM rendering tests (P2.5). The DOM code exists (`rt_h_dom`, `mount` in a browser) but hasn't been run; it needs a DOM in tests (happy-dom or a browser), which means a download.
-- **Until the Viper branch is pushed** and the pinned `rev` bumped, building Fang needs `../new_language` on `fang-dialect` and the local Cargo patch (`docs/building.md`).
+- **Merging into Viper's `main`** is the Viper maintainer's call. Until then, Fang pins the branch commit, and later upstream tasks go on the same branch.

@@ -30,7 +30,9 @@ Fang's parser and type checker live in the Viper repository (F3). For a task mar
 1. Clone or update `new_language` next to this repo (`../new_language`). Make the change there behind the `Fang` dialect so Viper's behaviour is unchanged.
 2. Run Viper's full test suite there (`make test`). It must pass.
 3. Commit there with a message naming the Fang task (`Fang P2.1: markup AST behind Dialect::Fang`). Push or open a PR only if the user has asked you to; otherwise tell them the commit is waiting.
-4. While the change is local, develop against it with the `[patch]` override described in `docs/building.md`. Once it is on Viper's `main`, bump the pinned `rev` in Fang's `Cargo.toml` and remove the override.
+4. While the change is local, develop against it with the `[patch]` override in `.cargo/config.toml` (git-ignored; see `docs/building.md`).
+   - Upstream work goes on Viper's `fang-dialect` branch.
+   - Once the user has had it pushed, bump the pinned `rev` in Fang's `Cargo.toml` and remove the override.
 5. If Viper's own docs describe something you changed (Viper `docs/01`, `02`, `03`, `errors.md`), update them in the same Viper commit.
 
 ## Parallel work
