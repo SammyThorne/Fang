@@ -1977,4 +1977,5 @@ function rt_extern(symbol, args) {
 export {
   RtPanic, RtDict, RT_T, rt_panic, rt_float_repr, rt_fmt_int, rt_fmt_float, rt_fmt_str, rt_disp, rt_repr,
   rt_eq, rt_cmp, rt_key, rt_slen, rt_sslice, rt_sfind, rt_mod, rt_floordiv, rt_fixed, rt_scientific, rt_str_repr,
+  RtJsonReader, rt_json_read, RT_FAIL,
 };

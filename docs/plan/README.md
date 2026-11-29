@@ -15,7 +15,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | Phase | Title | Needs | Size | Status |
 |---|---|---|---|---|
 | [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done, except P0.2 and the P0.4 skeleton (deferred to Phase 2, F16) |
-| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | in progress (2026-11-29): all tasks done except the JSONTestSuite run (P1.10) and the `re`/`datetime`/`uuid`/`log`/`bytes` externs |
+| [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | in progress (2026-11-29): all tasks done; left: the `re`/`datetime`/`uuid`/`log`/`bytes` externs |
 | [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | not started |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | not started |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | not started |
@@ -66,8 +66,9 @@ Newest first. One entry per finished or paused phase: date, phase, final commit,
 - An integer beyond ±(2^53 − 1) can't decode into an `int` (F19), so `json_reader.vi` stays excluded for that one line.
 - F7's `i64 → BigInt` was wrong: `i64` is `int` in Viper.
 
+**JSONTestSuite** (run after this entry, with the user's OK to download it): the same result as Viper, 95/95 `y_` accepted, 188/188 `n_` rejected, 6 of 35 `i_` accepted. See `tests/conformance/README.md`.
+
 **Left in Phase 1**
-- Run JSONTestSuite. It needs the user's OK to download it.
 - Port the `re`, `datetime`, `uuid`, `log` and `bytes` externs (4 programs).
 - After that, set the phase to `done`.
 

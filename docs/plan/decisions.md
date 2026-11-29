@@ -147,4 +147,4 @@ The Viper compiler keeps its own records in `docs/08-decisions-and-risks.md` in 
   - `json.Value`
 - **Typed decoding.** Decoding an integer outside ±(2^53 − 1) into an `int` field is a decode error naming the limit, instead of rounding silently. IDs that size should be strings in the API.
 - **`json.Value`.** `json.parse` keeps such an integer as the nearest `Float`, so parsing arbitrary JSON still works.
-- **Not done:** the JSONTestSuite corpus hasn't been run against Fang. It needs a download, so ask the user first; Viper's results are in its `docs/07`.
+- **JSONTestSuite** (commit `1ef36fa`) gives the same result as Viper: 95/95 `y_` accepted, 188/188 `n_` rejected, and 6 of 35 `i_` accepted. `tests/conformance/README.md` says how to run it.
