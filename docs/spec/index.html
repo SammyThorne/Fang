@@ -1105,9 +1105,9 @@ def create(body: Json[Note]) -> Result[Note]:
 
 <section id="api-clients">
   <h2>API clients from OpenAPI</h2>
-  <p>For any backend that publishes an OpenAPI 3 document, Fang generates a typed client module.</p>
+  <p>For any backend that publishes an OpenAPI 3.0 or 3.1 document as JSON, Fang generates a typed client module, from its URL or from a file. <code>--module a.b</code> names the module (<code>api</code> if left out), which goes in <code>src/</code> if there is one. The same document always gives the same text, so the module can be committed. <code>--watch</code> writes it again when the document changes.</p>
   <pre><code class="sh">fang api import http://localhost:8000/openapi.json --module api --watch</code></pre>
-  <pre class="out">  wrote  src/api.fg   (14 functions, 9 structs)
+  <pre class="out">  wrote  src/api.fg   (14 functions, 9 types)
   watch  http://localhost:8000/openapi.json</pre>
   <pre><code class="fg">import api
 
@@ -1123,7 +1123,15 @@ def mount(self):
     <tr><td>Go</td><td>huma (built in), or swaggo / ogen</td></tr>
     <tr><td>Node.js</td><td>Fastify with @fastify/swagger, NestJS, or tsoa</td></tr>
   </tbody></table></div>
-  <p>Generated functions return <code>Result</code>. Non-2xx responses become <code>Err(http.Error)</code> with the status and decoded error body.</p>
+  <p>Generated functions return <code>Result</code>. Non-2xx responses become <code>Err(http.Error)</code>: <code>status()</code> is the status, <code>body</code> the text of the answer, and <code>json()</code> that text as a <code>json.Value</code>. If no answer came, or it was not what the document says, <code>status()</code> is 0. <code>message()</code> tells what happened, in each case.</p>
+  <ul>
+    <li><b>Names</b> are Fang's: <code>noteId</code> becomes <code>note_id</code>, with <code>@json(name="noteId")</code> where needed. A function is named after its <code>operationId</code>, or its method and path.</li>
+    <li><b>Types.</b> Objects are structs, and string enums are enums. <code>format</code> gives <code>uuid.Uuid</code>, <code>datetime.DateTime</code> and <code>datetime.Date</code>; a <code>DateTime</code> needs a zone or <code>Z</code>.</li>
+    <li><b>Optional members and parameters</b> have defaults. One that may be missing but not <code>null</code> is left out of the top level of a body when it is <code>None</code>. Parameters left at <code>None</code> are not sent.</li>
+    <li><b>Read-only and write-only members.</b> A struct that has them is two: <code>Note</code> is what the server gives, and <code>NoteInput</code> what you send, at the top level of a body.</li>
+    <li><b>One of several.</b> A <code>oneOf</code> whose discriminator is <code>type</code> is an enum, if the names match its types'. Any other discriminator gives a <code>json.Value</code>, with <code>as_shape(value)</code> to tell which <code>Shape</code> it is, and <code>to_value()</code> for the way back.</li>
+    <li><b>What is not supported</b> is warned about with its place in the document, such as <code>#/paths/~1upload/post</code>. A value of an unsupported type is a <code>json.Value</code>; an operation that cannot be called properly is left out.</li>
+  </ul>
 </section>
 
 <section id="serving">
@@ -1251,7 +1259,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <tr><td><code>fang run file.fg</code></td><td>Run <code>main</code> in Node (for scripts and tests without a page)</td></tr>
     <tr><td><code>fang test [paths] [--filter text]</code></td><td>Run <code>@test</code> functions</td></tr>
     <tr><td><code>fang fmt [--check]</code></td><td>Format code, using Viper's style</td></tr>
-    <tr><td><code>fang api import &lt;url&gt;</code></td><td>Generate a typed API client</td></tr>
+    <tr><td><code>fang api import &lt;url|file&gt; [--module api] [--watch]</code></td><td>Generate a typed API client</td></tr>
     <tr><td><code>fang explain F0303</code></td><td>Explain an error code</td></tr>
     <tr><td><code>fang lsp</code></td><td>Language server for editors</td></tr>
     <tr><td><code>fang build --emit=tokens|ast|hir|js</code></td><td>Show a compiler stage</td></tr>

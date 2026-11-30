@@ -1,0 +1,68 @@
+# A client for Notes. Generated: change the API, then run
+#   fang api import huma.json --module huma
+
+import datetime
+import fang.api as client
+import http
+import json
+
+@derive(Json)
+pub struct DraftInput:
+    title: str
+    body: str? = None
+
+@derive(Json)
+pub struct Note:
+    created: datetime.DateTime
+    id: int
+    priority: NotePriority
+    title: str
+    @json(name="$schema")
+    schema: str? = None
+    parent: int? = None
+    tags: list[str]? = None
+
+@derive(Eq, Hash)
+pub enum NotePriority:
+    Low
+    High
+
+impl JsonString for NotePriority:
+    def to_json_string(self) -> str:
+        match self:
+            case Low: return "low"
+            case High: return "high"
+
+    def from_json_string(text: str) -> Result[NotePriority, str]:
+        match text:
+            case "low": return Ok(NotePriority.Low)
+            case "high": return Ok(NotePriority.High)
+            case _: return Err("expected one of \"low\", \"high\"")
+
+pub def list_api_notes(q: str? = None, limit: int? = None) -> Result[list[Note]?, http.Error]:
+    """List API notes"""
+    call = client.request("GET", "/api/notes")
+    if q is not None:
+        call.param("q", q)
+    if limit is not None:
+        call.param("limit", str(limit))
+    return client.decode_optional[list[Note]](call.send()?)
+
+pub def post_api_notes(body: DraftInput) -> Result[Note, http.Error]:
+    """Post API notes"""
+    call = client.request("POST", "/api/notes")
+    call.json(json.encode(body), omit=["body"])
+    return client.decode[Note](call.send()?)
+
+pub def get_api_notes_by_id(id: int) -> Result[Note, http.Error]:
+    """Get API notes by ID"""
+    call = client.request("GET", "/api/notes/")
+    call.segment(str(id))
+    return client.decode[Note](call.send()?)
+
+pub def delete_api_notes_by_id(id: int) -> Result[None, http.Error]:
+    """Delete API notes by ID"""
+    call = client.request("DELETE", "/api/notes/")
+    call.segment(str(id))
+    _ = call.send()?
+    return Ok(None)

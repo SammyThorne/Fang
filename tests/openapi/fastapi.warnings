@@ -1,0 +1,2 @@
+warning: #/components/schemas/Note/properties/attachment/anyOf/0: a value here is `json.Value`; `as_note_attachment` tells which `NoteAttachment` it is
+warning: #/components/schemas/Note/properties/mixed: `anyOf` without a discriminator is not supported; using `json.Value`

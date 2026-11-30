@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 fang_names.workspace = true
 fang_codegen_js.workspace = true
+fang_openapi.workspace = true
 lang_diag.workspace = true
 lang_syntax.workspace = true
 lang_sema.workspace = true

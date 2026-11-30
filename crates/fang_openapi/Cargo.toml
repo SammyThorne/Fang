@@ -1,0 +1,9 @@
+[package]
+name = "fang_openapi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true

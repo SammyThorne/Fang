@@ -1,0 +1,173 @@
+# A client for What is odd. Generated: change the API, then run
+#   fang api import edge.json --module edge
+
+import datetime
+import fang.api as client
+import http
+import json
+import uuid
+
+@derive(Json)
+pub struct Account:
+    id: uuid.Uuid
+    @json(name="self")
+    self_: str
+    @json(name="Self")
+    self_2: int = 3
+    level: AccountLevel? = None
+    ratio: float = 1.0
+    note: str? = None
+    many: json.Value = json.Value.Null
+    @json(name="any")
+    any_: json.Value = json.Value.Null
+    next: Account? = None
+    gone: json.Value = json.Value.Null
+
+@derive(Json)
+pub struct AccountInput:
+    password: str
+    @json(name="self")
+    self_: str
+    @json(name="Self")
+    self_2: int = 3
+    level: AccountLevel? = None
+    ratio: float = 1.0
+    note: str? = None
+    many: json.Value = json.Value.Null
+    @json(name="any")
+    any_: json.Value = json.Value.Null
+    next: Account? = None
+    gone: json.Value = json.Value.Null
+
+@derive(Eq, Hash)
+pub enum AccountLevel:
+    Low
+    High
+
+impl JsonString for AccountLevel:
+    def to_json_string(self) -> str:
+        match self:
+            case Low: return "low"
+            case High: return "high"
+
+    def from_json_string(text: str) -> Result[AccountLevel, str]:
+        match text:
+            case "low": return Ok(AccountLevel.Low)
+            case "high": return Ok(AccountLevel.High)
+            case _: return Err("expected one of \"low\", \"high\"")
+
+@derive(Json)
+pub struct Both:
+    shape: json.Value = json.Value.Null
+    loop: list[json.Value]? = None
+    pair: tuple[int, Error_]? = None
+
+@derive(Json)
+pub struct Circle:
+    kind: str
+    r: float
+
+@derive(Json)
+pub struct DeepFilter:
+    a: str? = None
+
+@derive(Eq, Hash)
+pub enum Error_:
+    A
+    A2
+    Empty
+    N1st
+    TwoWords
+    None_
+
+impl JsonString for Error_:
+    def to_json_string(self) -> str:
+        match self:
+            case A: return "a"
+            case A2: return "A"
+            case Empty: return ""
+            case N1st: return "1st"
+            case TwoWords: return "two words"
+            case None_: return "None"
+
+    def from_json_string(text: str) -> Result[Error_, str]:
+        match text:
+            case "a": return Ok(Error_.A)
+            case "A": return Ok(Error_.A2)
+            case "": return Ok(Error_.Empty)
+            case "1st": return Ok(Error_.N1st)
+            case "two words": return Ok(Error_.TwoWords)
+            case "None": return Ok(Error_.None_)
+            case _: return Err("expected one of \"a\", \"A\", \"\", \"1st\", \"two words\", \"None\"")
+
+pub enum Shape:
+    IsCircle(value: Circle)
+    IsRound(value: Circle)
+    IsSquare(value: Square)
+
+pub def as_shape(value: json.Value) -> Result[Shape, json.JsonError]:
+    """Which one a value is."""
+    match value["kind"].as_str():
+        case Some("circle"): return Ok(Shape.IsCircle(json.decode[Circle](json.encode(value))?))
+        case Some("round"): return Ok(Shape.IsRound(json.decode[Circle](json.encode(value))?))
+        case Some("square"): return Ok(Shape.IsSquare(json.decode[Square](json.encode(value))?))
+        case _: return Err(json.JsonError("kind", "not one of the values it can have"))
+
+impl Shape:
+    def to_value(self) -> json.Value:
+        match self:
+            case IsCircle(value0): return client.value(json.encode(value0))
+            case IsRound(value1): return client.value(json.encode(value1))
+            case IsSquare(value2): return client.value(json.encode(value2))
+
+@derive(Json)
+pub struct Square:
+    side: int
+    kind: SquareKind = SquareKind.Square
+
+@derive(Eq, Hash)
+pub enum SquareKind:
+    Square
+
+impl JsonString for SquareKind:
+    def to_json_string(self) -> str:
+        match self:
+            case Square: return "square"
+
+    def from_json_string(text: str) -> Result[SquareKind, str]:
+        match text:
+            case "square": return Ok(SquareKind.Square)
+            case _: return Err("expected one of \"square\"")
+
+pub def class_(a_b: str, class_: Error_, when: datetime.Date, body: AccountInput, item2: list[int] = [], x_flag: bool? = None) -> Result[Account, http.Error]:
+    call = client.request("PUT", "/v1/cookie/")
+    call.segment(a_b, "/")
+    call.segment(class_.to_json_string())
+    for item in item2:
+        call.param("item", str(item))
+    call.param("when", when.to_json_string())
+    if x_flag is not None:
+        call.header("X-Flag", client.flag(x_flag))
+    call.json(json.encode(body), omit=["level", "many", "any", "next", "gone"])
+    return client.decode[Account](call.send()?)
+
+pub def class_2(a_b: str, class_: Error_) -> Result[None, http.Error]:
+    call = client.request("DELETE", "/v1/cookie/")
+    call.segment(a_b, "/")
+    call.segment(class_.to_json_string())
+    _ = call.send()?
+    return Ok(None)
+
+pub def image() -> Result[bytes, http.Error]:
+    call = client.request("GET", "/v1/image")
+    return Ok(call.send()?.body)
+
+pub def post_shape(body: json.Value) -> Result[Both, http.Error]:
+    call = client.request("POST", "/v1/shape")
+    call.json(json.encode(body))
+    return client.decode[Both](call.send()?)
+
+pub def text() -> Result[str, http.Error]:
+    """Says \"hi\" \\ bye"""
+    call = client.request("GET", "/v1/text")
+    return client.text(call.send()?)

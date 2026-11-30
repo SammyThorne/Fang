@@ -3128,6 +3128,7 @@ const RT_EXTERNS = {
   lrt_panic: (message, where) => rt_panic(message, where),
   lrt_http_exchange: rt_http_exchange,
   lrt_http_configure: (cookie, header, base) => { rt_http_config = { cookie, header, base }; },
+  lrt_http_url_encode: (text) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase()),
   lrt_http_mock: (handler) => { rt_http_mock = handler; },
   lrt_time_sleep: (seconds) => rt_sleep(seconds),
   lrt_time_monotonic: () => (rt_now_ms() - rt_clock_start) / 1000,

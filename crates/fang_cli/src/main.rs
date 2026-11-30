@@ -1,5 +1,6 @@
 //! The `fang` command: check, build and run programs.
 
+mod api;
 mod loader;
 
 use fang_names::{CLI_NAME, LANGUAGE_NAME, SHARED_EXTENSION, SOURCE_EXTENSION, env_var};
@@ -32,6 +33,8 @@ usage:
   {CLI_NAME} build <file> [-o out.js]     compile a program to JavaScript and CSS files
   {CLI_NAME} build <file> --emit=<stage>  print a stage: tokens, ast, hir or js
   {CLI_NAME} run <file> [args...]         compile and run a program with Node.js
+  {CLI_NAME} api import <url or file> [--module api] [--watch]
+                                  write a client for an API from its OpenAPI document
   {CLI_NAME} --version
 
 Source files end in `.{SOURCE_EXTENSION}`; `.{SHARED_EXTENSION}` files are compiled the same way."
@@ -48,6 +51,7 @@ fn main() -> ExitCode {
         Some("check") if args.len() == 2 => check(Path::new(&args[1])),
         Some("build") if args.len() >= 2 => build_command(&args[1..]),
         Some("run") if args.len() >= 2 => run(Path::new(&args[1]), &args[2..]),
+        Some("api") if args.len() >= 3 && args[1] == "import" => api::import(&args[2..]),
         Some("help" | "--help" | "-h") => {
             println!("{}", usage());
             Ok(ExitCode::SUCCESS)

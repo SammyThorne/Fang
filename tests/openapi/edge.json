@@ -1,0 +1,57 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "What\nis odd", "version": "1" },
+  "servers": [{ "url": "https://example.com/v1/" }],
+  "paths": {
+    "/upload": { "post": { "operationId": "upload", "requestBody": { "content": { "multipart/form-data": { "schema": {} } } }, "responses": { "204": {} } } },
+    "/image": { "get": { "operationId": "image", "responses": { "200": { "content": { "image/png": {} } } } } },
+    "/text": { "get": { "operationId": "text", "summary": "Says \"hi\" \\ bye", "responses": { "200": { "content": { "text/plain": { "schema": { "type": "string" } } } } } } },
+    "/deep": { "get": { "operationId": "deep", "parameters": [{ "name": "filter", "in": "query", "required": true, "schema": { "type": "object", "properties": { "a": { "type": "string" } } } }], "responses": { "200": {} } } },
+    "/cookie/{a-b}/{class}": {
+      "parameters": [{ "$ref": "#/components/parameters/ab" }, { "name": "class", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/error" } }],
+      "put": {
+        "operationId": "class",
+        "parameters": [
+          { "name": "session", "in": "cookie", "schema": { "type": "string" } },
+          { "name": "item", "in": "query", "schema": { "type": "array", "items": { "type": "integer" } } },
+          { "name": "when", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } },
+          { "name": "X-Flag", "in": "header", "schema": { "type": "boolean" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/merge-patch+json": { "schema": { "$ref": "#/components/schemas/Account" } } } },
+        "responses": { "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Account" } } } }, "202": { "content": { "application/json": { "schema": { "type": "string" } } } } }
+      },
+      "delete": { "operationId": "class", "responses": { "204": {} } }
+    },
+    "/lost/{id}": { "get": { "operationId": "lost", "responses": { "200": {} } } },
+    "/shape": { "post": { "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Shape" } } } }, "responses": { "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Both" } } } } } } }
+  },
+  "components": {
+    "parameters": { "ab": { "name": "a-b", "in": "path", "required": true, "schema": { "type": "string" } } },
+    "schemas": {
+      "error": { "type": "string", "enum": ["a", "A", "", "1st", "two words", "None"] },
+      "Base": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string", "format": "uuid", "readOnly": true } } },
+      "Account": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Base" },
+          { "type": "object", "required": ["password", "self"], "properties": {
+            "password": { "type": "string", "writeOnly": true },
+            "self": { "type": "string" },
+            "Self": { "type": "integer", "default": 3 },
+            "level": { "type": "string", "enum": ["low", "high"] },
+            "ratio": { "type": "number", "default": 1 },
+            "note": { "type": ["string", "null"], "description": "x" },
+            "many": { "type": ["string", "integer"] },
+            "any": {},
+            "next": { "$ref": "#/components/schemas/Account" },
+            "gone": { "$ref": "#/components/schemas/Missing" }
+          } }
+        ]
+      },
+      "Circle": { "type": "object", "required": ["kind", "r"], "properties": { "kind": { "type": "string" }, "r": { "type": "number" } } },
+      "Square": { "type": "object", "required": ["kind", "side"], "properties": { "kind": { "const": "square" }, "side": { "type": "integer" } } },
+      "Shape": { "oneOf": [{ "$ref": "#/components/schemas/Circle" }, { "$ref": "#/components/schemas/Square" }], "discriminator": { "propertyName": "kind", "mapping": { "circle": "#/components/schemas/Circle", "round": "#/components/schemas/Circle", "square": "#/components/schemas/Square" } } },
+      "Both": { "type": "object", "properties": { "shape": { "$ref": "#/components/schemas/Shape" }, "loop": { "$ref": "#/components/schemas/Loop" }, "pair": { "type": "array", "prefixItems": [{ "type": "integer" }, { "$ref": "#/components/schemas/error" }] } } },
+      "Loop": { "type": "array", "items": { "$ref": "#/components/schemas/Loop" } }
+    }
+  }
+}

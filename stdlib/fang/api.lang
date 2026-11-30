@@ -1,0 +1,77 @@
+"""What the clients that `fang api import` generates are made of."""
+import http
+import json
+
+pub struct Request:
+    """One call, as it is put together."""
+    method: str
+    url: str
+    priv query: list[str] = []
+    priv headers: dict[str, str] = {}
+    priv body: str = ""
+
+pub def request(method: str, url: str) -> Request:
+    return Request(method, url)
+
+pub def flag(value: bool) -> str:
+    return "true" if value else "false"
+
+impl Request:
+    def segment(self, value: str, then: str = ""):
+        """Add a path parameter, and the fixed text after it."""
+        self.url += http.url_encode(value) + then
+
+    def param(self, name: str, value: str):
+        """Add a query parameter."""
+        self.query.append(f"{http.url_encode(name)}={http.url_encode(value)}")
+
+    def header(self, name: str, value: str):
+        self.headers[name] = value
+
+    def json(self, text: str, omit: list[str] = []):
+        """Set the body. The members of it named in `omit` are left out when they are null: the
+        API lets them be missing, and does not let them be null."""
+        self.headers["Content-Type"] = "application/json"
+        self.body = text
+        if len(omit) == 0:
+            return
+        match json.parse(text):
+            case Ok(Object(members)):
+                kept: dict[str, json.Value] = {}
+                for name, value in members.items():
+                    if name not in omit or value != json.Value.Null:
+                        kept[name] = value
+                self.body = json.encode(kept)
+            case _: pass
+
+    def send(self) -> Result[http.ClientResponse, http.Error]:
+        url = self.url
+        if len(self.query) > 0:
+            url += "?" + "&".join(self.query)
+        match http.fetch(self.method, url, self.body, self.headers):
+            case Ok(reply):
+                if reply.ok():
+                    return reply
+                body = reply.text().unwrap_or("")
+                return Err(http.api_error(reply.status, f"{self.method} {url}: HTTP {reply.status}", body))
+            case Err(e): return Err(http.api_error(0, e.message()))
+
+pub def decode[T: FromJson](reply: http.ClientResponse) -> Result[T, http.Error]:
+    match http.decode_json[T](reply):
+        case Ok(value): return value
+        case Err(e): return Err(http.api_error(0, e.message(), reply.text().unwrap_or("")))
+
+pub def text(reply: http.ClientResponse) -> Result[str, http.Error]:
+    match reply.text():
+        case Ok(value): return value
+        case Err(e): return Err(http.api_error(0, e.message()))
+
+pub def value(text: str) -> json.Value:
+    """JSON that `json.encode` wrote, as a value."""
+    return json.parse(text).unwrap_or(json.Value.Null)
+
+pub def decode_optional[T: FromJson](reply: http.ClientResponse) -> Result[T?, http.Error]:
+    """As `decode`, for an answer that may be `null`."""
+    if reply.text().unwrap_or("").strip() == "null":
+        return Ok(None)
+    return Ok(Some(decode[T](reply)?))

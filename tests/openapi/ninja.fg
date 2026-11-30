@@ -1,0 +1,67 @@
+# A client for Notes. Generated: change the API, then run
+#   fang api import ninja.json --module ninja
+
+import datetime
+import fang.api as client
+import http
+import json
+
+@derive(Json)
+pub struct NoteIn:
+    title: str
+    body: str = ""
+    priority: Priority? = None
+
+@derive(Json)
+pub struct NoteOut:
+    title: str
+    id: int
+    created: datetime.DateTime
+    body: str = ""
+    priority: Priority? = None
+    parent: int? = None
+
+@derive(Eq, Hash)
+pub enum Priority:
+    Low
+    High
+
+impl JsonString for Priority:
+    def to_json_string(self) -> str:
+        match self:
+            case Low: return "low"
+            case High: return "high"
+
+    def from_json_string(text: str) -> Result[Priority, str]:
+        match text:
+            case "low": return Ok(Priority.Low)
+            case "high": return Ok(Priority.High)
+            case _: return Err("expected one of \"low\", \"high\"")
+
+pub def main_list_notes(q: str? = None, priority: Priority? = None) -> Result[list[NoteOut], http.Error]:
+    """List Notes"""
+    call = client.request("GET", "/ninja/notes")
+    if q is not None:
+        call.param("q", q)
+    if priority is not None:
+        call.param("priority", priority.to_json_string())
+    return client.decode[list[NoteOut]](call.send()?)
+
+pub def main_create_note(body: NoteIn) -> Result[NoteOut, http.Error]:
+    """Create Note"""
+    call = client.request("POST", "/ninja/notes")
+    call.json(json.encode(body), omit=["priority"])
+    return client.decode[NoteOut](call.send()?)
+
+pub def main_get_note(note_id: int) -> Result[NoteOut, http.Error]:
+    """Get Note"""
+    call = client.request("GET", "/ninja/notes/")
+    call.segment(str(note_id))
+    return client.decode[NoteOut](call.send()?)
+
+pub def main_delete_note(note_id: int) -> Result[None, http.Error]:
+    """Delete Note"""
+    call = client.request("DELETE", "/ninja/notes/")
+    call.segment(str(note_id))
+    _ = call.send()?
+    return Ok(None)

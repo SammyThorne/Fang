@@ -20,3 +20,6 @@ fang_codegen_js = { path = "crates/fang_codegen_js" }
 lightningcss = { version = "=1.0.0-alpha.71", default-features = false, features = ["visitor"] }
 # 0.28.3 needs another cssparser than lightningcss does. Not used directly.
 parcel_selectors = "=0.28.2"
+fang_openapi = { path = "crates/fang_openapi" }
+# Reads OpenAPI documents, keeping the order of properties (decision F33).
+serde_json = { version = "=1.0.145", features = ["preserve_order"] }

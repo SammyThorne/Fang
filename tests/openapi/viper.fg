@@ -1,0 +1,72 @@
+# A client for Notes. Generated: change the API, then run
+#   fang api import viper.json --module viper
+
+import datetime
+import fang.api as client
+import http
+import json
+import uuid
+
+@derive(Json)
+pub enum Attachment:
+    Link(url: str)
+    Picture(url: str, width: int, alt: str?)
+
+@derive(Json)
+pub struct Note:
+    id: int
+    title: str
+    priority: Priority
+    created: datetime.DateTime
+    owner: uuid.Uuid? = None
+    attachment: Attachment? = None
+    parts: list[Note] = []
+    position: tuple[int, int]? = None
+    extra: dict[str, float]? = None
+
+@derive(Json)
+pub struct NoteDraft:
+    title: str
+    body: str = ""
+
+@derive(Eq, Hash)
+pub enum Priority:
+    Low
+    High
+
+impl JsonString for Priority:
+    def to_json_string(self) -> str:
+        match self:
+            case Low: return "Low"
+            case High: return "High"
+
+    def from_json_string(text: str) -> Result[Priority, str]:
+        match text:
+            case "Low": return Ok(Priority.Low)
+            case "High": return Ok(Priority.High)
+            case _: return Err("expected one of \"Low\", \"High\"")
+
+pub def list_notes(limit: int? = None, done: bool? = None) -> Result[list[Note], http.Error]:
+    """All notes."""
+    call = client.request("GET", "/api/notes")
+    if limit is not None:
+        call.param("limit", str(limit))
+    if done is not None:
+        call.param("done", client.flag(done))
+    return client.decode[list[Note]](call.send()?)
+
+pub def create_note(body: NoteDraft) -> Result[Note, http.Error]:
+    call = client.request("POST", "/api/notes")
+    call.json(json.encode(body))
+    return client.decode[Note](call.send()?)
+
+pub def get_note(id: int) -> Result[Note, http.Error]:
+    call = client.request("GET", "/api/notes/")
+    call.segment(str(id))
+    return client.decode[Note](call.send()?)
+
+pub def delete_note(id: int) -> Result[None, http.Error]:
+    call = client.request("DELETE", "/api/notes/")
+    call.segment(str(id))
+    _ = call.send()?
+    return Ok(None)

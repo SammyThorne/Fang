@@ -1,0 +1,88 @@
+# The generated clients, called.
+import drf
+import edge
+import fastapi
+import http
+import json
+import huma
+import datetime
+
+def backend(method: str, path: str, body: str) -> tuple[int, str]:
+    print(f"{method} {path} {body}")
+    if path.starts_with("/api/notes?limit"):
+        return (200, "null")
+    if path == "/api/notes/404":
+        return (404, "{\"detail\": \"no such note\"}")
+    if path == "/api/notes/500":
+        return (200, "{}")
+    if method == "DELETE":
+        return (204, "")
+    if path == "/v1/shape":
+        return (200, "{\"shape\":{\"kind\":\"round\",\"r\":2},\"pair\":[1,\"A\"]}")
+    if path.starts_with("/v1/cookie"):
+        return (200, "{\"id\":\"018f0000-0000-7000-8000-000000000000\",\"self\":\"s\",\"Self\":9}")
+    note = "{\"id\":7,\"title\":\"T\",\"created\":\"2026-11-30T10:00:00Z\",\"priority\":\"very-high\",\"attachment\":{\"kind\":\"link\",\"url\":\"u\"}}"
+    if method == "GET" and path.starts_with("/api/notes?"):
+        return (200, f"[{note}]")
+    return (200, note)
+
+def show(error: http.Error):
+    print(f"{error.status()} {error.message()} | {json.encode(error.json())}")
+
+def main():
+    http.mock(backend)
+    match fastapi.list_notes(tag=["a b", "c&d"], priority=fastapi.Priority.VeryHigh, done=False):
+        case Ok(notes):
+            for note in notes:
+                print(f"{note.id} {note.title} {note.tags} {json.encode(note.priority)} {note.created}")
+                match fastapi.as_note_attachment(note.attachment):
+                    case Ok(a): print(json.encode(a.to_value()))
+                    case Err(problem): print(problem.message())
+        case Err(e): show(e)
+    match fastapi.create_note(fastapi.NoteDraft("T", priority=None)):
+        case Ok(note): print(note.title)
+        case Err(e): show(e)
+    match fastapi.get_note(404):
+        case Ok(_): print("?")
+        case Err(e): show(e)
+    match fastapi.get_note(500):
+        case Ok(_): print("?")
+        case Err(e): show(e)
+    match fastapi.delete_note(3):
+        case Ok(_): print("deleted")
+        case Err(e): show(e)
+    match huma.list_api_notes(limit=1):
+        case Ok(list): print(list is None)
+        case Err(e): show(e)
+    _ = drf.api_notes_create(drf.NoteInput("T", parent=None))
+    match edge.class_("a/b", edge.Error_.TwoWords, datetime.date(2026, 2, 3), edge.AccountInput("secret", "me"), item2=[1, 2]):
+        case Ok(account): print(f"{account.id} {account.self_} {account.self_2}")
+        case Err(e): show(e)
+    match edge.post_shape(json.object({"kind": "circle"})):
+        case Ok(both):
+            print(json.encode(both.pair))
+            match edge.as_shape(both.shape):
+                case Ok(IsRound(circle)): print(f"{circle.r}")
+                case Ok(_): print("another")
+                case Err(problem): print(problem.message())
+        case Err(e): show(e)
+
+# expect: GET /api/notes?tag=a%20b&tag=c%26d&priority=very-high&done=false 
+# expect: 7 T [] "very-high" 2026-11-30T10:00:00Z
+# expect: {"url":"u","kind":"link"}
+# expect: POST /api/notes {"title":"T","body":"","tags":[]}
+# expect: T
+# expect: GET /api/notes/404 
+# expect: 404 GET /api/notes/404: HTTP 404 | {"detail":"no such note"}
+# expect: GET /api/notes/500 
+# expect: 0 /api/notes/500: invalid JSON: missing key "title" | {}
+# expect: DELETE /api/notes/3 
+# expect: deleted
+# expect: GET /api/notes?limit=1 
+# expect: True
+# expect: POST /api/notes/ {"title":"T","parent":null}
+# expect: PUT /v1/cookie/a%2Fb/two%20words?item=1&item=2&when=2026-02-03 {"password":"secret","self":"me","Self":3,"ratio":1.0,"note":null}
+# expect: 018f0000-0000-7000-8000-000000000000 s 9
+# expect: POST /v1/shape {"kind":"circle"}
+# expect: [1,"A"]
+# expect: 2.0

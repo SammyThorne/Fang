@@ -1,0 +1,11 @@
+warning: #/paths/~1cookie~1{a-b}~1{class}/put/parameters/0: the cookie parameter `session` is left to the browser
+warning: #/components/schemas/Account/allOf/1/properties/many: several types are not supported; using `json.Value`
+warning: #/components/schemas/Account/allOf/1/properties/gone: `#/components/schemas/Missing` is not in this document
+warning: #/components/schemas/Account/allOf/1/properties/gone: `#/components/schemas/Missing` is not in this document; using `json.Value`
+warning: #/paths/~1cookie~1{a-b}~1{class}/put/responses: the successful answers differ; the first one's type is used
+warning: #/paths/~1deep/get/parameters/0: a query parameter cannot be `DeepFilter`
+warning: #/paths/~1deep/get: left out: it needs a parameter that is not supported
+warning: #/paths/~1image/get/responses/200: the answer is image/png; it is given as `bytes`
+warning: #/paths/~1lost~1{id}/get: left out: the path has `{id}`, which is not among its parameters
+warning: #/components/schemas/Shape: a value here is `json.Value`; `as_shape` tells which `Shape` it is
+warning: #/paths/~1upload/post/requestBody: left out: the body is multipart/form-data, and only JSON is supported

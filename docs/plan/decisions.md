@@ -253,3 +253,12 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **Chunks.** F14's one file becomes one file and a chunk for each routed component, written by the compiler next to it and loaded with `import()`. A chunk holds what only that route reaches. Anything two routes share, and everything of the runtime, is in the main file. Vite (F12, Phase 7) is not needed for this.
 - **Tree shaking** leaves the router out of programs that do not import it (F28's budget).
 - **False W0004s.** The shared checker does not count component tags, or modules imported only for their routes, as uses of an import. Fang's CLI drops those warnings.
+
+### F33: OpenAPI clients (P5.2)
+- **`serde_json =1.0.145`**, with `preserve_order`, reads the documents. YAML documents are not read; every backend in the spec also serves JSON.
+- **URLs are fetched by Node**, which `run` needs anyway, so the compiler has no HTTP or TLS stack of its own. `--watch` asks again each second.
+- **The generator** is `crates/fang_openapi`: text in, text and warnings out. Generated code is small because what it shares is in `stdlib/fang/api.lang`.
+- **Discriminators.** `@derive(Json)` writes an enum's variant name in a member `type`. A `oneOf` like that is such an enum. Another discriminator cannot be (no attribute names the member or the variants), so the value stays `json.Value`, with a generated enum and conversions beside it.
+- **Missing is not null.** A derived encoder writes `None` as `null`, which an API may refuse. The call names the members to leave out. Only the top level of a body is handled.
+- **`http.Error`** has the status, and 0 when there was no usable answer. `http.ClientError` stays what `http.get` and `fetch` give (F29).
+- `multipart` and form bodies, and cookie parameters, are out: warned about, and left out.

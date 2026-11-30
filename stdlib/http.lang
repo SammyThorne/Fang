@@ -13,6 +13,28 @@ impl Error for ClientError:
     def status(self) -> int:
         return 502
 
+pub struct Error:
+    """What a generated API client gives when a call does not succeed: the server answered with a
+    status other than 2xx, or the answer could not be had or read (status 0)."""
+    priv code: int
+    priv text: str
+    body: str = ""
+
+impl Error for Error:
+    def message(self) -> str:
+        return self.text
+
+    def status(self) -> int:
+        return self.code
+
+impl Error:
+    def json(self) -> jsonlib.Value:
+        """The body as JSON, `Null` if it is not JSON."""
+        return jsonlib.parse(self.body).unwrap_or(jsonlib.Value.Null)
+
+pub def api_error(code: int, text: str, body: str = "") -> Error:
+    return Error(code, text, body)
+
 pub struct ClientResponse:
     status: int
     body: bytes
@@ -45,6 +67,9 @@ pub def decode_json[T: FromJson](response: ClientResponse) -> Result[T, ClientEr
 
 @extern("lrt_http_exchange")
 def exchange(method: str, url: str, body: str, headers: list[tuple[str, str]], timeout_ms: int) -> tuple[int, str, list[tuple[str, str]], str]
+
+@extern("lrt_http_url_encode")
+pub def url_encode(text: str) -> str
 
 @extern("lrt_http_configure")
 pub def configure(csrf_cookie: str = "", csrf_header: str = "", base_url: str = "")

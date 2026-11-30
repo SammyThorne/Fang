@@ -1,0 +1,5 @@
+module notes
+
+go 1.23
+
+require github.com/danielgtaylor/huma/v2 v2.28.0
