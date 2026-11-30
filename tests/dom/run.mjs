@@ -11,6 +11,7 @@
 //   # dom: submit SELECTOR            form.requestSubmit()
 //   # dom: eval JS => VALUE           JSON.stringify of the expression's value (split at the last ` =>`)
 //   # dom: errors                     uncaught errors are expected (otherwise any fails the test)
+//   # dom: gc                         collect garbage before checking a WeakRef
 //
 // `window.$listeners` lists every addEventListener call as [type, tag]; `ids()` gives the
 // `data-id`s in the page in order, `focused()` the `data-id` around the focused element, and
@@ -181,6 +182,13 @@ async function runTest({ name, program, script }) {
     try {
       if (verb === "errors") {
         allowErrors = true;
+        continue;
+      }
+      if (verb === "gc") {
+        // Blink retains the previous frame's layout fragments through paint.
+        // Collect after a new frame, not just after calculating the new layout.
+        await evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+        await send("HeapProfiler.collectGarbage", {}, sessionId);
         continue;
       }
       if (verb === "expect" || verb === "eval") {

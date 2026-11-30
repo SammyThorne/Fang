@@ -3,8 +3,11 @@
 # and shows its fallback; the rest keeps working.
 # dom: errors
 # dom: expect #tree => <div><span>a</span><b>g</b></div><span>b</span>
+# dom: eval (window.leaf = new WeakRef(document.querySelector("#tree span")), !!leaf.deref()) => true
 # dom: click #hide
 # dom: expect #tree => 
+# dom: gc
+# dom: eval leaf.deref() === undefined => true
 # dom: click #boom
 # dom: expect #dash => <p>Something broke: index 3 is out of range for a list of length 2</p>
 # dom: click #other
