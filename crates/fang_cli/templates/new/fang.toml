@@ -1,0 +1,10 @@
+[package]
+name = "{name}"
+
+# The dev server: what it passes on to your API.
+# [dev]
+# proxy = { "/api" = "http://localhost:8000" }
+
+# JavaScript packages, by name.
+# [npm]
+# dayjs = "1.11.18"

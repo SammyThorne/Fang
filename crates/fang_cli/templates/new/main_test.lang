@@ -1,0 +1,9 @@
+from fang.testing import click, render
+from main import Counter
+
+@test
+def counter_counts():
+    view = render(f"<Counter label=\"Hits\" />")
+    click(view.find("button"))
+    click(view.find("button"))
+    assert view.find("button").text == "Hits: 2"

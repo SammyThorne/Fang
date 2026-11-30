@@ -4,6 +4,7 @@ mod api;
 mod bind;
 mod dist;
 mod loader;
+mod new;
 mod npm;
 
 use fang_names::{CLI_NAME, LANGUAGE_NAME, SHARED_EXTENSION, SOURCE_EXTENSION, env_var};
@@ -32,7 +33,8 @@ fn usage() -> String {
         "{LANGUAGE_NAME} compiler
 
 usage:
-  {CLI_NAME} check <file>                 type-check a program
+  {CLI_NAME} new <name>                   create a project
+  {CLI_NAME} check [file]                 type-check a program
   {CLI_NAME} build [file...] [--release] [--dist dir]
                                   write `dist/` for a server: pages' files and a manifest
   {CLI_NAME} build <file> -o out.js       compile a program to JavaScript and CSS files
@@ -55,6 +57,8 @@ fn main() -> ExitCode {
             println!("{CLI_NAME} {}", env!("CARGO_PKG_VERSION"));
             Ok(ExitCode::SUCCESS)
         }
+        Some("new") if args.len() == 2 => new::new(Path::new(&args[1])).map(|()| ExitCode::SUCCESS),
+        Some("check") if args.len() == 1 => main_file().and_then(|file| check(&file)),
         Some("check") if args.len() == 2 => check(Path::new(&args[1])),
         Some("build") => build_command(&args[1..]),
         Some("run") if args.len() >= 2 => run(Path::new(&args[1]), &args[2..]),
@@ -209,6 +213,16 @@ fn write(path: &Path, text: &str) -> Result<(), Failure> {
     })
 }
 
+/// The project's main file, for commands that are not given one.
+fn main_file() -> Result<PathBuf, Failure> {
+    let main = PathBuf::from(format!("src/main.{SOURCE_EXTENSION}"));
+    if !main.is_file() {
+        eprintln!("error: there is no `{}` here; name the file\n\n{}", main.display(), usage());
+        return Err(Failure(EXIT_USAGE));
+    }
+    Ok(main)
+}
+
 fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
     let mut files: Vec<PathBuf> = Vec::new();
     let mut dist: Option<PathBuf> = None;
@@ -233,12 +247,7 @@ fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
         }
     }
     if files.is_empty() && output.is_none() && emit.is_none() {
-        let main = PathBuf::from(format!("src/main.{SOURCE_EXTENSION}"));
-        if !main.is_file() {
-            eprintln!("error: there is no `{}` here; name the file to build\n\n{}", main.display(), usage());
-            return Err(Failure(EXIT_USAGE));
-        }
-        files.push(main);
+        files.push(main_file()?);
         dist = dist.or_else(|| Some(PathBuf::from("dist")));
     }
     if let Some(dist) = dist.filter(|_| output.is_none() && emit.is_none()) {

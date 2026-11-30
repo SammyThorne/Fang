@@ -1,0 +1,16 @@
+from fang import mount
+
+@component
+pub struct Counter:
+    label: str
+    priv count: int = 0
+
+impl Counter:
+    def add(self):
+        self.count += 1
+
+    def render(self) -> Html:
+        return f"<button on:click={self.add}>{self.label}: {self.count}</button>"
+
+def main():
+    mount("#app", Counter("Hits"))
