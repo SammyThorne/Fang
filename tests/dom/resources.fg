@@ -1,0 +1,139 @@
+# P4.2: a Resource loads on mount, keeps stale data while it reloads, loads again when a field its
+# loader read changes, drops responses that arrive out of order, shows failures, and stops when
+# its component goes. Each request waits at a gate until the test opens it.
+# dom: expect #notes => Loading
+# dom: expect #note => Loading
+# dom: click #open-notes
+# dom: expect #notes => notes 1
+# dom: click #reload
+# dom: expect #notes => notes 1
+# dom: click #open-notes
+# dom: expect #notes => notes 2
+# dom: click #open-1
+# dom: expect #note => note 1
+# dom: click #two
+# dom: click #three
+# dom: expect #note => note 1
+# dom: click #open-3
+# dom: expect #note => note 3
+# dom: click #open-2
+# dom: expect #note => note 3
+# dom: click #missing
+# dom: click #open-404
+# dom: expect #note => failed: /note/404: HTTP 404
+# dom: click #one
+# dom: click #hide
+# dom: click #open-1
+# dom: click #three
+# dom: click #hide
+# dom: expect #note => Loading
+# dom: click #open-3
+# dom: expect #note => note 3
+# expect: GET /notes
+# expect: GET /note/1
+# expect: GET /notes
+# expect: GET /note/2
+# expect: GET /note/3
+# expect: GET /note/404
+# expect: GET /note/1
+# expect: hidden
+# expect: GET /notes
+# expect: GET /note/3
+
+from fang import Resource, mount
+import http
+
+struct Gates:
+    by_path: dict[str, Channel[int]] = {}
+    served: int = 0
+
+impl Gates:
+    def at(self, path: str) -> Channel[int]:
+        if path not in self.by_path: self.by_path[path] = Channel[int](9)
+        return self.by_path[path]
+
+    def serve(self, method: str, path: str, body: str) -> tuple[int, str]:
+        print(method, path)
+        _ = self.at(path).recv()
+        if path == "/note/404": return (404, "")
+        if path == "/notes":
+            self.served += 1
+            return (200, f"notes {self.served}")
+        return (200, path[1:].replace("/", " "))
+
+def text(path: str) -> Result[str, http.ClientError]:
+    resp = http.get(path)?
+    if not resp.ok(): return Err(http.ClientError(path, f"HTTP {resp.status}"))
+    return resp.text()
+
+def load_notes() -> Result[str, http.ClientError]:
+    return text("/notes")
+
+@component
+struct Panel:
+    id: int
+    priv notes: Resource[str, http.ClientError] = Resource(load_notes)
+    priv note: Resource[str, http.ClientError] = Resource()
+
+impl Panel:
+    def mount(self):
+        self.note.start(lambda: text(f"/note/{self.id}"))
+
+    def unmount(self):
+        print("hidden")
+
+    def render(self) -> Html:
+        notes = match self.notes.state():
+            case Loading: "Loading"
+            case Ready(t): t
+            case Failed(e): e.message()
+        note = match self.note.state():
+            case Loading: "Loading"
+            case Ready(t): t
+            case Failed(e): f"failed: {e.message()}"
+        return f"""
+        <div>
+            <p id="notes">{notes}</p>
+            <p id="note">{note}</p>
+            <button id="reload" on:click={lambda: self.notes.reload()}>reload</button>
+        </div>
+        """
+
+@component
+struct App:
+    gates: Gates
+    priv id: int = 1
+    priv shown: bool = True
+
+impl App:
+    def open(self, path: str):
+        self.gates.at(path).send(1)
+
+    def hide(self):
+        self.shown = not self.shown
+
+    def go(self, id: int):
+        self.id = id
+
+    def render(self) -> Html:
+        panel: Html? = f"<Panel id={self.id} />" if self.shown else None
+        return f"""
+        <main>
+            {panel}
+            <button id="one" on:click={lambda: self.go(1)}>1</button>
+            <button id="two" on:click={lambda: self.go(2)}>2</button>
+            <button id="three" on:click={lambda: self.go(3)}>3</button>
+            <button id="missing" on:click={lambda: self.go(404)}>404</button>
+            <button id="hide" on:click={self.hide}>hide</button>
+            <button id="open-notes" on:click={lambda: self.open("/notes")}>open</button>
+            <button id="open-1" on:click={lambda: self.open("/note/1")}>open</button>
+            <button id="open-2" on:click={lambda: self.open("/note/2")}>open</button>
+            <button id="open-3" on:click={lambda: self.open("/note/3")}>open</button>
+            <button id="open-404" on:click={lambda: self.open("/note/404")}>open</button>
+        </main>
+        """
+
+def main():
+    gates = Gates()
+    http.mock(gates.serve)
+    mount("#app", App(gates))

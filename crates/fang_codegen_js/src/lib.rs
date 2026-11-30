@@ -30,7 +30,7 @@ const EXPORTS_MARKER: &str = "// --- exports";
 
 /// The externs that are also given the types of their parameters and result (type
 /// descriptors; for a function type, those of its parameters and result), as a last argument.
-const TYPED_EXTERNS: &[&str] = &["lrt_h_on1", "lrt_h_bind", "lrt_h_ref_value", "lrt_h_key"];
+const TYPED_EXTERNS: &[&str] = &["lrt_h_on1", "lrt_h_bind", "lrt_h_ref_value", "lrt_h_key", "lrt_provide", "lrt_use"];
 /// Structs with more fields than this get their tracked accessors from `rt_fields` at load time.
 const MANY_FIELDS: usize = 8;
 
@@ -63,6 +63,7 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
         indent: 0,
         uses_try: false,
         reactive: false,
+        uses_stores: program.functions.iter().any(|f| !f.generic && f.extern_symbol.as_deref() == Some("lrt_use")),
     };
     g.reactive = is_reactive(program);
     g.structs();
@@ -122,6 +123,8 @@ pub(crate) struct Gen<'a> {
     pub(crate) uses_try: bool,
     /// The program has components, so struct fields and collections are signal-backed (P3.3).
     pub(crate) reactive: bool,
+    /// The program calls `use[T]()`.
+    pub(crate) uses_stores: bool,
 }
 
 /// Whether a program has state that markup reads: a component of its own.
@@ -216,9 +219,15 @@ impl<'a> Gen<'a> {
         self.f.is_some_and(|f| self.suspension.functions.contains(&f))
     }
 
+    /// `await`, after which `use[T]()` still finds the stores provided to the component the
+    /// function was called for (P4.3).
+    pub(crate) fn awaited(&self, js: String) -> String {
+        if self.uses_stores { format!("rt_at($owner, await {js})") } else { format!("(await {js})") }
+    }
+
     /// `await`, when calling a function that suspends.
     pub(crate) fn call_of(&self, callee: FuncId, call: String) -> String {
-        if self.suspension.functions.contains(&callee) { format!("(await {call})") } else { call }
+        if self.suspension.functions.contains(&callee) { self.awaited(call) } else { call }
     }
 
     pub(crate) fn func(&self) -> &'a hir::Function {
@@ -370,6 +379,9 @@ impl<'a> Gen<'a> {
                 let n = ident(&local.name, param.0);
                 header.push(format!("{n} = {{ v: {n} }};"));
             }
+        }
+        if self.uses_stores && self.is_async() {
+            header.push("const $owner = RT_BOUNDARY;".into());
         }
         let mut decls = Vec::new();
         for (index, local) in def.locals.iter().enumerate().skip(def.params.len()) {

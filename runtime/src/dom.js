@@ -22,7 +22,8 @@
 
 const RT_SVG_NS = "http://www.w3.org/2000/svg";
 
-/** The ErrorBoundary block that blocks being made belong to. @type {any} */
+/** What the blocks being made belong to: the nearest component, `provide` or ErrorBoundary block.
+ * Each links to the one around it with `bd`, up to the app root. @type {any} */
 let RT_BOUNDARY = null;
 /** Component blocks made during this update, children first: their `mount` runs once the
  * update is done. @type {any[] | null} */
@@ -176,7 +177,9 @@ function rt_h_render(node) {
     case "dyn":
       return rt_h_render(node.fn());
     case "comp":
-      return rt_h_render(node.c.vt[2](node.c.v));
+      return rt_owned({ k: "comp", vt: node.c.vt, bd: RT_BOUNDARY }, () => rt_h_render(node.c.vt[2](node.c.v)));
+    case "provide":
+      return rt_owned({ k: "provide", td: node.td, store: node.store, bd: RT_BOUNDARY }, () => rt_h_render(node.kid));
     case "boundary":
       try {
         return node.kids.map(rt_h_render).join("");
@@ -198,6 +201,17 @@ function rt_h_render(node) {
     }
     default:
       return "";
+  }
+}
+
+/** Run `fn` as part of the component or provider `owner`. @param {any} owner @param {() => any} fn */
+function rt_owned(owner, fn) {
+  const saved = RT_BOUNDARY;
+  RT_BOUNDARY = owner;
+  try {
+    return fn();
+  } finally {
+    RT_BOUNDARY = saved;
   }
 }
 
@@ -297,11 +311,15 @@ function rt_b_dispose(b) {
     case "comp":
       if (b.dead) return;
       b.dead = true;
-      if (b.mounted) rt_b_call(b.bd, () => b.vt[4](b.v));
+      if (b.mounted) {
+        rt_b_call(b, () => b.vt[4](b.v));
+        if (RT_RESOURCES) RT_RESOURCES.unmount(b);
+      }
       rt_dispose(b.eff);
       if (b.cur) rt_b_dispose(b.cur);
       break;
     case "boundary":
+    case "provide":
       b.dead = true;
       if (b.cur) rt_b_dispose(b.cur);
       break;
@@ -345,7 +363,8 @@ function rt_b_mount_all(list) {
     for (const b of list) {
       if (b.dead) continue;
       b.mounted = true;
-      rt_b_call(b.bd, () => b.vt[3](b.v));
+      if (RT_RESOURCES) RT_RESOURCES.mount(b);
+      rt_b_call(b, () => b.vt[3](b.v));
     }
   });
 }
@@ -353,18 +372,22 @@ function rt_b_mount_all(list) {
 /** Run user code (a handler, `mount` or `unmount`): a panic, now or when it next waits, goes
  * to the boundary. @param {any} bd @param {() => any} fn */
 function rt_b_call(bd, fn) {
+  const saved = RT_BOUNDARY;
+  RT_BOUNDARY = bd;
   try {
     const r = fn();
     if (r && typeof r.then === "function") r.catch((/** @type {any} */ e) => rt_b_fail(bd, e));
   } catch (e) {
     rt_b_fail(bd, e);
+  } finally {
+    RT_BOUNDARY = saved;
   }
 }
 
 /** A panic inside a boundary replaces its content with its fallback; with no boundary, the
  * panic is reported as `main` would report it. @param {any} bd @param {any} e */
 function rt_b_fail(bd, e) {
-  while (bd && bd.dead) bd = bd.bd;
+  while (bd && (bd.dead || bd.k !== "boundary")) bd = bd.bd;
   if (!bd) {
     rt_report(e);
     return;
@@ -452,6 +475,7 @@ function rt_b_make(d, parent, before) {
       return rt_b_comp(d, parent, before);
     case "boundary":
       // The descriptor brings its maker, so programs without boundaries leave it out.
+    case "provide":
       return d.make(d, parent, before, doc);
     default:
       rt_panic("not markup: " + String(d));
@@ -722,6 +746,8 @@ function rt_b_comp(d, parent, before) {
     k: "comp", v: c.v, vt: c.vt, cur: /** @type {any} */ (null), eff: /** @type {any} */ (null), key: d.key,
     bd: RT_BOUNDARY, dead: false, mounted: false, last: /** @type {any} */ (null),
   };
+  const saved = RT_BOUNDARY;
+  RT_BOUNDARY = b;
   b.eff = rt_b_effect(() => {
     const next = b.vt[2](b.v);
     rt_untrack(() => {
@@ -729,6 +755,7 @@ function rt_b_comp(d, parent, before) {
     });
   });
   if (!b.cur) b.cur = rt_b_make({ h: "text", text: "" }, parent, before);
+  RT_BOUNDARY = saved;
   if (RT_MOUNTED) RT_MOUNTED.push(b);
   return b;
 }
@@ -766,6 +793,8 @@ function rt_b_same(b, d) {
       return b.vt === d.c.vt;
     case "boundary":
       return b.fb === d.fb || !b.failed;
+    case "provide":
+      return b.td === d.td && b.store === d.store;
     default:
       return true;
   }
@@ -809,11 +838,25 @@ function rt_b_patch(b, d) {
       rt_b_props(b, d.c.v);
       return b;
     case "boundary":
-      if (!b.failed) b.cur = rt_b_patch(b.cur, { h: "frag", kids: d.kids });
+      if (!b.failed) rt_b_patch_in(b, { h: "frag", kids: d.kids });
       b.fb = d.fb;
+      return b;
+    case "provide":
+      rt_b_patch_in(b, d.kid);
       return b;
   }
   return b;
+}
+
+/** Update what a boundary or provider holds: blocks made meanwhile belong to it. @param {any} b @param {any} d */
+function rt_b_patch_in(b, d) {
+  const saved = RT_BOUNDARY;
+  RT_BOUNDARY = b;
+  try {
+    b.cur = rt_b_patch(b.cur, d);
+  } finally {
+    RT_BOUNDARY = saved;
+  }
 }
 
 /** Corresponding effects must still target the same attribute, class or style.
@@ -1001,6 +1044,96 @@ function rt_lis(a) {
   return stay;
 }
 
+/* ------------------------------------------------------------------ stores and resources */
+
+/** `provide` (P4.3). @param {any} d @param {Node} parent @param {Node | null} before */
+function rt_b_provide(d, parent, before) {
+  const b = { k: "provide", td: d.td, store: d.store, cur: /** @type {any} */ (null), bd: RT_BOUNDARY, dead: false, key: d.key };
+  rt_owned(b, () => {
+    b.cur = rt_b_make(d.kid, parent, before);
+  });
+  return b;
+}
+
+/** `use[T]()`: the value of the nearest provided `Store[T]`. @param {any} td */
+function rt_use(td) {
+  const path = [];
+  for (let b = RT_BOUNDARY; b; b = b.bd) {
+    if (b.k === "provide" && b.td === td) return b.store.value;
+    if (b.k === "comp") path.unshift(b.vt[0].name);
+  }
+  const name = td.name || td.k;
+  rt_panic("use[" + name + "](): no `Store[" + name + "]` is provided" + (path.length ? " to " + path.join(" > ") : ""));
+}
+
+/** Continue after a wait as part of `owner`. @template T @param {any} owner @param {T} v */
+function rt_at(owner, v) {
+  RT_BOUNDARY = owner;
+  return v;
+}
+
+/** `fn`, run later as part of what is running now. @param {() => any} fn */
+function rt_bound(fn) {
+  const owner = RT_BOUNDARY;
+  return () => rt_owned(owner, fn);
+}
+
+/** Set by the first `Resource` a program makes, so programs without one leave it out.
+ * @type {null | { mount: (b: any) => void, unmount: (b: any) => void }} */
+let RT_RESOURCES = null;
+
+/** A resource's bookkeeping (P4.2): `n` mounted components hold it, `eff` runs its loader, and
+ * only the load numbered `turn` may store its result. */
+function rt_res_new() {
+  RT_RESOURCES = {
+    mount: (b) => rt_res_each(b, (r) => {
+      if (r.__res.n++ === 0) rt_res_start(r, b);
+    }),
+    unmount: (b) => rt_res_each(b, (r) => {
+      if (--r.__res.n === 0) rt_res_stop(r);
+    }),
+  };
+  return { res: true, n: 0, turn: 0, eff: /** @type {any} */ (null), bd: /** @type {any} */ (null) };
+}
+
+/** The resources in a component's fields; the list is kept for `unmount`. @param {any} b @param {(r: any) => void} fn */
+function rt_res_each(b, fn) {
+  if (!b.res) {
+    b.res = [];
+    for (const f of b.vt[0].fields) {
+      const v = b.v[f[1]];
+      if (v && typeof v === "object" && v.__res && v.__res.res) b.res.push(v);
+    }
+  }
+  b.res.forEach(fn);
+}
+
+/** Run the loader, now and whenever what it read (before it first waited) changes.
+ * @param {any} r @param {any} bd */
+function rt_res_start(r, bd) {
+  const h = r.__res;
+  h.bd = bd;
+  h.eff = rt_untrack(() => rt_effect(() => {
+    const turn = ++h.turn;
+    const load = r.load;
+    if (!load) return;
+    rt_b_call(bd, () => {
+      const done = (/** @type {any} */ x) => {
+        if (turn === h.turn) r.current = x.ok ? { t: 1, f: [x.v] } : { t: 2, f: [x.e] };
+      };
+      const x = load();
+      return x && typeof x.then === "function" ? x.then(done) : rt_untrack(() => done(x));
+    });
+  }));
+}
+
+/** @param {any} r */
+function rt_res_stop(r) {
+  r.__res.turn++;
+  rt_dispose(r.__res.eff);
+  r.__res.eff = null;
+}
+
 /* ------------------------------------------------------------------ externs */
 
 const RT_MARKUP_EXTERNS = {
@@ -1053,6 +1186,15 @@ const RT_MARKUP_EXTERNS = {
     node = rt_h_node(node);
     node.bind = [prop, read, write, tys[2][0], rt_b_bind];
     return node;
+  },
+  /** @param {any} store @param {any} node @param {any[]} tys */
+  lrt_provide: (store, node, _value, tys) => ({ h: "provide", td: tys[2], store, kid: rt_h_node(node), make: rt_b_provide }),
+  /** @param {any[]} tys */
+  lrt_use: (tys) => rt_use(tys[0]),
+  lrt_resource_new: rt_res_new,
+  /** @param {any} handle */
+  lrt_resource_reload: (handle) => {
+    if (handle.eff) rt_rerun(handle.eff);
   },
   lrt_h_bind_value: () => RT_SETTING,
   /** @param {any} node @param {() => void} write */

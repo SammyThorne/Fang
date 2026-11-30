@@ -200,7 +200,7 @@ impl Gen<'_> {
                 let (c, n) = (self.fresh("ch"), self.fresh("n"));
                 let ch = self.expr(ch);
                 self.line(&format!("for (const {c} = {ch}; ; ) {{"));
-                self.line(&format!("  const {n} = await {c}.recv();"));
+                self.line(&format!("  const {n} = {};", self.awaited(format!("{c}.recv()"))));
                 self.line(&format!("  if ({n} === null) break;"));
                 self.bind_target(target, &n);
             }

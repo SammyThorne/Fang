@@ -18,3 +18,53 @@ def render_raw(node: Html) -> str
 pub def render(node: Html) -> str:
     """The HTML of markup, as text: what a server sends."""
     return render_raw(node)
+
+# ---- data that loads (P4.2) -------------------------------------------------------------------
+
+pub enum ResourceState[T, E]:
+    """`Loading` until the first load ends, then what the last one gave."""
+    Loading
+    Ready(value: T)
+    Failed(error: E)
+
+@extern("lrt_resource_new")
+def resource_new() -> int
+
+@extern("lrt_resource_reload")
+def resource_reload(handle: int)
+
+pub struct Resource[T, E]:
+    """A value that `load` fetches. Loading starts when the component whose field this is mounts,
+    and again when a field that `load` read before it first waited changes. A component's field
+    defaults cannot name `self`, so a loader that reads fields is given in `mount`, with `start`."""
+    load: (def() -> Result[T, E])? = None
+    priv current: ResourceState[T, E] = Loading
+    priv __res: int = resource_new()
+
+impl[T, E] Resource[T, E]:
+    def state(self) -> ResourceState[T, E]:
+        return self.current
+
+    def start(self, load: def() -> Result[T, E]):
+        """Load with `load` from now on."""
+        self.load = load
+
+    def reload(self):
+        """Load again. The old value stays until the new one arrives."""
+        resource_reload(self.__res)
+
+# ---- shared state (P4.3) ----------------------------------------------------------------------
+
+pub struct Store[T]:
+    """State that several components share: see `provide` and `use`."""
+    value: T
+
+@extern("lrt_provide")
+def provide_raw[T](store: Store[T], node: Html, value: T) -> StaticHtml
+
+pub def provide[T](store: Store[T], node: Html) -> Html:
+    """`node`, in which `use[T]()` gives the store's value."""
+    return provide_raw(store, node, store.value)
+
+@extern("lrt_use")
+pub def use[T]() -> T

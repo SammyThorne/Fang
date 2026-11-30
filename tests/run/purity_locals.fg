@@ -1,0 +1,20 @@
+# A hole's closure has its own locals: they are not confused with the ones in `render` (F0304).
+# expect: <main><ul><li>1</li><li>2</li></ul></main>
+from fang import render
+
+@component
+struct L:
+    items: list[int]
+
+impl L:
+    def pick(self) -> list[int]?:
+        return self.items
+
+    def render(self) -> Html:
+        body: Html = match self.pick():
+            case Some(ns): f"<ul>{[f'<li key={n}>{n}</li>' for n in ns]}</ul>"
+            case None: f"<p>none</p>"
+        return f"<main>{body}</main>"
+
+def main():
+    print(render(L([1, 2])))

@@ -1,0 +1,62 @@
+# P4.2: a Resource passed to a child belongs to both: it loads once, and goes on while either is
+# in the page. A panic in a loader goes to the component's boundary.
+# dom: expect #kid => 1
+# dom: click #hide
+# dom: click #reload
+# dom: click #hide
+# dom: expect #kid => 2
+# dom: expect #broken => loader broke
+# dom: errors
+
+from fang import Resource, mount
+
+struct Counter:
+    n: int = 0
+
+@component
+struct Kid:
+    r: Resource[int, Error]
+
+impl Kid:
+    def render(self) -> Html:
+        text = match self.r.state():
+            case Loading: "loading"
+            case Ready(n): str(n)
+            case Failed(e): e.message()
+        return f"<p id=\"kid\">{text}</p>"
+
+def broken() -> Result[int]:
+    panic("loader broke")
+
+@component
+struct Broken:
+    priv r: Resource[int, Error] = Resource(broken)
+
+impl Broken:
+    def render(self) -> Html:
+        return f"<p>fine</p>"
+
+@component
+struct App:
+    r: Resource[int, Error]
+    priv shown: bool = True
+
+impl App:
+    def hide(self): self.shown = not self.shown
+
+    def render(self) -> Html:
+        kid: Html? = f"<Kid r={self.r} />" if self.shown else None
+        return f"""
+        <main>
+            {kid}
+            <div id="broken"><ErrorBoundary fallback={lambda p: f"{p.message}"}><Broken /></ErrorBoundary></div>
+            <button id="hide" on:click={self.hide}>hide</button>
+            <button id="reload" on:click={lambda: self.r.reload()}>reload</button>
+        </main>
+        """
+
+def main():
+    loads = Atomic(0)
+    def load() -> Result[int]:
+        return loads.add(1)
+    mount("#app", App(Resource(load)))

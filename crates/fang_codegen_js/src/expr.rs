@@ -229,7 +229,7 @@ impl Gen<'_> {
                 // Arguments are evaluated outside the arrow function, where `await` is allowed.
                 let call = format!("((r, ...a) => r.vt{steps}[{slot}](r.v, ...a))({r}{comma}{a})");
                 if self.suspension.dyn_methods.contains(&(*trait_id, *method)) && self.is_async() {
-                    format!("(await {call})")
+                    self.awaited(call)
                 } else {
                     call
                 }
@@ -271,7 +271,7 @@ impl Gen<'_> {
                 let c = self.expr(callee);
                 let a = self.args(args);
                 if self.suspension.values && self.is_async() {
-                    format!("(await ({c})({a}))")
+                    self.awaited(format!("({c})({a})"))
                 } else {
                     format!("({c})({a})")
                 }
@@ -283,7 +283,9 @@ impl Gen<'_> {
                     (None, Some(c)) => format!("({})", self.expr(c)),
                     (None, None) => unreachable!("spawn of nothing"),
                 };
-                format!("((...a) => new RtTask(() => {target}(...a)))({a})")
+                let start = format!("() => {target}(...a)");
+                let start = if self.uses_stores { format!("rt_bound({start})") } else { start };
+                format!("((...a) => new RtTask({start}))({a})")
             }
             ExprKind::Block { stmts, value } => {
                 // Statements inside an expression: an arrow function called at once. Locals
@@ -299,7 +301,7 @@ impl Gen<'_> {
                 let body = std::mem::replace(&mut self.out, saved);
                 self.indent = saved_indent;
                 if self.is_async() {
-                    format!("(await (async () => {{\n{body}}})())")
+                    self.awaited(format!("(async () => {{\n{body}}})()"))
                 } else {
                     format!("(() => {{\n{body}}})()")
                 }

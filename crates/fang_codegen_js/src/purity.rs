@@ -28,6 +28,9 @@ use std::collections::{BTreeSet, HashMap};
 
 type Roots = BTreeSet<usize>;
 
+/// The root of what `use[T]()` gives: state that belongs to no parameter.
+const STORE: usize = usize::MAX;
+
 /// What a value may share memory with: see the module comment.
 #[derive(Clone, Default, PartialEq)]
 struct Val {
@@ -163,6 +166,8 @@ struct Walker<'a> {
     /// Set when checking a `render`: also collect waits, and follow holes' functions.
     suspension: Option<&'a Suspension>,
     vals: HashMap<LocalId, Val>,
+    /// The locals' roots in each closure walked as part of this function.
+    closures: HashMap<FuncId, HashMap<LocalId, Val>>,
     /// The function whose body is being walked, for its locals' names.
     func: FuncId,
     written: BTreeSet<usize>,
@@ -180,6 +185,7 @@ impl<'a> Walker<'a> {
             writes,
             suspension,
             vals: HashMap::new(),
+            closures: HashMap::new(),
             func: FuncId(0),
             written: BTreeSet::new(),
             violations: Vec::new(),
@@ -217,7 +223,7 @@ impl<'a> Walker<'a> {
 
     fn write(&mut self, roots: &Roots, span: Span, what: impl FnOnce() -> String) {
         self.written.extend(roots.iter().copied());
-        if self.suspension.is_some() && roots.contains(&0) {
+        if self.suspension.is_some() && (roots.contains(&0) || roots.contains(&STORE)) {
             self.violations.push((span, what()));
         }
     }
@@ -357,7 +363,10 @@ impl<'a> Walker<'a> {
         }
         let written = self.writes.get(func.0).cloned().unwrap_or_default();
         for j in written {
-            if let Some(arg) = args.get(j) {
+            if j == STORE {
+                let name = self.p.functions[func.0].name.clone();
+                self.write(&Roots::from([STORE]), span, || format!("it calls `{name}`, which changes a store"));
+            } else if let Some(arg) = args.get(j) {
                 let val = self.expr_quiet(arg);
                 let name = self.p.functions[func.0].name.clone();
                 self.write(&val.id, span, || format!("it calls `{name}`, which changes the state it is given"));
@@ -396,18 +405,30 @@ impl<'a> Walker<'a> {
     /// Walk a closure passed to a markup builder as part of `render`.
     fn closure_body(&mut self, func: FuncId, captures: &[LocalId]) {
         let f = &self.p.functions[func.0];
-        for (i, local) in f.locals.iter().enumerate() {
-            if let Some(slot) = local.capture
-                && let Some(outer) = captures.get(slot)
-            {
-                let val = self.local(*outer);
-                self.assign_local(LocalId(i), val);
-            }
+        let captured: Vec<(LocalId, LocalId)> = f
+            .locals
+            .iter()
+            .enumerate()
+            .filter_map(|(i, local)| Some((LocalId(i), *captures.get(local.capture?)?)))
+            .collect();
+        let given: Vec<Val> = captured.iter().map(|(_, outer)| self.local(*outer)).collect();
+        // Local ids are per function, so the closure's locals have their own map. It is kept for
+        // the next pass, so that loops inside the closure settle too.
+        let inner = self.closures.remove(&func).unwrap_or_default();
+        let outer_vals = std::mem::replace(&mut self.vals, inner);
+        for ((local, _), val) in captured.iter().zip(given) {
+            self.assign_local(*local, val);
         }
         let saved = self.func;
         self.func = func;
         self.block(&f.body);
         self.func = saved;
+        let inner = std::mem::replace(&mut self.vals, outer_vals);
+        for (local, outer) in captured {
+            let val = inner.get(&local).cloned().unwrap_or_default();
+            self.assign_local(outer, val);
+        }
+        self.closures.insert(func, inner);
     }
 
     fn expr(&mut self, e: &Expr) -> Val {
@@ -531,6 +552,9 @@ impl<'a> Walker<'a> {
                         }
                     }
                     return Val::default();
+                }
+                if self.p.functions[func.0].extern_symbol.as_deref() == Some("lrt_use") {
+                    return Val::param(STORE);
                 }
                 let val = self.mixed(args);
                 self.call_effects(*func, args, e.span);

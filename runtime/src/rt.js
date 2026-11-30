@@ -1216,7 +1216,9 @@ let rt_http_mock = null;
  * @param {[string, string][]} headers @param {number} timeoutMs */
 async function rt_http_exchange(method, url, body, headers, timeoutMs) {
   // A panic in the mock is the test's own bug: it is not turned into a network error.
+  // It answers later, as a server does, so that what it reads is not what the caller read.
   if (rt_http_mock) {
+    await null;
     const [status, text] = await rt_http_mock(method.toUpperCase(), url, body);
     return [status, text, [], ""];
   }

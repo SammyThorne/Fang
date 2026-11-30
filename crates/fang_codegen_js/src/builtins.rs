@@ -191,22 +191,35 @@ impl Gen<'_> {
                 }
             }
             Input => "rt_input()".into(),
-            TaskJoin => format!("(await {}.join({at}))", arg(0)),
+            TaskJoin => {
+                let js = format!("{}.join({at})", arg(0));
+                self.awaited(js)
+            }
             TaskJoinTimeout => {
                 // For a task with no value, `join_timeout` says whether it finished (a `bool`).
                 let finished_only = matches!(self.kind(e.ty), TyKind::Bool)
                     || matches!(self.kind(e.ty), TyKind::Option(inner) if matches!(self.kind(*inner), TyKind::None));
-                format!("(await {}.join_timeout({}, {finished_only}, {at}))", arg(0), arg(1))
+                let js = format!("{}.join_timeout({}, {finished_only}, {at})", arg(0), arg(1));
+                self.awaited(js)
             }
             TaskIsDone => format!("{}.done", arg(0)),
             TaskPanicked => format!("{}.panicked", arg(0)),
             ChannelNew => format!("new RtChannel({})", a.first().cloned().unwrap_or_else(|| "0".into())),
-            ChannelSend => format!("(await {}.send({}, {at}))", arg(0), arg(1)),
-            ChannelRecv => format!("(await {}.recv())", arg(0)),
+            ChannelSend => {
+                let js = format!("{}.send({}, {at})", arg(0), arg(1));
+                self.awaited(js)
+            }
+            ChannelRecv => {
+                let js = format!("{}.recv()", arg(0));
+                self.awaited(js)
+            }
             ChannelTryRecv => format!("{}.try_recv()", arg(0)),
             ChannelClose => format!("{}.close()", arg(0)),
             MutexNew => format!("new RtMutex({})", arg(0)),
-            MutexLock => format!("(await {}.lock())", arg(0)),
+            MutexLock => {
+                let js = format!("{}.lock()", arg(0));
+                self.awaited(js)
+            }
             GuardGet => format!("{}.value", arg(0)),
             AtomicNew => format!("{{ value: {} }}", arg(0)),
             AtomicGet => format!("{}.value", arg(0)),
