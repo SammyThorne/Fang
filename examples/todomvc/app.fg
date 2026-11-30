@@ -1,0 +1,177 @@
+# TodoMVC (https://todomvc.com): add, toggle, edit, delete, filter and clear todos.
+#
+#   fang build examples/todomvc/app.fg -o examples/todomvc/app.js
+#
+# then open examples/todomvc/index.html. The filters change with the links' `#/` hash.
+
+from fang import mount
+from fang.dom import Input, KeyboardEvent
+
+@derive(Eq)
+enum Filter:
+    All
+    Active
+    Completed
+
+struct Todo:
+    id: int
+    title: str
+    completed: bool = False
+
+@component
+struct EditField:
+    """The text box that replaces a todo's label while it is edited. Enter or leaving the box
+    saves, Escape cancels."""
+    title: str
+    on_save: def(str)
+    on_cancel: def()
+    priv box: Input? = None
+    priv draft: str = ""
+    priv done: bool = False
+
+impl EditField:
+    def mount(self):
+        self.draft = self.title
+        box = self.box
+        if box is not None:
+            box.focus()
+
+    def save(self):
+        if self.done:
+            return
+        self.done = True
+        self.on_save(self.draft.strip())
+
+    def key(self, e: KeyboardEvent):
+        if e.key == "Enter":
+            self.save()
+        elif e.key == "Escape":
+            self.done = True
+            self.on_cancel()
+
+    def render(self) -> Html:
+        return f'<input class="edit" ref={self.box} bind:value={self.draft} on:keydown={self.key} on:blur={self.save} />'
+
+@component
+struct TodoMVC:
+    priv todos: list[Todo] = []
+    priv draft: str = ""
+    priv next_id: int = 1
+    priv filter: Filter = Filter.All
+    priv editing: int = 0
+    priv new_todo: Input? = None
+
+impl TodoMVC:
+    def mount(self):
+        box = self.new_todo
+        if box is not None:
+            box.focus()
+
+    def add(self, e: KeyboardEvent):
+        if e.key != "Enter":
+            return
+        title = self.draft.strip()
+        if title == "":
+            return
+        self.todos.append(Todo(self.next_id, title))
+        self.next_id += 1
+        self.draft = ""
+
+    def left(self) -> int:
+        return len([t for t in self.todos if not t.completed])
+
+    def toggle(self, todo: Todo):
+        todo.completed = not todo.completed
+
+    def toggle_all(self):
+        completed = self.left() > 0
+        for t in self.todos:
+            t.completed = completed
+
+    def destroy(self, todo: Todo):
+        self.todos = [t for t in self.todos if t.id != todo.id]
+
+    def edit(self, todo: Todo):
+        self.editing = todo.id
+
+    def save(self, todo: Todo, title: str):
+        self.editing = 0
+        if title == "":
+            self.destroy(todo)
+        else:
+            todo.title = title
+
+    def cancel(self):
+        self.editing = 0
+
+    def clear_completed(self):
+        self.todos = [t for t in self.todos if not t.completed]
+
+    def shown(self) -> list[Todo]:
+        match self.filter:
+            case Filter.Active:
+                return [t for t in self.todos if not t.completed]
+            case Filter.Completed:
+                return [t for t in self.todos if t.completed]
+            case Filter.All:
+                return self.todos
+
+    def link(self, filter: Filter, href: str, text: str) -> Html:
+        return f'<li><a href={href} class:selected={self.filter == filter} on:click={lambda: self.show(filter)}>{text}</a></li>'
+
+    def show(self, filter: Filter):
+        self.filter = filter
+
+    def item(self, t: Todo) -> Html:
+        return f"""
+        <div class="view">
+            <input class="toggle" type="checkbox" checked={t.completed} on:change={lambda: self.toggle(t)} />
+            <label on:dblclick={lambda: self.edit(t)}>{t.title}</label>
+            <button class="destroy" aria-label="Delete" on:click={lambda: self.destroy(t)}></button>
+        </div>
+        {f'<EditField title={t.title} on_save={lambda title: self.save(t, title)} on_cancel={self.cancel} />'
+         if self.editing == t.id else None}
+        """
+
+    def main_section(self) -> Html:
+        return f"""
+        <section class="main">
+            <input id="toggle-all" class="toggle-all" type="checkbox" checked={self.left() == 0} on:change={self.toggle_all} />
+            <label for="toggle-all">Mark all as complete</label>
+            <ul class="todo-list">
+                {[f'<li key={t.id} class:completed={t.completed} class:editing={self.editing == t.id}>{self.item(t)}</li>'
+                  for t in self.shown()]}
+            </ul>
+        </section>
+        """
+
+    def footer(self) -> Html:
+        left = self.left()
+        clear: Html = f'<button class="clear-completed" on:click={self.clear_completed}>Clear completed</button>'
+        return f"""
+        <footer class="footer">
+            <span class="todo-count"><strong>{left}</strong> {"item" if left == 1 else "items"} left</span>
+            <ul class="filters">
+                {self.link(Filter.All, "#/", "All")}
+                {self.link(Filter.Active, "#/active", "Active")}
+                {self.link(Filter.Completed, "#/completed", "Completed")}
+            </ul>
+            {clear if left < len(self.todos) else None}
+        </footer>
+        """
+
+    def render(self) -> Html:
+        return f"""
+        <section class="todoapp">
+            <header class="header">
+                <h1>todos</h1>
+                <input class="new-todo" placeholder="What needs to be done?" ref={self.new_todo}
+                       bind:value={self.draft} on:keydown={self.add} />
+            </header>
+            {self.main_section() if len(self.todos) > 0 else None}
+            {self.footer() if len(self.todos) > 0 else None}
+        </section>
+        """
+
+def main():
+    mount("#app", TodoMVC())

@@ -235,6 +235,38 @@ function rt_wrote(o, i) {
   if (t && t[i]) rt_changed(t[i]);
 }
 
+/**
+ * The field accessors of a struct with many fields (the `fang.dom` element structs), made here
+ * instead of written out in the class. Each behaves like the written-out ones.
+ * @param {Function} cls @param {string[]} names @param {number[]} collections the indices of
+ * list, dict and set fields
+ */
+function rt_fields(cls, names, collections) {
+  names.forEach((name, i) => {
+    const k = "$" + i;
+    const c = collections.includes(i);
+    Object.defineProperty(cls.prototype, name, {
+      /** @this {any} */
+      get() {
+        const v = this[k];
+        if (RT_OBS) {
+          rt_track(this, i);
+          if (c) rt_track_c(v);
+        }
+        return v;
+      },
+      /** @this {any} @param {any} v */
+      set(v) {
+        if (this[k] !== v) {
+          this[k] = v;
+          rt_wrote(this, i);
+        }
+      },
+      configurable: true,
+    });
+  });
+}
+
 /** The running node reads the items of a collection. @param {any} c */
 function rt_track_c(c) {
   if (RT_OBS && c !== null && typeof c === "object") rt_link(c.$s || (c.$s = rt_signal(undefined)));

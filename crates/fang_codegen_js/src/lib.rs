@@ -31,6 +31,8 @@ const EXPORTS_MARKER: &str = "// --- exports";
 /// The externs that are also given the types of their parameters and result (type
 /// descriptors; for a function type, those of its parameters and result), as a last argument.
 const TYPED_EXTERNS: &[&str] = &["lrt_h_on1", "lrt_h_bind", "lrt_h_ref_value", "lrt_h_key"];
+/// Structs with more fields than this get their tracked accessors from `rt_fields` at load time.
+const MANY_FIELDS: usize = 8;
 
 pub struct Options {
     /// Debug builds check that `int` results stay exact (decision F7).
@@ -39,9 +41,10 @@ pub struct Options {
     pub shake: bool,
 }
 
-/// The whole program as one JavaScript module, runtime included.
 pub use purity::check as check_render;
 
+/// The whole program as one JavaScript file, runtime included. It runs inside a function, so it
+/// declares no globals on the page.
 pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> String {
     let mut g = Gen {
         p: program,
@@ -91,7 +94,8 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
     js.push_str(&g.vt_fills);
     js.push_str(&main_call);
     // Keep only what the program reaches; release builds also drop comments and indentation.
-    if options.shake { shake::shake(&js, !options.debug) } else { js }
+    let js = if options.shake { shake::shake(&js, !options.debug) } else { js };
+    format!("(() => {{\n{js}}})();\n")
 }
 
 pub(crate) struct Gen<'a> {
@@ -269,6 +273,25 @@ impl<'a> Gen<'a> {
             }
             let class = self.struct_class(lang_sema::types::StructId(index));
             let params: Vec<String> = (0..def.fields.len()).map(|i| format!("a{i}")).collect();
+            if self.reactive && def.fields.len() > MANY_FIELDS {
+                // The same accessors as below, made by the runtime: written out, the `fang.dom`
+                // element structs would be most of a program's size.
+                let names: Vec<String> = def.fields.iter().map(|f| format!("\"{}\"", prop(&f.name))).collect();
+                let collections: Vec<String> = def
+                    .fields
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, f)| is_collection(self.kind(f.ty)))
+                    .map(|(i, _)| i.to_string())
+                    .collect();
+                let _ = writeln!(
+                    self.out,
+                    "class {class} {{\n  constructor(...a) {{ for (let i = 0; i < a.length; i++) this[\"$\" + i] = a[i]; }}\n  static {{ rt_fields(this, [{}], [{}]); }}\n}}",
+                    names.join(", "),
+                    collections.join(", ")
+                );
+                continue;
+            }
             if self.reactive {
                 // Each field is kept in `$i`; reading it inside an effect records the dependency
                 // and writing a different value tells the readers (runtime/src/reactive.js).

@@ -1,0 +1,94 @@
+# The TodoMVC behaviour (todomvc.com's app spec), driven by tests/dom/run.mjs. Not covered:
+# keeping the todos in localStorage (that needs JavaScript interop, Phase 6) and reading the
+# filter from the URL on load (routing, Phase 4).
+#
+# No todos: only the header, with the new-todo box focused.
+# dom: eval document.querySelector(".main") => null
+# dom: eval document.querySelector(".footer") => null
+# dom: eval document.activeElement.className => "new-todo"
+#
+# Adding trims the text, clears the box and ignores blank text.
+# dom: input .new-todo   Buy milk
+# dom: key .new-todo Enter
+# dom: eval texts(".todo-list label") => "Buy milk"
+# dom: eval document.querySelector(".new-todo").value => ""
+# dom: input .new-todo
+# dom: key .new-todo Enter
+# dom: input .new-todo Walk dog
+# dom: key .new-todo a
+# dom: eval texts(".todo-list label") => "Buy milk"
+# dom: key .new-todo Enter
+# dom: input .new-todo Read
+# dom: key .new-todo Enter
+# dom: eval texts(".todo-list label") => "Buy milk,Walk dog,Read"
+# dom: expect .todo-count => <strong>3</strong> items left
+# dom: eval document.querySelector(".clear-completed") => null
+#
+# Completing one.
+# dom: click .todo-list li:nth-child(2) .toggle
+# dom: eval document.querySelector(".todo-list li:nth-child(2)").className => "completed"
+# dom: expect .todo-count => <strong>2</strong> items left
+# dom: eval texts(".clear-completed") => "Clear completed"
+#
+# Filters.
+# dom: click a[href="#/active"]
+# dom: eval texts(".todo-list label") => "Buy milk,Read"
+# dom: eval texts(".filters .selected") => "Active"
+# dom: eval location.hash => "#/active"
+# dom: click a[href="#/completed"]
+# dom: eval texts(".todo-list label") => "Walk dog"
+# dom: click a[href="#/"]
+# dom: eval texts(".todo-list label") => "Buy milk,Walk dog,Read"
+# dom: eval texts(".filters .selected") => "All"
+#
+# Mark all as complete, then all as active again.
+# dom: click .toggle-all
+# dom: eval [...document.querySelectorAll(".toggle")].map((e) => e.checked).join() => "true,true,true"
+# dom: expect .todo-count => <strong>0</strong> items left
+# dom: eval document.querySelector(".toggle-all").checked => true
+# dom: click .toggle-all
+# dom: eval [...document.querySelectorAll(".toggle")].map((e) => e.checked).join() => "false,false,false"
+# dom: eval document.querySelector(".toggle-all").checked => false
+# dom: click .todo-list li:nth-child(3) .toggle
+# dom: expect .todo-count => <strong>2</strong> items left
+# dom: click .todo-list li:nth-child(3) .toggle
+#
+# Editing: double-click shows a focused box holding the title; Enter saves the trimmed text.
+# dom: dblclick .todo-list li:nth-child(1) label
+# dom: eval document.querySelector(".todo-list li:nth-child(1)").className => "editing"
+# dom: eval document.activeElement.className => "edit"
+# dom: eval document.querySelector(".edit").value => "Buy milk"
+# dom: input .edit  Buy oat milk
+# dom: key .edit Enter
+# dom: eval document.querySelector(".edit") => null
+# dom: eval texts(".todo-list label") => "Buy oat milk,Walk dog,Read"
+#
+# Escape cancels.
+# dom: dblclick .todo-list li:nth-child(2) label
+# dom: input .edit nope
+# dom: key .edit Escape
+# dom: eval document.querySelector(".edit") => null
+# dom: eval texts(".todo-list label") => "Buy oat milk,Walk dog,Read"
+#
+# Leaving the box saves.
+# dom: dblclick .todo-list li:nth-child(3) label
+# dom: input .edit Read a book
+# dom: blur .edit
+# dom: eval texts(".todo-list label") => "Buy oat milk,Walk dog,Read a book"
+#
+# Saving blank text deletes the todo.
+# dom: dblclick .todo-list li:nth-child(2) label
+# dom: input .edit
+# dom: key .edit Enter
+# dom: eval texts(".todo-list label") => "Buy oat milk,Read a book"
+# dom: expect .todo-count => <strong>2</strong> items left
+#
+# Clear completed, then delete the last one.
+# dom: click .todo-list li:nth-child(1) .toggle
+# dom: click .clear-completed
+# dom: eval texts(".todo-list label") => "Read a book"
+# dom: expect .todo-count => <strong>1</strong> item left
+# dom: eval document.querySelector(".clear-completed") => null
+# dom: click .destroy
+# dom: eval document.querySelector(".main") => null
+# dom: eval document.querySelector(".footer") => null

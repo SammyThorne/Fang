@@ -3,6 +3,8 @@
 //
 //   # dom: expect SELECTOR => HTML    the element's innerHTML (after updates have settled)
 //   # dom: click SELECTOR             el.click()
+//   # dom: dblclick SELECTOR          a bubbling `dblclick`
+//   # dom: blur SELECTOR              el.blur()
 //   # dom: input SELECTOR TEXT        set .value, then an `input` event (SELECTOR has no spaces here)
 //   # dom: change SELECTOR TEXT       set .value, then a `change` event
 //   # dom: key SELECTOR KEY           `keydown` with that key
@@ -11,7 +13,11 @@
 //   # dom: errors                     uncaught errors are expected (otherwise any fails the test)
 //
 // `window.$listeners` lists every addEventListener call as [type, tag]; `ids()` gives the
-// `data-id`s in the page in order, and `focused()` the `data-id` around the focused element.
+// `data-id`s in the page in order, `focused()` the `data-id` around the focused element, and
+// `texts(SELECTOR)` the text of each match, joined with `,`.
+//
+// An example with a `test.dom` (examples/NAME/test.dom) is tested the same way: its `app.fg` is
+// compiled and the `# dom:` and `# expect:` lines are read from `test.dom`.
 //
 // `# expect:` lines are the program's printed output, as in tests/run. Chromium is driven over the
 // DevTools protocol with Node's built-in WebSocket: no extra packages.
@@ -31,9 +37,18 @@ if (!compiler) {
   console.error("usage: node tests/dom/run.mjs COMPILER [FILTER]");
   process.exit(2);
 }
-const files = readdirSync(here)
-  .filter((f) => f.endsWith(".fg") && (!filter || f.includes(filter)))
-  .sort();
+const examples = join(here, "../../examples");
+/** @type {{label: string, name: string, program: string, script: string}[]} */
+const tests = [
+  ...readdirSync(here)
+    .filter((f) => f.endsWith(".fg"))
+    .sort()
+    .map((f) => ({ label: f, name: f.replace(/\.[^.]+$/, ""), program: join(here, f), script: join(here, f) })),
+  ...readdirSync(examples)
+    .sort()
+    .filter((d) => readdirSync(join(examples, d)).includes("test.dom"))
+    .map((d) => ({ label: `examples/${d}`, name: `example-${d}`, program: join(examples, d, "app.fg"), script: join(examples, d, "test.dom") })),
+].filter((t) => !filter || t.label.includes(filter));
 const work = mkdtempSync(join(tmpdir(), "dom-tests-"));
 
 // ---- a page server: /NAME.html and /NAME.js from the work directory
@@ -97,12 +112,11 @@ function steps(source) {
     .map((l) => l.slice("# dom:".length).replace(/^ /, ""));
 }
 
-/** @param {string} file */
-async function runTest(file) {
-  const source = readFileSync(join(here, file), "utf8");
-  const name = file.replace(/\.[^.]+$/, "");
+/** @param {{name: string, program: string, script: string}} test */
+async function runTest({ name, program, script }) {
+  const source = readFileSync(script, "utf8");
   try {
-    execFileSync(compiler, ["build", join(here, file), "-o", join(work, name + ".js")], { stdio: ["ignore", "ignore", "pipe"] });
+    execFileSync(compiler, ["build", program, "-o", join(work, name + ".js")], { stdio: ["ignore", "ignore", "pipe"] });
   } catch (e) {
     return [`does not compile:\n${/** @type {any} */ (e).stderr}`];
   }
@@ -133,6 +147,7 @@ async function runTest(file) {
     "Page.addScriptToEvaluateOnNewDocument",
     {
       source: `window.ids = () => [...document.querySelectorAll("[data-id]")].map((e) => e.dataset.id).join();
+        window.texts = (sel) => [...document.querySelectorAll(sel)].map((e) => e.textContent.trim()).join();
         window.focused = () => document.activeElement?.closest("[data-id]")?.dataset.id ?? null;
         window.$listeners = []; const add = EventTarget.prototype.addEventListener;
         EventTarget.prototype.addEventListener = function (type, ...rest) {
@@ -179,6 +194,8 @@ async function runTest(file) {
       const text = rest.slice(1).join(" ");
       const actions = {
         click: `${el(arg)}.click()`,
+        dblclick: `${el(arg)}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 }))`,
+        blur: `${el(arg)}.blur()`,
         input: `(() => { const e = ${el(sel)}; e.value = ${JSON.stringify(text)}; e.dispatchEvent(new InputEvent("input", { bubbles: true })); })()`,
         change: `(() => { const e = ${el(sel)}; e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event("change", { bubbles: true })); })()`,
         key: `${el(sel)}.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(text)}, bubbles: true }))`,
@@ -210,12 +227,12 @@ async function runTest(file) {
 
 let failed = 0;
 try {
-  for (const file of files) {
-    const failures = await runTest(file);
+  for (const test of tests) {
+    const failures = await runTest(test);
     if (failures.length) {
       failed++;
-      console.log(`FAIL ${file}\n  ${failures.join("\n  ")}`);
-    } else console.log(`ok   ${file}`);
+      console.log(`FAIL ${test.label}\n  ${failures.join("\n  ")}`);
+    } else console.log(`ok   ${test.label}`);
   }
 } finally {
   browser.kill();
@@ -228,5 +245,5 @@ try {
     // Chromium's helper processes may still be writing its profile; the OS cleans tmp.
   }
 }
-console.log(`${files.length - failed} of ${files.length} DOM tests passed`);
+console.log(`${tests.length - failed} of ${tests.length} DOM tests passed`);
 process.exit(failed ? 1 : 0);
