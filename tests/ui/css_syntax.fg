@@ -1,0 +1,21 @@
+# F0102: CSS that does not parse fails the build, at the place where it goes wrong.
+const A = css"""
+.card { color: red; }
+.card h2 { color red; }
+"""
+
+const B = css".a[ { color: red; }"
+
+const C = css"""
+.a {
+    color: red;
+"""
+
+const D = css"""
+@import "other.css";
+"""
+
+const E = css"p { color: red; } /* never closed"
+
+def main():
+    pass

@@ -1,0 +1,52 @@
+# expect-exit: 0
+# W0903: a link whose address no route matches. Only literal addresses on this site are checked.
+from fang import mount, router
+from fang.router import Link
+
+@route("/")
+@component
+struct Home:
+    priv target: str = "/nowhere"
+
+impl Home:
+    def render(self) -> Html:
+        return f"""
+            <Link to="/">home</Link>
+            <Link to="/notes/42?tab=edit#top">a note</Link>
+            <Link to="/files">files</Link>
+            <Link to="/files/a/b">files</Link>
+            <Link to="https://example.com/x">elsewhere</Link>
+            <Link to={self.target}>not a literal</Link>
+            <Link to="/notes/abc">not a number</Link>
+            <Link to="/notes">missing</Link>
+            """
+
+@route("/notes/{id}")
+@component
+struct NotePage:
+    id: int
+
+impl NotePage:
+    def render(self) -> Html:
+        return f"<Link to='/note/1'>a typo</Link>"
+
+@route("/files/{path...}")
+@component
+struct Files:
+    path: str
+
+impl Files:
+    def render(self) -> Html:
+        return f"<p>{self.path}</p>"
+
+@route("*")
+@component
+struct NotFound:
+    pass
+
+impl NotFound:
+    def render(self) -> Html:
+        return f"<p>Page not found.</p>"
+
+def main():
+    mount("#app", router.outlet())

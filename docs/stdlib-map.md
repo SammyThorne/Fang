@@ -26,6 +26,7 @@ Fang's own modules live in `stdlib/` and are found before Viper's:
 - **`fang`:** `mount(selector, html)` and `render(html)` (Phase 2); `Resource[T, E]`, `Store[T]`, `provide` and `use` (Phase 4, F30).
 - **`fang.dom`:** generated element types and event types used in markup, bindings and refs.
 - **`http`:** browser client (F29); status codes do not discard response bodies.
-- **Still to come:** `fang.router` and `fang.testing`.
+- **`fang.router`:** `outlet()`, `go(path)`, `current()` and `Link` (Phase 4, F32).
+- **Still to come:** `fang.testing`.
 
 The markup types (`Html`, `StaticHtml`, `unsafe_html`) are in the Fang prelude, in Viper's `lang_sema/src/prelude_fang.lang`.

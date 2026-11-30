@@ -1,0 +1,7 @@
+error[E0334]: cannot read the stylesheet `tests/ui/no_such.css`: No such file or directory (os error 2)
+ --> tests/ui/css_import_missing.fg:2:8
+  |
+2 | import "./no_such.css"
+  |        ^^^^^^^^^^^^^^^ could not be read
+
+error: could not compile `tests/ui/css_import_missing.fg` due to 1 error

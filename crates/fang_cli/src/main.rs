@@ -4,7 +4,7 @@ mod loader;
 
 use fang_names::{CLI_NAME, LANGUAGE_NAME, SHARED_EXTENSION, SOURCE_EXTENSION, env_var};
 use lang_diag::render;
-use lang_diag::{Diagnostics, SourceMap};
+use lang_diag::{Diagnostic, Diagnostics, SourceMap, Span, codes};
 use lang_sema::hir;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ fn usage() -> String {
 
 usage:
   {CLI_NAME} check <file>                 type-check a program
-  {CLI_NAME} build <file> [-o out.js]     compile a program to one JavaScript file
+  {CLI_NAME} build <file> [-o out.js]     compile a program to JavaScript and CSS files
   {CLI_NAME} build <file> --emit=<stage>  print a stage: tokens, ast, hir or js
   {CLI_NAME} run <file> [args...]         compile and run a program with Node.js
   {CLI_NAME} --version
@@ -64,9 +64,27 @@ fn plural(n: usize, word: &str) -> String {
     if n == 1 { format!("1 {word}") } else { format!("{n} {word}s") }
 }
 
+/// Whether an import reported as unused is not: its module has routes, or its name is a tag in the
+/// file's markup, which the shared front end's check does not look at (`from fang.router import
+/// Link`, then `<Link to="/">`).
+fn is_used(diagnostic: &Diagnostic, sources: &SourceMap, routes: &[Span]) -> bool {
+    if diagnostic.code != codes::UNUSED_IMPORT {
+        return false;
+    }
+    let at = diagnostic.primary.span;
+    if routes.iter().any(|r| r.file == at.file && r.lo <= at.lo && at.hi <= r.hi) {
+        return true;
+    }
+    let Some(name) = diagnostic.message.strip_prefix('`').and_then(|m| m.split('`').next()) else { return false };
+    let text = &sources.get(at.file).text;
+    let tag = format!("<{name}");
+    text.match_indices(&tag)
+        .any(|(at, _)| !text[at + tag.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+}
+
 /// Print every diagnostic, then fail if any of them was an error.
-fn report(display: &str, sources: &SourceMap, diags: &Diagnostics) -> Result<(), Failure> {
-    for diagnostic in diags.sorted() {
+fn report(display: &str, sources: &SourceMap, diags: &Diagnostics, routes: &[Span]) -> Result<(), Failure> {
+    for diagnostic in diags.sorted().into_iter().filter(|d| !is_used(d, sources, routes)) {
         eprintln!("{}", render(diagnostic, sources));
     }
     if diags.has_errors() {
@@ -76,8 +94,15 @@ fn report(display: &str, sources: &SourceMap, diags: &Diagnostics) -> Result<(),
     Ok(())
 }
 
+/// A program without errors.
+struct Checked {
+    program: hir::Program,
+    sources: SourceMap,
+    styles: fang_codegen_js::Styles,
+}
+
 /// Lex, parse, load imports and type-check. `None` when an `--emit` stage was printed instead.
-fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<(hir::Program, SourceMap)>, Failure> {
+fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<Checked>, Failure> {
     let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
     if ext != SOURCE_EXTENSION && ext != SHARED_EXTENSION {
         eprintln!(
@@ -102,23 +127,24 @@ fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<(hir::Program, Sou
             let (line, col) = source.line_col(token.span.lo as usize);
             println!("{line}:{col} {}", token.kind);
         }
-        report(&display, &sources, &diags)?;
+        report(&display, &sources, &diags, &[])?;
         return Ok(None);
     }
-    let module = lang_syntax::parse(&tokens, &mut diags);
+    let module = loader::parse(&tokens, &mut diags);
     if emit == Some(Emit::Ast) {
         println!("{module:#?}");
-        report(&display, &sources, &diags)?;
+        report(&display, &sources, &diags, &[])?;
         return Ok(None);
     }
     if diags.has_errors() {
-        report(&display, &sources, &diags)?;
+        report(&display, &sources, &diags, &[])?;
     }
     let module_name = file.file_stem().map_or("main".into(), |stem| stem.to_string_lossy().into_owned());
     let root = file.parent().map(Path::to_path_buf).unwrap_or_default();
-    let modules = loader::load(&root, module_name, module, &mut sources, &mut diags);
+    let loader::Loaded { modules, stylesheets, route_imports } =
+        loader::load(&root, module_name, module, &mut sources, &mut diags);
     if diags.has_errors() {
-        report(&display, &sources, &diags)?;
+        report(&display, &sources, &diags, &[])?;
     }
     let inputs: Vec<lang_sema::ModuleInput> = modules
         .iter()
@@ -130,19 +156,22 @@ fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<(hir::Program, Sou
         Ok("viper") => lang_sema::Dialect::Viper,
         _ => lang_sema::Dialect::Fang,
     };
+    let mut styles = fang_codegen_js::Styles::default();
     let program = lang_sema::check_program_in(&inputs, &mut sources, &mut diags, "main", dialect);
     if let Some(program) = &program
         && !diags.has_errors()
     {
         fang_codegen_js::check_render(program, &mut diags);
+        fang_codegen_js::check_links(program, &sources, &mut diags);
+        styles = fang_codegen_js::styles(program, &sources, &stylesheets, &mut diags);
     }
-    report(&display, &sources, &diags)?;
+    report(&display, &sources, &diags, &route_imports)?;
     let program = program.expect("the checker returns a program when it reports no errors");
     if emit == Some(Emit::Hir) {
         println!("{program:#?}");
         return Ok(None);
     }
-    Ok(Some((program, sources)))
+    Ok(Some(Checked { program, sources, styles }))
 }
 
 fn check(file: &Path) -> Result<ExitCode, Failure> {
@@ -150,13 +179,22 @@ fn check(file: &Path) -> Result<ExitCode, Failure> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn compile(file: &Path) -> Result<Option<String>, Failure> {
-    let Some((program, sources)) = frontend(file, None)? else { return Ok(None) };
+/// `chunks` is the output's file name without `.js`, when routes get files of their own.
+fn compile(file: &Path, chunks: Option<String>) -> Result<Option<fang_codegen_js::Output>, Failure> {
+    let Some(Checked { program, sources, styles }) = frontend(file, None)? else { return Ok(None) };
     let options = fang_codegen_js::Options {
         debug: std::env::var_os(env_var("RELEASE")).is_none(),
         shake: std::env::var_os(env_var("NO_SHAKE")).is_none(),
+        chunks,
     };
-    Ok(Some(fang_codegen_js::generate(&program, &sources, &options)))
+    Ok(Some(fang_codegen_js::generate(&program, &sources, &styles, &options)))
+}
+
+fn write(path: &Path, text: &str) -> Result<(), Failure> {
+    fs::write(path, text).map_err(|e| {
+        eprintln!("error: cannot write `{}`: {e}", path.display());
+        Failure(EXIT_COMPILE_ERROR)
+    })
 }
 
 fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
@@ -181,25 +219,30 @@ fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
         frontend(&file, emit)?;
         return Ok(ExitCode::SUCCESS);
     }
-    let Some(js) = compile(&file)? else { return Ok(ExitCode::SUCCESS) };
     if emit == Some(Emit::Js) {
-        print!("{js}");
+        let Some(output) = compile(&file, None)? else { return Ok(ExitCode::SUCCESS) };
+        print!("{}", output.js);
         return Ok(ExitCode::SUCCESS);
     }
     let output = output.unwrap_or_else(|| {
         let stem = file.file_stem().map_or("main".into(), |s| s.to_string_lossy().into_owned());
         PathBuf::from("out").join(format!("{stem}.js"))
     });
+    let stem = output.file_stem().map_or("main".into(), |s| s.to_string_lossy().into_owned());
+    let Some(built) = compile(&file, Some(stem))? else { return Ok(ExitCode::SUCCESS) };
     if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent).map_err(|e| {
             eprintln!("error: cannot create `{}`: {e}", parent.display());
             Failure(EXIT_COMPILE_ERROR)
         })?;
     }
-    fs::write(&output, js).map_err(|e| {
-        eprintln!("error: cannot write `{}`: {e}", output.display());
-        Failure(EXIT_COMPILE_ERROR)
-    })?;
+    write(&output, &built.js)?;
+    if !built.css.is_empty() {
+        write(&output.with_extension("css"), &built.css)?;
+    }
+    for (name, text) in &built.files {
+        write(&output.with_file_name(name), text)?;
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -209,17 +252,14 @@ fn node() -> std::ffi::OsString {
 }
 
 fn run(file: &Path, args: &[String]) -> Result<ExitCode, Failure> {
-    let Some(js) = compile(file)? else { return Ok(ExitCode::SUCCESS) };
+    let Some(built) = compile(file, None)? else { return Ok(ExitCode::SUCCESS) };
     let dir = std::env::temp_dir().join(format!("{CLI_NAME}-run-{}", std::process::id()));
     fs::create_dir_all(&dir).map_err(|e| {
         eprintln!("error: cannot create `{}`: {e}", dir.display());
         Failure(EXIT_COMPILE_ERROR)
     })?;
     let script = dir.join("main.mjs");
-    fs::write(&script, js).map_err(|e| {
-        eprintln!("error: cannot write `{}`: {e}", script.display());
-        Failure(EXIT_COMPILE_ERROR)
-    })?;
+    write(&script, &built.js)?;
     let status = Command::new(node()).arg(&script).args(args).status();
     let _ = fs::remove_dir_all(&dir);
     let status = status.map_err(|e| {

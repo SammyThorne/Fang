@@ -102,6 +102,16 @@ function rt_cl(f, cells) {
   return g;
 }
 
+/** A `class` value with a file's scope class added (P4.7). @param {string | null} v @param {string} scope */
+function rt_scope(v, scope) {
+  return v === null || v === "" || v === "\0" ? scope : v + " " + scope;
+}
+
+/** The same for a `class` that changes. @param {any} f @param {string} scope */
+function rt_scoped(f, scope) {
+  return Object.assign(() => rt_scope(f(), scope), { $f: f.$f, $c: f.$c });
+}
+
 /** Is `a` the same function as `b`, closing over the same values? Holes made again by a
  * `render` that ran again usually are, and then need not run. @param {any} a @param {any} b */
 function rt_fn_same(a, b) {
@@ -1192,6 +1202,10 @@ const RT_MARKUP_EXTERNS = {
   /** @param {any[]} tys */
   lrt_use: (tys) => rt_use(tys[0]),
   lrt_resource_new: rt_res_new,
+  lrt_router_outlet: rt_router_outlet,
+  lrt_router_go: rt_router_go,
+  lrt_router_current: rt_router_current,
+  lrt_router_link: rt_router_link,
   /** @param {any} handle */
   lrt_resource_reload: (handle) => {
     if (handle.eff) rt_rerun(handle.eff);

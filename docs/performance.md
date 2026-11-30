@@ -3,12 +3,12 @@
 ## Output size
 
 Measured on 2026-11-30 with `FANG_RELEASE=1` (tree shaking and short names on),
-using the published Viper dialect at `097264a`. Sizes are bytes, not KiB.
+at the end of Phase 4, using the published Viper dialect at `a1eaa93`. Sizes are bytes, not KiB.
 
 | Program | Runtime JS | Runtime gzip | Whole JS | Whole gzip |
 |---|---:|---:|---:|---:|
-| `tests/dom/counter.fg` | 22,232 | 7,140 | 25,099 | 7,964 |
-| `examples/todomvc/app.fg` | 30,776 | 9,825 | 56,864 | 15,457 |
+| `tests/dom/counter.fg` | 22,891 | 7,307 | 25,758 | 8,131 |
+| `examples/todomvc/app.fg` | 31,431 | 9,987 | 57,524 | 15,618 |
 
 The 10,000-byte TodoMVC limit applies to the **shipped runtime**, not the whole
 app (F28). Compress each part independently; do not subtract two gzip sizes.

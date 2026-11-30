@@ -1,0 +1,206 @@
+# P4.5: navigation, links, history, deep links, layouts, query fields, the fallback, lazy chunks
+# and scroll positions.
+# dom: start /
+# dom: wait document.querySelector("h1")
+# dom: expect main => <h1>Home</h1><a href="/notes">All</a><a href="/notes/42">Open</a><a href="/about" target="x">About</a>
+# dom: eval document.querySelector("#where").textContent => "/ {}"
+# dom: eval fetch("/requests").then((r) => r.json()).then((r) => r.filter((x) => x.endsWith(".js")).join()) => "router.js,router.index.js"
+# dom: eval (window.kept = 1) => 1
+# dom: click a[href="/notes"]
+# dom: wait document.querySelector("#notes")
+# dom: eval location.pathname => "/notes"
+# dom: expect main => <section id="notes"><p>0</p><button>+</button></section>
+# A layout keeps its state while the page inside it changes.
+# dom: click #notes button
+# dom: eval fetch("/requests").then((r) => r.json()).then((r) => r.filter((x) => x.includes("notes")).join()) => "router.notes.js"
+# dom: click #go
+# dom: wait document.querySelector("article")
+# dom: expect #notes => <p>1</p><button>+</button><article>note 7, tab view, None<button id="b">0</button></article>
+# dom: eval fetch("/requests").then((r) => r.json()).then((r) => r.filter((x) => x.includes("notes")).join()) => "router.notes.js,router.notes-id.js"
+# The same page at another address keeps its state; the fields from the address change.
+# dom: click #b
+# dom: click #next
+# dom: expect #notes article => note 8, tab edit, Some(high)<button id="b">1</button>
+# dom: eval document.querySelector("#where").textContent => "/notes/8 {'tab': 'edit', 'level': 'high'}"
+# dom: back
+# dom: expect #notes article => note 7, tab view, None<button id="b">1</button>
+# dom: back
+# dom: expect #notes => <p>1</p><button>+</button>
+# dom: forward
+# dom: expect #notes article => note 7, tab view, None<button id="b">0</button>
+# dom: eval window.kept => 1
+# A deep link, and a reload.
+# dom: goto /notes/9?tab=x&level=nonsense
+# dom: wait document.querySelector("article")
+# dom: expect #notes article => note 9, tab x, None<button id="b">0</button>
+# dom: reload
+# dom: wait document.querySelector("article")
+# dom: expect #notes article => note 9, tab x, None<button id="b">0</button>
+# A path that does not fit is tried with the next route; a fixed segment comes before a field.
+# dom: goto /notes/abc
+# dom: wait document.querySelector("article")
+# dom: expect #notes article => named abc
+# dom: goto /notes/new/
+# dom: wait document.querySelector("article")
+# dom: expect #notes article => new
+# dom: goto /files/a%20b/c.txt/
+# dom: wait document.querySelector("article")
+# dom: expect article => a b/c.txt
+# dom: goto /no/such
+# dom: wait document.querySelector("#missing")
+# dom: expect main => <p id="missing">Page not found.</p>
+# Clicks that ask for a new tab, and links to other sites, are the browser's.
+# dom: goto /
+# dom: wait document.querySelector("h1")
+# dom: eval ((a) => { a.addEventListener("click", (e) => e.preventDefault()); return a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })), document.querySelector("#app h1").textContent; })(document.querySelector("a[href='/notes']")) => "Home"
+# dom: eval ((a) => { let ours; addEventListener("click", (e) => { ours = e.defaultPrevented; e.preventDefault(); }, { once: true }); a.click(); return ours; })(document.querySelector("a[href^=https]")) => false
+# dom: eval document.querySelector(".js").getAttribute("href") => "about:blank"
+# Scroll positions: a new page starts at the top, going back restores.
+# dom: goto /long
+# dom: wait document.querySelector("#end")
+# dom: eval (scrollTo(0, 1500), scrollY) => 1500
+# dom: click #nav
+# dom: wait document.querySelector("h1")
+# dom: eval scrollY => 0
+# dom: back
+# dom: wait document.querySelector("#end")
+# dom: eval scrollY => 1500
+# dom: click #anchor
+# dom: eval [scrollY > 2000, location.hash] => [true,"#end"]
+# dom: back
+# dom: wait scrollY === 1500
+# dom: reload
+# dom: wait document.querySelector("#end")
+# dom: wait scrollY === 1500
+# The last of two navigations wins.
+# dom: click #race
+# dom: wait document.querySelector("#missing")
+# dom: eval location.pathname => "/two"
+from fang import mount, router
+from fang.router import Link
+
+enum Level:
+    Low
+    High
+
+impl JsonString for Level:
+    def to_json_string(self) -> str:
+        match self:
+            case Low: return "low"
+            case High: return "high"
+
+    def from_json_string(text: str) -> Result[Level, str]:
+        match text:
+            case "low": return Low
+            case "high": return High
+            case _: return Err(f"not a level: {text}")
+
+@route("/")
+@component
+struct Home:
+    pass
+
+impl Home:
+    def render(self) -> Html:
+        return f"<h1>Home</h1><Link to='/notes'>All</Link><Link to='/notes/42'>Open</Link><a href='/about' target='x'>About</a>"
+
+@route("/notes")
+@component
+struct Notes:
+    priv n: int = 0
+
+impl Notes:
+    def add(self):
+        self.n += 1
+
+    def render(self) -> Html:
+        return f"<section id='notes'><p>{self.n}</p><button on:click={self.add}>+</button>{router.outlet()}</section>"
+
+@route("/notes/{id}")
+@component
+struct NotePage:
+    id: int
+    tab: str = "view"
+    level: Level?
+    priv n: int = 0
+
+impl NotePage:
+    def add(self):
+        self.n += 1
+
+    def render(self) -> Html:
+        chosen = self.level
+        level = "None"
+        if chosen is not None:
+            level = f"Some({chosen.to_json_string()})"
+        return f"<article>note {self.id}, tab {self.tab}, {level}<button id='b' on:click={self.add}>{self.n}</button></article>"
+
+@route("/notes/{name}")
+@component
+struct Named:
+    name: str
+
+impl Named:
+    def render(self) -> Html:
+        return f"<article>named {self.name}</article>"
+
+@route("/notes/new")
+@component
+struct New:
+    pass
+
+impl New:
+    def render(self) -> Html:
+        return f"<article>new</article>"
+
+@route("/files/{path...}")
+@component
+struct Files:
+    path: str
+
+impl Files:
+    def render(self) -> Html:
+        return f"<article>{self.path}</article>"
+
+@route("/long")
+@component
+struct Long:
+    pass
+
+impl Long:
+    def render(self) -> Html:
+        return f"<div style='height: 4000px'>long</div><p id='end'>end</p><div style='height: 4000px'></div>"
+
+@route("*")
+@component
+struct NotFound:
+    pass
+
+impl NotFound:
+    def render(self) -> Html:
+        return f"<p id='missing'>Page not found.</p>"
+
+def race():
+    router.go("/")
+    router.go("/notes/1")
+    router.go("/two")
+
+@component
+struct App:
+    pass
+
+impl App:
+    def render(self) -> Html:
+        return f"""
+            <button id="go" on:click={lambda: router.go("/notes/7")}>7</button>
+            <button id="next" on:click={lambda: router.go("/notes/8?tab=edit&level=high")}>8</button>
+            <button id="nav" on:click={lambda: router.go("/")}>top</button>
+            <button id="anchor" on:click={lambda: router.go("#end")}>end</button>
+            <button id="race" on:click={race}>race</button>
+            <Link to="https://example.invalid/">out</Link><Link to="javascript:alert(1)" class_="js">js</Link>
+            <span id="where">{router.current().path} {router.current().query}</span>
+            <main>{router.outlet()}</main>
+            """
+
+def main():
+    mount("#app", App())

@@ -20,10 +20,11 @@
 //! `Ord` method that suspends when the runtime calls it while printing, comparing or sorting.
 //! Those callbacks are called synchronously.
 
+use lang_diag::Span;
 use lang_sema::hir::{
     Block, Builtin, Expr, ExprKind, FuncId, LoopSource, Pattern, PatternKind, Program, Stmt, WithExit,
 };
-use lang_sema::types::TraitId;
+use lang_sema::types::{StructId, TraitId};
 use std::collections::HashSet;
 
 /// Externs whose JS implementation returns a promise.
@@ -43,6 +44,30 @@ struct Facts {
     calls: Vec<FuncId>,
     calls_values: bool,
     dyn_calls: Vec<(TraitId, usize)>,
+    made: Vec<Made>,
+}
+
+/// A struct made by a constructor call, with its first field when that is a string literal.
+pub(crate) struct Made {
+    pub(crate) id: StructId,
+    pub(crate) text: Option<String>,
+    pub(crate) span: Span,
+}
+
+/// For each function, the functions it calls or uses as values, and the structs it makes.
+pub(crate) fn reached(p: &Program) -> Vec<(Vec<FuncId>, Vec<Made>)> {
+    p.functions
+        .iter()
+        .map(|f| {
+            let mut facts = Facts::default();
+            let mut taken = HashSet::new();
+            if !f.generic {
+                block(&f.body, &mut facts, &mut taken);
+            }
+            facts.calls.extend(taken);
+            (facts.calls, facts.made)
+        })
+        .collect()
 }
 
 pub(crate) struct Suspension {
@@ -233,10 +258,17 @@ fn expr(e: &Expr, facts: &mut Facts, taken: &mut HashSet<FuncId>) {
             expr(then, facts, taken);
             expr(otherwise, facts, taken);
         }
-        ExprKind::StructNew { fields: items, .. }
-        | ExprKind::List(items)
-        | ExprKind::Tuple(items)
-        | ExprKind::Variant { fields: items, .. } => exprs(items, facts, taken),
+        ExprKind::StructNew { id, fields } => {
+            let text = fields.first().and_then(|f| match &f.kind {
+                ExprKind::Str(s) => Some(s.clone()),
+                _ => None,
+            });
+            facts.made.push(Made { id: *id, text, span: e.span });
+            exprs(fields, facts, taken);
+        }
+        ExprKind::List(items) | ExprKind::Tuple(items) | ExprKind::Variant { fields: items, .. } => {
+            exprs(items, facts, taken)
+        }
         ExprKind::Dict(entries) => {
             for (k, v) in entries {
                 expr(k, facts, taken);

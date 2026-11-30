@@ -1,0 +1,61 @@
+# `@route` itself (E0340): where it goes, its path, and one component for each path.
+@route("/plain")
+struct Plain:
+    x: int = 0
+
+@route
+@component
+struct NoPath:
+    x: int = 0
+
+impl NoPath:
+    def render(self) -> Html:
+        return f"<p>{self.x}</p>"
+
+@route("notes")
+@component
+struct Relative:
+    x: int = 0
+
+impl Relative:
+    def render(self) -> Html:
+        return f"<p>{self.x}</p>"
+
+@route("/notes/x{id}")
+@component
+struct Partial:
+    id: int
+
+impl Partial:
+    def render(self) -> Html:
+        return f"<p>{self.id}</p>"
+
+@route("/files/{path...}/edit")
+@component
+struct Rest:
+    path: str
+
+impl Rest:
+    def render(self) -> Html:
+        return f"<p>{self.path}</p>"
+
+@route("/same")
+@component
+struct First:
+    x: int = 0
+
+impl First:
+    def render(self) -> Html:
+        return f"<p>{self.x}</p>"
+
+@route("/same")
+@component
+struct Second:
+    x: int = 0
+
+impl Second:
+    def render(self) -> Html:
+        return f"<p>{self.x}</p>"
+
+def main():
+    pass

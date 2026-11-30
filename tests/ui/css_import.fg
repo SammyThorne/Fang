@@ -1,0 +1,5 @@
+# F0102 in an imported stylesheet.
+import "./css_import_bad.css"
+
+def main():
+    pass

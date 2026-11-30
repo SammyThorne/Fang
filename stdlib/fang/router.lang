@@ -1,0 +1,50 @@
+"""
+Pages and their addresses.
+
+    from fang import router, mount
+    from fang.router import Link
+
+A component marked `@route("/path")` is a page. `router.outlet()` is where it goes.
+"""
+
+# The page for the current address, or inside a layout, the next page in. A layout is a routed
+# component that renders `outlet()`: the routes its path is the start of are shown in it.
+@extern("lrt_router_outlet")
+pub def outlet() -> StaticHtml
+
+# Go to an address, as following a `Link` does.
+@extern("lrt_router_go")
+pub def go(path: str)
+
+@extern("lrt_router_current")
+def current_raw() -> tuple[str, list[tuple[str, str]], str]
+
+pub struct Location:
+    """An address: `path` as the browser writes it, the first value of each query parameter, and
+    what is after the `#`."""
+    path: str
+    query: dict[str, str]
+    hash: str
+
+pub def current() -> Location:
+    """The address now. Markup that reads it changes when the address does."""
+    path, pairs, hash = current_raw()
+    query: dict[str, str] = {}
+    for name, value in pairs:
+        if name not in query:
+            query[name] = value
+    return Location(path, query, hash)
+
+@extern("lrt_router_link")
+def link_raw(to: str, class_: str, children: list[Html]) -> StaticHtml
+
+@component
+pub struct Link:
+    """`<Link to="/notes">Notes</Link>`: a link that does not load a new page."""
+    to: str
+    class_: str = ""
+    children: list[Html] = []
+
+impl Link:
+    def render(self) -> Html:
+        return link_raw(self.to, self.class_, self.children)

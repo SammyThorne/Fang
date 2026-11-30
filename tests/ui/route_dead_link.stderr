@@ -1,0 +1,24 @@
+warning[W0903]: no route matches the link to `/notes/abc`
+  --> tests/ui/route_dead_link.fg:13:16
+   |
+13 |         return f"""
+   |                ^^^^ this link shows no page
+   |
+   = help: add a `@route` for it, or change the address
+
+warning[W0903]: no route matches the link to `/notes`
+  --> tests/ui/route_dead_link.fg:13:16
+   |
+13 |         return f"""
+   |                ^^^^ this link shows no page
+   |
+   = help: add a `@route` for it, or change the address
+
+warning[W0903]: no route matches the link to `/note/1`
+  --> tests/ui/route_dead_link.fg:31:16
+   |
+31 |         return f"<Link to='/note/1'>a typo</Link>"
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this link shows no page
+   |
+   = help: add a `@route` for it, or change the address
+

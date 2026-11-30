@@ -542,12 +542,13 @@ def first[T: Labelled](items: list[T]) -> str?:
   <h2>Modules and packages</h2>
   <pre><code class="fg">import api.notes as notes
 from shared.models import Note, Tag     # a .vi file, shared with the server
-from fang.dom import Input, MouseEvent</code></pre>
+from fang.dom import Input, MouseEvent
+import "./reset.css"                    # a stylesheet, see Styles</code></pre>
   <ul class="points">
     <li><b>One file is one module.</b> <code>import a.b</code> loads <code>a/b.fg</code> or <code>a/b.vi</code>.</li>
     <li><b><code>pub</code> exports.</b> Without it a declaration is private to its file.</li>
     <li><b>Importing never runs code,</b> and import cycles are an error.</li>
-    <li><b>Dependencies</b> go in <code>fang.toml</code>: Fang packages by git or path, npm packages under <code>[npm]</code>.</li>
+    <li><b>Dependencies</b> go in <code>fang.toml</code>: Fang packages by git or path, npm packages under <code>[npm]</code> (planned).</li>
   </ul>
   <pre><code class="toml">[package]
 name = "notes-web"
@@ -863,10 +864,11 @@ impl SignUpForm:
 :global(body) { font-family: system-ui; }
 """</code></pre>
   <ul class="points">
-    <li><b>Styles are scoped to the file.</b> A <code>css"""</code> constant applies to markup written in the same file. Selectors get a hashed suffix at build time.</li>
-    <li><b><code>:global(...)</code></b> opts a selector out of scoping.</li>
-    <li><b>Plain <code>.css</code> files</b> can be imported with <code>import "./reset.css"</code> and are global.</li>
-    <li><b>CSS is checked and extracted.</b> Syntax errors fail the build, and the output is one minified <code>.css</code> file per route chunk.</li>
+    <li><b>Styles are scoped to the file.</b> A <code>css"""</code> constant applies to markup written in the same file. Every element that markup creates gets the file's scope class, and every selector asks for it: <code>.card h2</code> becomes <code>.card h2.s-1a2b3c</code>. <code>@keyframes</code> names are the file's own too.</li>
+    <li><b>Elements from elsewhere</b> have no scope class of this file: those another file's component makes (including the <code>&lt;a&gt;</code> of a <code>Link</code>), and those made with the struct form. Reach them with <code>:global</code>: <code>nav :global(a)</code>.</li>
+    <li><b><code>:global(...)</code></b> opts a selector, or the part of one inside it, out of scoping.</li>
+    <li><b>Plain <code>.css</code> files</b> can be imported with <code>import "./reset.css"</code> and are global. The path is relative to the importing file.</li>
+    <li><b>CSS is checked and extracted.</b> Syntax errors fail the build (F0102), as does <code>@import</code>: import the file from Fang instead. <code>fang build -o app.js</code> writes the minified <code>app.css</code> next to it for your page to link to. Styles of a file that only one route uses go in that route's <code>.css</code>, which loads with its chunk.</li>
     <li><b>Dynamic values</b> go through <code>style:prop={...}</code> or CSS variables: <code>style:--accent={color}</code>.</li>
   </ul>
 </section>
@@ -911,10 +913,14 @@ impl Search:
   <h2>Routing</h2>
   <p>Put <code>@route</code> on a component to give it a URL. Path segments bind to fields, checked at compile time, the same way Viper binds <code>@http.get</code> parameters.</p>
   <pre><code class="fg">from fang import router, mount
+from fang.router import Link
 
 @route("/")
 @component
 struct Home:
+    pass
+
+impl Home:
     def render(self) -> Html:
         return f"&lt;h1>Notes&lt;/h1>&lt;Link to=\"/notes/42\">Open note 42&lt;/Link>"
 
@@ -924,16 +930,26 @@ struct NotePage:
     id: int                         # "/notes/abc" does not match
     tab: str = "view"               # from ?tab=edit
 
+impl NotePage:
+    def render(self) -> Html:
+        return f"&lt;p>Note {self.id}, {self.tab}&lt;/p>"
+
 @route("*")
 @component
 struct NotFound:
+    pass
+
+impl NotFound:
     def render(self) -> Html:
         return f"&lt;p>Page not found.&lt;/p>"
 
 @component
 struct App:
+    pass
+
+impl App:
     def render(self) -> Html:
-        return f"&lt;Layout>{router.outlet()}&lt;/Layout>"
+        return f"&lt;main>{router.outlet()}&lt;/main>"
 
 def main():
     mount("#app", App())</code></pre>
@@ -941,12 +957,19 @@ def main():
     <tr><td>Named in the path, <code>{id}</code></td><td>Path segment, parsed to the field's type</td><td>The route does not match; the next one is tried</td></tr>
     <tr><td>Not in the path, has a default</td><td>Query string <code>?name=</code></td><td>The default is used</td></tr>
     <tr><td><code>T?</code></td><td>Query string</td><td><code>None</code></td></tr>
-    <tr><td>Path name with no field</td><td>—</td><td>Compile error F0201</td></tr>
+    <tr><td><code>priv</code>, or a type a URL cannot give, with a default</td><td>Not bound: the page's own state</td><td>—</td></tr>
+    <tr><td>None of these</td><td>—</td><td>Compile error E0340</td></tr>
+    <tr><td>Path name with no field, or a <code>priv</code> one</td><td>—</td><td>Compile error F0201</td></tr>
   </tbody></table></div>
   <ul class="points">
-    <li><b>Navigate</b> with <code>&lt;Link to="/path"&gt;</code> or <code>router.go("/path")</code>. Links to routes that do not exist are build warnings when the path is a literal.</li>
-    <li><b>Each route is its own chunk.</b> Its code loads the first time it is visited.</li>
-    <li><b>Layouts</b> are components that render <code>router.outlet()</code>. Routes nest by path prefix.</li>
+    <li><b>Types.</b> A URL gives <code>int</code>, <code>float</code>, <code>bool</code>, <code>str</code>, and types with a string form (<code>JsonString</code>: <code>uuid.Uuid</code>, <code>datetime.Date</code>, your own), as in Viper. A query field with a string form and a default other than <code>None</code> is an error.</li>
+    <li><b>Which route matches.</b> The most specific: from the left, a fixed segment comes before a <code>{name}</code>, and that before <code>{name...}</code>, which takes the rest of the path and must come last. A final <code>/</code> in the address is ignored. <code>@route("*")</code> is shown when nothing else matches.</li>
+    <li><b>Navigate</b> with <code>&lt;Link to="/path"&gt;</code> or <code>router.go("/path")</code>. A <code>Link</code> takes a <code>class_</code>. Literal paths that match no route are build warnings (W0903). Clicks that ask for a new tab, and links to other sites, are left to the browser.</li>
+    <li><b><code>router.current()</code></b> gives the address as <code>path</code>, <code>query</code> and <code>hash</code>. Markup that reads it follows the address.</li>
+    <li><b>The same page at a new address keeps its state.</b> Going from <code>/notes/1</code> to <code>/notes/2</code> changes the fields that come from the address and nothing else; <code>mount</code> does not run again.</li>
+    <li><b>Layouts</b> are routed components that render <code>router.outlet()</code>. Routes nest by path prefix: if the <code>/notes</code> page is a layout, <code>/notes/{id}</code> is shown in its outlet. At the layout's own address its outlet is empty.</li>
+    <li><b>Each route is its own chunk.</b> <code>fang build -o app.js</code> also writes <code>app.notes-id.js</code> and so on, next to it. A chunk loads the first time its page is visited; the address and the page change together, once it has. If another navigation starts meanwhile, the last one wins.</li>
+    <li><b>Scroll positions.</b> A new page starts at the top, or at the element its <code>#hash</code> names. Going back, forward or reloading restores the position.</li>
   </ul>
 </section>
 
@@ -1268,8 +1291,9 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
   <div class="tbl"><table><thead><tr><th>Code</th><th>Rule</th></tr></thead><tbody>
     <tr><td><code>F0100</code></td><td>Tag not closed, closed in the wrong place, or bad nesting</td></tr>
     <tr><td><code>F0101</code></td><td>Bad attribute syntax: stray brace, duplicate attribute</td></tr>
+    <tr><td><code>F0102</code></td><td>Bad CSS in a <code>css"""</code> literal or an imported stylesheet</td></tr>
     <tr><td><code>F0200</code></td><td>Unknown element or attribute</td></tr>
-    <tr><td><code>F0201</code></td><td>Route path names a field that does not exist</td></tr>
+    <tr><td><code>F0201</code></td><td>Route path names a field that does not exist or is <code>priv</code></td></tr>
     <tr><td><code>F0300</code></td><td>Missing, unknown or mistyped prop</td></tr>
     <tr><td><code>F0301</code></td><td><code>priv</code> field passed as a prop</td></tr>
     <tr><td><code>F0302</code></td><td>Handler, binding or state read inside <code>StaticHtml</code></td></tr>
@@ -1280,6 +1304,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <tr><td><code>F0307</code></td><td>Bad <code>@extern</code> declaration</td></tr>
     <tr><td><code>W0901</code></td><td>F-string looks like markup but is typed <code>str</code></td></tr>
     <tr><td><code>W0902</code></td><td>Reordered list without <code>key=</code></td></tr>
+    <tr><td><code>W0903</code></td><td>Link to an address that no route matches</td></tr>
     <tr><td><code>E0100</code></td><td><code>class</code> is not a keyword</td></tr>
     <tr><td><code>E0317</code>, <code>E0321</code>, <code>E0322</code>, <code>E0326</code></td><td>Truthiness, numeric conversion, ignored <code>Result</code>, missing <code>match</code> case (as in Viper)</td></tr>
   </tbody></table></div>
@@ -1392,7 +1417,7 @@ Store(S()) / use[S]()                   # shared state
 
 <section id="status">
   <h2>Spec status</h2>
-  <p>This is draft v0. The compiler builds and runs core programs, typed markup and reactive components. Application-layer APIs, backend integrations, npm interop and developer tools described here are planned. See <code>docs/plan/README.md</code> for implementation and validation status.</p>
+  <p>This is draft v0. The compiler builds and runs core programs, typed markup, reactive components, routing, data loading, shared state, forms and styles. Backend integrations, npm interop and developer tools described here are planned. See <code>docs/plan/README.md</code> for implementation and validation status.</p>
   <div class="tbl"><table><thead><tr><th>Phase</th><th>Covers sections</th></tr></thead><tbody>
     <tr><td>0. Foundations</td><td>Workspace, shared front end, test harnesses</td></tr>
     <tr><td>1. Language to JavaScript</td><td>The language, Modules, How Fang maps to JavaScript</td></tr>
@@ -1405,7 +1430,7 @@ Store(S()) / use[S]()                   # shared state
     <tr><td>8. Release</td><td>Security, budgets, accessibility lints, spec v1</td></tr>
   </tbody></table></div>
   <p>Viper behaviour described here follows <a href="https://viperlang.dev/">viperlang.dev</a> (Viper 1.1). When Viper changes, the shared parts of this page change with it.</p>
-  <footer><a href="#introduction">Back to the top</a> · Fang draft spec v0 · 29 November 2026</footer>
+  <footer><a href="#introduction">Back to the top</a> · Fang draft spec v0 · 30 November 2026</footer>
 </section>
 
 </div></main>

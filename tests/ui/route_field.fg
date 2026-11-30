@@ -1,0 +1,21 @@
+# F0201: a path names a field that the component does not have, or that a URL cannot set.
+@route("/notes/{ident}")
+@component
+struct NotePage:
+    id: int = 0
+
+impl NotePage:
+    def render(self) -> Html:
+        return f"<p>{self.id}</p>"
+
+@route("/drafts/{id}")
+@component
+struct DraftPage:
+    priv id: int = 0
+
+impl DraftPage:
+    def render(self) -> Html:
+        return f"<p>{self.id}</p>"
+
+def main():
+    pass

@@ -1,0 +1,3 @@
+# A file with no styles: its elements have no scope class.
+pub def plain() -> Html:
+    return f"<p id='plain' class='card'>plain</p>"

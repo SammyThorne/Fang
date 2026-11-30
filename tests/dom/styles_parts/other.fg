@@ -1,0 +1,11 @@
+# A page with styles of its own, in a chunk of its own.
+const STYLES = css"#other { color: rgb(9, 9, 9); }"
+
+@route("/other")
+@component
+pub struct Other:
+    pass
+
+impl Other:
+    def render(self) -> Html:
+        return f"<p id='other'>other</p>"

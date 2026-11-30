@@ -15,9 +15,17 @@
 //! Mentions are found by scanning for identifiers, inside strings and comments too, which can
 //! only keep more than needed.
 //!
-//! A release build also gives the kept top-level names short ones (`rename`).
+//! A route's code can be split off into a chunk (decision F32): what only that route reaches. What
+//! the program reaches without it, or through another route too, stays in the main file, as does
+//! the runtime. The chunk is an ES module whose default export is a function of the names it
+//! shares with the main file.
+//!
+//! A release build also gives the kept top-level names short ones (`short_names`).
 
 use std::collections::{HashMap, HashSet};
+
+/// How the header of the program, after the runtime, starts.
+const PROGRAM: &str = "/* ------------------------------------------------------------------ program";
 
 /// One top-level item: its lines, and what it declares or adds to.
 struct Item {
@@ -42,50 +50,104 @@ struct Entry {
     text: String,
 }
 
-/// The program with what its entry cannot reach removed; `minify` also drops comments, blank
-/// lines and indentation, and shortens the top-level names.
-pub fn shake(js: &str, minify: bool) -> String {
-    let items = split(js);
-    // Which items declare each name, and which extern entries have each key.
-    let mut declared: HashMap<&str, Vec<usize>> = HashMap::new();
-    let mut added: HashMap<&str, Vec<usize>> = HashMap::new();
-    let mut entries: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
-    for (i, item) in items.iter().enumerate() {
-        match &item.kind {
-            Kind::Declares(names) => names.iter().for_each(|n| declared.entry(n).or_default().push(i)),
-            Kind::AddsTo(name) => added.entry(name).or_default().push(i),
-            Kind::Table { entries: es, .. } => {
-                for (j, e) in es.iter().enumerate() {
-                    if let Some(key) = &e.key {
-                        entries.entry(key).or_default().push((i, j));
+/// The items, and what declares each name.
+struct Index<'a> {
+    items: &'a [Item],
+    declared: HashMap<&'a str, Vec<usize>>,
+    added: HashMap<&'a str, Vec<usize>>,
+    entries: HashMap<&'a str, Vec<(usize, usize)>>,
+}
+
+/// What has been found to be needed.
+#[derive(Clone, Default)]
+struct Kept<'a> {
+    items: HashSet<usize>,
+    entries: HashSet<(usize, usize)>,
+    names: HashSet<&'a str>,
+}
+
+impl<'a> Index<'a> {
+    fn new(items: &'a [Item]) -> Self {
+        let mut index = Index { items, declared: HashMap::new(), added: HashMap::new(), entries: HashMap::new() };
+        for (i, item) in items.iter().enumerate() {
+            match &item.kind {
+                Kind::Declares(names) => names.iter().for_each(|n| index.declared.entry(n).or_default().push(i)),
+                Kind::AddsTo(name) => index.added.entry(name).or_default().push(i),
+                Kind::Table { entries: es, .. } => {
+                    for (j, e) in es.iter().enumerate() {
+                        if let Some(key) = &e.key {
+                            index.entries.entry(key).or_default().push((i, j));
+                        }
+                    }
+                }
+                Kind::Root => {}
+            }
+        }
+        index
+    }
+
+    fn entry(&self, (i, j): (usize, usize)) -> &'a str {
+        let Kind::Table { entries, .. } = &self.items[i].kind else { unreachable!() };
+        &entries[j].text
+    }
+
+    /// Keep everything that the texts in `work` reach.
+    fn reach(&self, mut work: Vec<&'a str>, kept: &mut Kept<'a>) {
+        while let Some(text) = work.pop() {
+            let code = without_comments(text);
+            for mention in identifiers(&code) {
+                // The name as borrowed from the items (the mention is in temporary text).
+                let name = self
+                    .declared
+                    .get_key_value(mention)
+                    .map(|(k, _)| *k)
+                    .or_else(|| self.added.get_key_value(mention).map(|(k, _)| *k))
+                    .or_else(|| self.entries.get_key_value(mention).map(|(k, _)| *k));
+                let Some(name) = name else { continue };
+                if !kept.names.insert(name) {
+                    continue;
+                }
+                let declared = self.declared.get(name).into_iter().flatten();
+                for &i in declared.chain(self.added.get(name).into_iter().flatten()) {
+                    if kept.items.insert(i) {
+                        work.push(&self.items[i].text);
+                    }
+                }
+                for &at in self.entries.get(name).into_iter().flatten() {
+                    if kept.entries.insert(at) {
+                        work.push(self.entry(at));
                     }
                 }
             }
-            Kind::Root => {}
         }
     }
-    // Every name worth looking up, so that mentions (scanned from temporary text) can be
-    // turned into names borrowed from `items`.
-    let names: HashMap<&str, &str> =
-        declared.keys().chain(added.keys()).chain(entries.keys()).map(|n| (*n, *n)).collect();
-    let mut kept_items = vec![false; items.len()];
-    let mut kept_entries: HashSet<(usize, usize)> = HashSet::new();
-    let mut seen_names: HashSet<&str> = HashSet::new();
+}
+
+/// The program with what its entry cannot reach removed; `minify` also drops comments, blank
+/// lines and indentation, and shortens the top-level names.
+///
+/// Each of `chunks` is a function to split off, and the name that stands for the names shared
+/// with it in the main file. The second result has their code, in order; a chunk the program
+/// does not load is empty.
+pub fn shake(js: &str, minify: bool, chunks: &[(&str, &str)]) -> (String, Vec<String>) {
+    let items = split(js);
+    let index = Index::new(&items);
+    let mut main = Kept::default();
     let mut work: Vec<&str> = Vec::new();
     // Roots, and the tables themselves (their spreads and head mention other tables).
     for (i, item) in items.iter().enumerate() {
         match &item.kind {
             Kind::Root => {
-                kept_items[i] = true;
+                main.items.insert(i);
                 work.push(&item.text);
             }
             Kind::Table { head, entries: es, tail } => {
-                kept_items[i] = true;
+                main.items.insert(i);
                 work.push(head);
                 work.push(tail);
                 for (j, e) in es.iter().enumerate() {
                     if e.key.is_none() {
-                        kept_entries.insert((i, j));
+                        main.entries.insert((i, j));
                         work.push(&e.text);
                     }
                 }
@@ -93,62 +155,116 @@ pub fn shake(js: &str, minify: bool) -> String {
             _ => {}
         }
     }
-    while let Some(text) = work.pop() {
-        let code = without_comments(text);
-        for name in identifiers(&code) {
-            let Some(name) = names.get(name).copied() else { continue };
-            if !seen_names.insert(name) {
-                continue;
+    index.reach(work, &mut main);
+    // What each chunk needs beyond that. The runtime, extern entries and what several chunks need
+    // go in the main file.
+    let program = items.iter().position(|i| i.text.starts_with(PROGRAM)).unwrap_or(0);
+    let reached: Vec<Kept> = chunks
+        .iter()
+        .map(|(function, shared)| {
+            let mut kept = main.clone();
+            let loaded =
+                items.iter().enumerate().any(|(i, item)| main.items.contains(&i) && item.text.contains(shared));
+            if loaded {
+                index.reach(vec![function], &mut kept);
             }
-            for &i in declared.get(name).into_iter().flatten().chain(added.get(name).into_iter().flatten()) {
-                if !kept_items[i] {
-                    kept_items[i] = true;
-                    work.push(&items[i].text);
-                }
+            kept
+        })
+        .collect();
+    let mut uses: HashMap<usize, usize> = HashMap::new();
+    let mut work: Vec<&str> = Vec::new();
+    let mut common: HashSet<usize> = HashSet::new();
+    for kept in &reached {
+        kept.items.difference(&main.items).for_each(|i| *uses.entry(*i).or_default() += 1);
+    }
+    common.extend(uses.iter().filter(|(i, n)| **i < program || **n > 1).map(|(i, _)| *i));
+    let common_entries: HashSet<(usize, usize)> =
+        reached.iter().flat_map(|k| k.entries.difference(&main.entries).copied()).collect();
+    work.extend(common.iter().map(|i| items[*i].text.as_str()));
+    work.extend(common_entries.iter().map(|at| index.entry(*at)));
+    main.items.extend(common);
+    main.entries.extend(common_entries);
+    index.reach(work, &mut main);
+
+    let text_of = |kept: &dyn Fn(usize) -> bool| -> (String, HashSet<&str>) {
+        let mut out = String::with_capacity(js.len() / 2);
+        let mut names: HashSet<&str> = HashSet::new();
+        for (i, item) in items.iter().enumerate().filter(|(i, _)| kept(*i)) {
+            match &item.kind {
+                Kind::Declares(declared) => names.extend(declared.iter().map(String::as_str)),
+                Kind::Table { head, .. } => names.extend(identifiers(code_line(head)).nth(1)),
+                _ => {}
             }
-            for &(i, j) in entries.get(name).into_iter().flatten() {
-                if kept_entries.insert((i, j)) {
-                    let Kind::Table { entries: es, .. } = &items[i].kind else { unreachable!() };
-                    work.push(&es[j].text);
+            match &item.kind {
+                Kind::Table { head, entries: es, tail } => {
+                    out.push_str(head);
+                    for (j, e) in es.iter().enumerate() {
+                        if main.entries.contains(&(i, j)) {
+                            out.push_str(&e.text);
+                        }
+                    }
+                    out.push_str(tail);
                 }
+                _ => out.push_str(&item.text),
             }
         }
-    }
-    let mut out = String::with_capacity(js.len() / 2);
-    let mut top_level: HashSet<&str> = HashSet::new();
-    for (i, item) in items.iter().enumerate() {
-        if !kept_items[i] {
+        (out, names)
+    };
+    let clean = |text: String| if minify { strip_comments(&without_comments(&text)) } else { text };
+    let (text, names) = text_of(&|i| main.items.contains(&i));
+    let mut text = clean(text);
+    let parts: Vec<(String, HashSet<&str>)> = reached
+        .iter()
+        .map(|kept| {
+            let (text, names) = text_of(&|i| kept.items.contains(&i) && !main.items.contains(&i));
+            (clean(text), names)
+        })
+        .collect();
+    let mut top_level = names.clone();
+    parts.iter().for_each(|(_, names)| top_level.extend(names));
+    let short = if minify {
+        let mut whole = text.clone();
+        parts.iter().for_each(|(text, _)| whole.push_str(text));
+        short_names(&whole, &top_level)
+    } else {
+        HashMap::new()
+    };
+    text = renamed(&text, &short);
+    // Names the main file assigns to: a chunk reads them through the object it is given.
+    let variables: HashSet<&str> = items
+        .iter()
+        .filter(|item| code_line(&item.text).starts_with("let "))
+        .flat_map(|item| {
+            if let Kind::Declares(names) = &item.kind { names.iter().map(String::as_str).collect() } else { vec![] }
+        })
+        .collect();
+    let mut files = Vec::new();
+    for ((part, own), (function, shared)) in parts.iter().zip(chunks) {
+        if part.is_empty() {
+            text = text.replace(shared, "{}");
+            files.push(String::new());
             continue;
         }
-        match &item.kind {
-            Kind::Declares(names) => top_level.extend(names.iter().map(String::as_str)),
-            Kind::Table { head, .. } => {
-                let code = code_line(head);
-                if let Some(name) = identifiers(code).nth(1) {
-                    top_level.insert(name);
-                }
-            }
-            _ => {}
-        }
-        match &item.kind {
-            Kind::Table { head, entries: es, tail } => {
-                out.push_str(head);
-                for (j, e) in es.iter().enumerate() {
-                    if kept_entries.contains(&(i, j)) {
-                        out.push_str(&e.text);
-                    }
-                }
-                out.push_str(tail);
-            }
-            _ => out.push_str(&item.text),
-        }
+        let new_name = |n: &str| short.get(n).cloned().unwrap_or_else(|| n.to_string());
+        let mut used: Vec<&str> =
+            code_tokens(part).iter().map(|t| t.text).filter(|n| names.contains(n) && !own.contains(n)).collect();
+        used.sort_unstable();
+        used.dedup();
+        let (lets, consts): (Vec<&str>, Vec<&str>) = used.into_iter().partition(|n| variables.contains(n));
+        let mut inside = short.clone();
+        inside.extend(lets.iter().map(|n| (*n, format!("$shared.{}", new_name(n)))));
+        let consts: Vec<String> = consts.iter().map(|n| new_name(n)).collect();
+        let mut given = consts.clone();
+        given.extend(lets.iter().map(|n| format!("get {0}() {{ return {0}; }}", new_name(n))));
+        text = text.replace(shared, &format!("{{ {} }}", given.join(", ")));
+        files.push(format!(
+            "export default ($shared) => {{\nconst {{ {} }} = $shared;\n{}return {};\n}};\n",
+            consts.join(", "),
+            renamed(part, &inside),
+            new_name(function)
+        ));
     }
-    if minify {
-        let out = strip_comments(&without_comments(&out));
-        rename(&out, &top_level)
-    } else {
-        out
-    }
+    (text, files)
 }
 
 /// Give each top-level name a short one (`$a`, `$b`, ...; the most used get the shortest), as a
@@ -157,22 +273,31 @@ pub fn shake(js: &str, minify: bool) -> String {
 /// changes, and a shorthand property `{ name }` becomes `{ name: $a }`. Every local with the same
 /// name as a top-level one is renamed with it, which keeps its meaning. Needs code without
 /// comments.
-fn rename(js: &str, top_level: &HashSet<&str>) -> String {
+fn short_names<'a>(js: &str, top_level: &HashSet<&'a str>) -> HashMap<&'a str, String> {
     let tokens = code_tokens(js);
     let mut uses: HashMap<&str, usize> = HashMap::new();
-    for t in tokens.iter().filter(|t| top_level.contains(t.text)) {
-        *uses.entry(t.text).or_default() += 1;
+    for name in tokens.iter().filter_map(|t| top_level.get(t.text)) {
+        *uses.entry(name).or_default() += 1;
     }
     // Short names that appear nowhere in the program, so none shadows or is shadowed.
     let taken: HashSet<&str> = identifiers(js).collect();
     let mut order: Vec<(&str, usize)> = uses.into_iter().collect();
     order.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
     let mut fresh = (0usize..).map(short_name).filter(|n| !taken.contains(n.as_str()));
-    let new_names: HashMap<&str, String> =
-        order.into_iter().map(|(n, _)| (n, fresh.next().unwrap_or_default())).collect();
+    order
+        .into_iter()
+        .map(|(n, _)| (*top_level.get(n).expect("a top-level name"), fresh.next().unwrap_or_default()))
+        .collect()
+}
+
+/// The code with the names in `new_names` replaced.
+fn renamed(js: &str, new_names: &HashMap<&str, String>) -> String {
+    if new_names.is_empty() {
+        return js.to_string();
+    }
     let mut out = String::with_capacity(js.len());
     let mut copied = 0;
-    for t in &tokens {
+    for t in &code_tokens(js) {
         let Token { text, at, shorthand } = *t;
         let Some(new) = new_names.get(text) else { continue };
         out.push_str(&js[copied..at]);
@@ -702,7 +827,7 @@ function main() {
   rt_extern(\"lrt_c\", []);
 }
 ";
-        let out = shake(js, false);
+        let out = shake(js, false, &[]).0;
         assert!(out.contains("function used()"), "{out}");
         assert!(out.contains("function helper()"), "{out}");
         assert!(out.contains("Object.assign(T1"), "{out}");
@@ -719,9 +844,9 @@ function f() {}
 const x = \"/* f */\";
 rt_main(x);
 ";
-        let out2 = shake(js2, false);
+        let out2 = shake(js2, false, &[]).0;
         assert!(!out2.contains("class RtDict") && out2.contains("function f()"), "{out2}");
-        let min = shake(js, true);
+        let min = shake(js, true, &[]).0;
         assert!(!min.contains("/**") && !min.contains("// unused") && !min.contains("helper"), "{min}");
     }
 
@@ -738,7 +863,7 @@ function helper(helper) {
 rt_main(() => rt_extern(\"lrt_a\", [RT_X_EXTERNS])); // it's done.
 helper();
 ";
-        let out = super::rename(js, &["helper", "RT_X_EXTERNS"].into_iter().collect());
+        let out = super::renamed(js, &super::short_names(js, &["helper", "RT_X_EXTERNS"].into_iter().collect()));
         // `helper` is used most, so it is `$a`.
         assert_eq!(
             out,

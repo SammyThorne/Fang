@@ -1,0 +1,25 @@
+error[E0340]: path parameter `items` cannot be a `list[int]`
+  --> tests/ui/route_types.fg:11:12
+   |
+11 |     items: list[int]
+   |            ^^^^^^^^^ not parsed from a path
+   |
+   = help: path parameters are `int`, `float`, `bool`, `str`, or a type with a string form (`JsonString`) such as `uuid.Uuid` or `datetime.Date`
+
+error[E0340]: path parameter `shape` cannot be a `Shape`
+  --> tests/ui/route_types.fg:20:12
+   |
+20 |     shape: Shape
+   |            ^^^^^ not parsed from a path
+   |
+   = help: path parameters are `int`, `float`, `bool`, `str`, or a type with a string form (`JsonString`) such as `uuid.Uuid` or `datetime.Date`
+
+error[E0340]: cannot tell where field `q` comes from
+  --> tests/ui/route_types.fg:29:8
+   |
+29 |     q: str
+   |        ^^^ a `str` with no default
+   |
+   = help: a routed component's field is a `{name}` in the path, or has a default or type `T?`, which is read from the query if it is text, a number or a `bool`
+
+error: could not compile `tests/ui/route_types.fg` due to 3 errors

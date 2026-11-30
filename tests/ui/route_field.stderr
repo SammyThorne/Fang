@@ -1,0 +1,18 @@
+error[F0201]: the path has `{ident}`, but `NotePage` has no field `ident` to put it in
+ --> tests/ui/route_field.fg:2:1
+  |
+2 | @route("/notes/{ident}")
+  | ^^^^^^^^^^^^^^^^^^^^^^^^ `{ident}` is not used
+  |
+  = help: add the field, for example `ident: str`
+
+error[F0201]: the path has `{id}`, but `DraftPage` has no field `id` to put it in
+  --> tests/ui/route_field.fg:11:1
+   |
+11 | @route("/drafts/{id}")
+   | ^^^^^^^^^^^^^^^^^^^^^^ `{id}` is not used
+   ...
+14 |     priv id: int = 0
+   |          -- this field is `priv`, so it cannot come from the URL
+
+error: could not compile `tests/ui/route_field.fg` due to 2 errors

@@ -1,0 +1,117 @@
+# P4.7: `css` is scoped to its file, `:global` and imported stylesheets are not, and `style:`
+# properties and variables follow state. A routed page's styles come with its chunk.
+# dom: start /
+# dom: wait document.querySelector("#page")
+# dom: eval (window.css = (sel, prop) => getComputedStyle(document.querySelector(sel))[prop]) && 1 => 1
+# Each file's `.card` is its own, and a file without styles gets neither.
+# dom: eval css("#mine", "color") => "rgb(255, 0, 0)"
+# dom: eval css("#panel", "color") => "rgb(0, 0, 255)"
+# dom: eval css("#plain", "color") => "rgb(0, 0, 0)"
+# dom: eval document.querySelector("#plain").className => "card"
+# Selectors for elements: only those the file's markup makes, also inside another file's component.
+# dom: eval css("#inner", "textAlign") => "right"
+# dom: eval css("#child", "textAlign") => "center"
+# dom: eval css("#mine p", "textAlign") => "center"
+# dom: eval css("#plain", "textAlign") => "start"
+# Pseudo-elements, states, nesting, media queries, and `:global` at either end.
+# dom: eval getComputedStyle(document.querySelector("#mine"), "::before").content => "\"!\""
+# dom: eval css("#mine b", "fontStyle") => "italic"
+# dom: eval css("#mine p", "fontVariantCaps") => "small-caps"
+# dom: eval css("#mine", "textDecorationLine") => "underline"
+# dom: eval css("body", "fontFamily") => "monospace"
+# dom: eval css("body", "marginTop") => "7px"
+# dom: eval css("#plain", "letterSpacing") => "3px"
+# dom: eval css("#under #inner", "textTransform") => "uppercase"
+# dom: eval css(".dark .x", "color") => "rgb(1, 2, 3)"
+# `@keyframes` are the file's own too.
+# dom: eval ((a, b) => [a !== b, a.startsWith("fade-"), b.startsWith("fade-")])(css("#mine", "animationName"), css("#panel", "animationName")) => [true,true,true]
+# A `class` that changes keeps the scope class, as does `class:`.
+# dom: eval css("#state", "color") => "rgb(0, 0, 0)"
+# dom: click #toggle
+# dom: eval [css("#state", "color"), css("#flag", "fontWeight")] => ["rgb(0, 128, 0)","800"]
+# dom: eval document.querySelector("#none").className.startsWith("s-") => true
+# `style:`.
+# dom: eval [css("#bar", "width"), css("#bar", "color")] => ["50px","rgb(1, 1, 1)"]
+# dom: click #grow
+# dom: eval [css("#bar", "width"), css("#bar", "color")] => ["60px","rgb(2, 2, 2)"]
+# The output is minified, with one file for the main program and one for the page's chunk.
+# dom: eval fetch("/styles.css").then((r) => r.text()).then((t) => [t.includes("\n"), t.includes("  "), t.includes("#other")]) => [false,false,false]
+# dom: eval document.querySelectorAll("link").length => 2
+# dom: click #go
+# dom: wait document.querySelector("#other")
+# dom: eval [css("#other", "color"), document.querySelectorAll("link")[2].getAttribute("href").endsWith("/styles.other.css")] => ["rgb(9, 9, 9)",true]
+import "./styles_parts/reset.css"
+import styles_parts.other as other
+from fang import mount, router
+from styles_parts.panel import Panel
+from styles_parts.plain import plain
+
+const STYLES = css"""
+/* not in the output */
+.card {
+    color: rgb(255, 0, 0);
+    animation-name: fade;
+    animation-duration: 1s;
+
+    & b { font-style: italic; }
+    &:not(.off) { text-decoration-line: underline; }
+}
+.card::before { content: "!"; }
+p { text-align: center; }
+:global(body) { font-family: monospace; }
+#under :global(p) { text-transform: uppercase; }
+:global(.dark) .x { color: rgb(1, 2, 3); }
+.green { color: rgb(0, 128, 0); }
+.heavy { font-weight: 800; }
+.bar { width: calc(var(--n) * 1px); }
+@media (min-width: 1px) { .card > p { font-variant-caps: small-caps; } }
+@keyframes fade { from { opacity: 0.5; } }
+"""
+
+@route("/")
+@component
+struct Page:
+    priv on: bool = False
+    priv n: int = 50
+    priv color: str = "rgb(1, 1, 1)"
+
+impl Page:
+    def toggle(self):
+        self.on = not self.on
+
+    def grow(self):
+        self.n += 10
+        self.color = "rgb(2, 2, 2)"
+
+    def kind(self) -> str?:
+        if self.on:
+            return "green"
+        return None
+
+    def render(self) -> Html:
+        return f"""
+            <section id="page">
+                <div class="card" id="mine"><p>text <b>bold</b></p></div>
+                <div id="under"><Panel><p id="child">child</p></Panel></div>
+                {plain()}
+                <div class="dark"><i class="x">x</i></div>
+                <i id="state" class={self.kind()}>state</i>
+                <i id="flag" class:heavy={self.on}>flag</i>
+                <i id="none">none</i>
+                <div id="bar" class="bar" style:--n={self.n} style:color={self.color}>bar</div>
+                <button id="toggle" on:click={self.toggle}>toggle</button>
+                <button id="grow" on:click={self.grow}>grow</button>
+                <button id="go" on:click={lambda: router.go("/other")}>go</button>
+            </section>
+            """
+
+@component
+struct App:
+    pass
+
+impl App:
+    def render(self) -> Html:
+        return f"<main>{router.outlet()}</main>"
+
+def main():
+    mount("#app", App())

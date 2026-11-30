@@ -11,13 +11,15 @@
 //! functions and methods (`builtins.rs`).
 
 mod builtins;
+mod css;
 mod expr;
 mod purity;
+mod routes;
 mod shake;
 mod stmt;
 mod suspend;
 
-use lang_diag::{SourceMap, Span};
+use lang_diag::{FileId, SourceMap, Span};
 use lang_sema::hir::{self, FuncId, LocalId, Program};
 use lang_sema::types::{TraitId, Ty, TyKind};
 use std::collections::HashMap;
@@ -26,6 +28,7 @@ use std::fmt::Write;
 const RUNTIME: &str = include_str!("../../../runtime/src/rt.js");
 const REACTIVE: &str = include_str!("../../../runtime/src/reactive.js");
 const DOM: &str = include_str!("../../../runtime/src/dom.js");
+const ROUTER: &str = include_str!("../../../runtime/src/router.js");
 const EXPORTS_MARKER: &str = "// --- exports";
 
 /// The externs that are also given the types of their parameters and result (type
@@ -39,13 +42,27 @@ pub struct Options {
     pub debug: bool,
     /// Leave out what the entry cannot reach (on, but for debugging the compiler).
     pub shake: bool,
+    /// Make each `@route` a chunk of its own (decision F32). The text is the output's file name
+    /// without `.js`, which the chunks are named after.
+    pub chunks: Option<String>,
 }
 
-pub use purity::check as check_render;
+/// A compiled program.
+pub struct Output {
+    pub js: String,
+    /// The styles that the whole program needs; empty when there are none.
+    pub css: String,
+    /// Other files to write next to it: the chunks, by file name.
+    pub files: Vec<(String, String)>,
+}
 
-/// The whole program as one JavaScript file, runtime included. It runs inside a function, so it
-/// declares no globals on the page.
-pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> String {
+pub use css::{Styles, styles};
+pub use purity::check as check_render;
+pub use routes::check_links;
+
+/// The whole program as one JavaScript file, runtime included, with the routes' code in files of
+/// their own when asked. It runs inside a function, so it declares no globals on the page.
+pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options: &Options) -> Output {
     let mut g = Gen {
         p: program,
         sources,
@@ -63,6 +80,7 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
         indent: 0,
         uses_try: false,
         reactive: false,
+        scopes: &styles.scopes,
         uses_stores: program.functions.iter().any(|f| !f.generic && f.extern_symbol.as_deref() == Some("lrt_use")),
     };
     g.reactive = is_reactive(program);
@@ -72,6 +90,7 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
             g.function(FuncId(index));
         }
     }
+    let lazies = g.routes(options.chunks.as_deref().filter(|_| options.shake));
     let entry = g.fname(program.entry);
     let entry_ret = program.functions[program.entry.0].ret;
     let main_call = if program.types.result_parts(entry_ret).is_some() {
@@ -87,6 +106,7 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
     js.push_str(runtime);
     js.push_str(strip(REACTIVE).trim_start_matches("// @ts-check\n"));
     js.push_str(DOM);
+    js.push_str(strip(ROUTER).trim_start_matches("// @ts-check\n"));
     js.push_str("\n/* ------------------------------------------------------------------ program */\n\n");
     js.push_str(&g.td_decls);
     js.push_str(&g.vt_decls);
@@ -95,8 +115,36 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
     js.push_str(&g.vt_fills);
     js.push_str(&main_call);
     // Keep only what the program reaches; release builds also drop comments and indentation.
-    let js = if options.shake { shake::shake(&js, !options.debug) } else { js };
-    format!("(() => {{\n{js}}})();\n")
+    let (js, chunks) = if options.shake {
+        let names: Vec<(&str, &str)> = lazies.iter().map(|l| (l.make.as_str(), l.shared.as_str())).collect();
+        shake::shake(&js, !options.debug, &names)
+    } else {
+        (js, Vec::new())
+    };
+    // A file's styles go with the one chunk its markup is in, or with the main file.
+    let mut css = styles.global.clone();
+    let mut chunk_css = vec![String::new(); chunks.len()];
+    for (scope, text) in &styles.scoped {
+        let name = lit(scope);
+        let users: Vec<usize> = (0..chunks.len()).filter(|i| chunks[*i].contains(&name)).collect();
+        match users[..] {
+            [one] if !js.contains(&name) => chunk_css[one].push_str(text),
+            _ => css.push_str(text),
+        }
+    }
+    let mut files = Vec::new();
+    for ((lazy, mut code), css) in lazies.iter().zip(chunks).zip(chunk_css) {
+        if code.is_empty() {
+            continue; // the program never shows its routes
+        }
+        if !css.is_empty() {
+            let file = format!("{}.css", lazy.file);
+            let _ = writeln!(code, "export const css = new URL({}, import.meta.url).href;", lit(&format!("./{file}")));
+            files.push((file, css));
+        }
+        files.push((format!("{}.js", lazy.file), code));
+    }
+    Output { js: format!("(() => {{\n{js}}})();\n"), css, files }
 }
 
 pub(crate) struct Gen<'a> {
@@ -123,6 +171,8 @@ pub(crate) struct Gen<'a> {
     pub(crate) uses_try: bool,
     /// The program has components, so struct fields and collections are signal-backed (P3.3).
     pub(crate) reactive: bool,
+    /// The scope class of each file with `css` literals (P4.7).
+    pub(crate) scopes: &'a HashMap<FileId, String>,
     /// The program calls `use[T]()`.
     pub(crate) uses_stores: bool,
 }
@@ -520,11 +570,17 @@ impl<'a> Gen<'a> {
     /// A field default as a function that makes a fresh value each time it is called. Defaults
     /// are constant expressions, generated outside any function.
     fn thunk(&mut self, default: &hir::Expr) -> String {
+        let value = self.default(default);
+        // An object literal (an enum value) needs parentheses to be the arrow's result.
+        if value.starts_with('{') { format!("() => ({value})") } else { format!("() => {value}") }
+    }
+
+    /// A field default's value.
+    pub(crate) fn default(&mut self, default: &hir::Expr) -> String {
         let saved = self.f.take();
         let value = self.expr(default);
         self.f = saved;
-        // An object literal (an enum value) needs parentheses to be the arrow's result.
-        if value.starts_with('{') { format!("() => ({value})") } else { format!("() => {value}") }
+        value
     }
 
     /// The user-written implementations of the built-in traits that the runtime's generic

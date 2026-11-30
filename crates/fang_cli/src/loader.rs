@@ -7,7 +7,7 @@
 //! cycle, which is an error.
 
 use fang_names::{SHARED_EXTENSION, SOURCE_EXTENSION};
-use lang_diag::{Diagnostic, Diagnostics, SourceMap, Span, codes};
+use lang_diag::{Diagnostic, Diagnostics, FileId, SourceMap, Span, codes};
 use lang_syntax::ast;
 use std::collections::HashMap;
 use std::fs;
@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 /// Viper's.
 const STDLIB: &[(&str, &str)] = &[
     ("fang", include_str!("../../../stdlib/fang.lang")),
+    ("fang.router", include_str!("../../../stdlib/fang/router.lang")),
     ("fang.dom", include_str!("../../../stdlib/fang/dom.lang")),
     ("http", include_str!("../../../stdlib/http.lang")),
 ];
@@ -26,6 +27,49 @@ fn stdlib_source(name: &str) -> Option<(String, &'static str)> {
         return Some((format!("<stdlib>/{name}.lang"), source));
     }
     lang_sema::stdlib::source(name).map(|source| (lang_sema::stdlib::display_name(name), source))
+}
+
+/// `from a import b` where `b` is a module `a.b` rather than something `a` declares: it becomes
+/// `import a.b as b`. Only for this language's own standard library (`from fang import router`).
+fn split_submodules(module: &mut ast::Module) {
+    let mut items = Vec::with_capacity(module.items.len());
+    for item in std::mem::take(&mut module.items) {
+        let ast::Item::Import(mut import) = item else {
+            items.push(item);
+            continue;
+        };
+        let parent: String = import.path.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(".");
+        if let Some(names) = import.names.take() {
+            let (modules, names): (Vec<_>, Vec<_>) =
+                names.into_iter().partition(|(n, _)| STDLIB.iter().any(|(m, _)| *m == format!("{parent}.{}", n.name)));
+            for (name, alias) in modules {
+                let mut path = import.path.clone();
+                path.push(name.clone());
+                let alias = Some(alias.unwrap_or(name));
+                items.push(ast::Item::Import(ast::ImportDecl { path, alias, names: None, span: import.span }));
+            }
+            if names.is_empty() {
+                continue;
+            }
+            import.names = Some(names);
+        }
+        items.push(ast::Item::Import(import));
+    }
+    module.items = items;
+}
+
+/// A file's tokens, parsed, with `css` literals and stylesheet imports.
+pub fn parse(tokens: &[lang_syntax::token::Token], diags: &mut Diagnostics) -> ast::Module {
+    let mut module = lang_syntax::parse_with_css(tokens, diags);
+    split_submodules(&mut module);
+    module
+}
+
+fn has_routes(module: &ast::Module) -> bool {
+    module
+        .items
+        .iter()
+        .any(|item| matches!(item, ast::Item::Struct(s) if s.annotations.iter().any(|a| a.name.name == "route")))
 }
 
 pub struct LoadedModule {
@@ -46,16 +90,30 @@ struct Loader<'a> {
     states: HashMap<String, State>,
     stack: Vec<String>,
     order: Vec<LoadedModule>,
+    stylesheets: Vec<FileId>,
+    /// Imports of modules with `@route` components.
+    route_imports: Vec<Span>,
 }
 
-/// Load every module `main` imports, directly or not, dependencies first and `main` last.
+/// What `load` gives.
+pub struct Loaded {
+    /// Dependencies first, the main module last.
+    pub modules: Vec<LoadedModule>,
+    /// The stylesheets they import, in order.
+    pub stylesheets: Vec<FileId>,
+    /// The imports of modules with `@route` components, which need no other use: importing them
+    /// is what makes their pages part of the program.
+    pub route_imports: Vec<Span>,
+}
+
+/// Load every module `main` imports, directly or not.
 pub fn load(
     root: &Path,
     main_name: String,
     main: ast::Module,
     sources: &mut SourceMap,
     diags: &mut Diagnostics,
-) -> Vec<LoadedModule> {
+) -> Loaded {
     let mut loader = Loader {
         root: root.to_path_buf(),
         sources,
@@ -63,9 +121,11 @@ pub fn load(
         states: HashMap::new(),
         stack: Vec::new(),
         order: Vec::new(),
+        stylesheets: Vec::new(),
+        route_imports: Vec::new(),
     };
     loader.visit(main_name, main, false);
-    loader.order
+    Loaded { modules: loader.order, stylesheets: loader.stylesheets, route_imports: loader.route_imports }
 }
 
 impl Loader<'_> {
@@ -75,11 +135,42 @@ impl Loader<'_> {
         for item in &module.items {
             if let ast::Item::Import(import) = item {
                 self.follow(import);
+                let path: Vec<&str> = import.path.iter().map(|p| p.name.as_str()).collect();
+                let path = path.join(".");
+                if self.order.iter().any(|m| m.name == path && has_routes(&m.ast)) {
+                    self.route_imports.push(import.span);
+                }
             }
+        }
+        for import in &module.css_imports {
+            self.stylesheet(import);
         }
         self.stack.pop();
         self.states.insert(name.clone(), State::Done);
         self.order.push(LoadedModule { name, ast: module, stdlib });
+    }
+
+    /// `import "./x.css"`: the path is relative to the file with the import.
+    fn stylesheet(&mut self, import: &ast::CssImport) {
+        let from = PathBuf::from(&self.sources.get(import.span.file).name);
+        let path = from.parent().unwrap_or(Path::new("")).join(&import.path);
+        let display = path.components().filter(|c| *c != std::path::Component::CurDir).collect::<PathBuf>();
+        let display = display.display().to_string();
+        match fs::read_to_string(&path) {
+            Ok(text) => {
+                let id = |f: &FileId| self.sources.get(*f).name == display;
+                if !self.stylesheets.iter().any(id) {
+                    let file = self.sources.add(display, text);
+                    self.stylesheets.push(file);
+                }
+            }
+            Err(error) => self.diags.push(Diagnostic::error(
+                codes::UNKNOWN_MODULE,
+                format!("cannot read the stylesheet `{display}`: {error}"),
+                import.span,
+                "could not be read",
+            )),
+        }
     }
 
     fn follow(&mut self, import: &ast::ImportDecl) {
@@ -156,7 +247,7 @@ impl Loader<'_> {
         };
         let file = self.sources.add(display, text);
         let tokens = lang_syntax::lex_with_lambda_holes(file, &self.sources.get(file).text, self.diags);
-        let module = lang_syntax::parse(&tokens, self.diags);
+        let module = parse(&tokens, self.diags);
         self.visit(name, module, stdlib);
     }
 }

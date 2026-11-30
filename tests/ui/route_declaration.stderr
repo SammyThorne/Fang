@@ -1,0 +1,46 @@
+error[E0340]: `@route` is on `Plain`, which is not a component
+ --> tests/ui/route_declaration.fg:2:1
+  |
+2 | @route("/plain")
+  | ^^^^^^^^^^^^^^^^ not a component
+  |
+  = help: add `@component` to the struct
+
+error[E0340]: `@route` takes a path
+ --> tests/ui/route_declaration.fg:6:1
+  |
+6 | @route
+  | ^^^^^^ not a path
+  |
+  = help: for example `@route("/notes/{id}")`, or `@route("*")` for the page shown when nothing else matches
+
+error[E0340]: route path `notes` must start with `/`
+  --> tests/ui/route_declaration.fg:15:1
+   |
+15 | @route("notes")
+   | ^^^^^^^^^^^^^^^ not a path
+
+error[E0340]: `x{id}` is not a valid path segment
+  --> tests/ui/route_declaration.fg:24:1
+   |
+24 | @route("/notes/x{id}")
+   | ^^^^^^^^^^^^^^^^^^^^^^ bad segment
+   |
+   = help: a parameter is a whole segment: `/todos/{id}`
+
+error[E0340]: `{path...}` must be the last segment
+  --> tests/ui/route_declaration.fg:33:1
+   |
+33 | @route("/files/{path...}/edit")
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not last
+
+error[E0340]: two components have the route `/same`
+  --> tests/ui/route_declaration.fg:51:1
+   |
+42 | @route("/same")
+   | --------------- first declared here
+   ...
+51 | @route("/same")
+   | ^^^^^^^^^^^^^^^ declared again here
+
+error: could not compile `tests/ui/route_declaration.fg` due to 6 errors

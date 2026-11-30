@@ -1,0 +1,7 @@
+error[F0102]: the CSS is not valid: this `(` is not closed
+ --> tests/ui/css_import_bad.css:2:15
+  |
+2 | p { color: rgb(; }
+  |               ^ here
+
+error: could not compile `tests/ui/css_import.fg` due to 1 error

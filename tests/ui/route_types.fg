@@ -1,0 +1,54 @@
+# `@route`: what can come from a URL, shared with Viper's `@http` routes (E0340).
+import uuid
+
+enum Shape:
+    Round
+    Square(side: int)
+
+@route("/lists/{items}")
+@component
+struct Lists:
+    items: list[int]
+
+impl Lists:
+    def render(self) -> Html:
+        return f"<p>{len(self.items)}</p>"
+
+@route("/shapes/{shape}")
+@component
+struct Shapes:
+    shape: Shape
+
+impl Shapes:
+    def render(self) -> Html:
+        return f"<p>shape</p>"
+
+@route("/needs")
+@component
+struct Needs:
+    q: str
+
+impl Needs:
+    def render(self) -> Html:
+        return f"<p>{self.q}</p>"
+
+# These are fine.
+@route("/ok/{a}/{b}/{c}/{d}/{e}")
+@component
+struct Fine:
+    a: int
+    b: str
+    c: float
+    d: bool
+    e: uuid.Uuid
+    tab: str = "view"
+    page: int?
+    flag: bool = False
+    id: uuid.Uuid?
+
+impl Fine:
+    def render(self) -> Html:
+        return f"<p>{self.a}</p>"
+
+def main():
+    pass

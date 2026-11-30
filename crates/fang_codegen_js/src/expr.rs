@@ -2,6 +2,7 @@
 //! matters.
 
 use crate::{Gen, lit, prop};
+use lang_diag::FileId;
 use lang_sema::hir::{BinaryOp, Conversion, Expr, ExprKind, FPart, Pattern, PatternKind, UnaryOp};
 use lang_sema::types::{Ty, TyKind};
 
@@ -43,6 +44,40 @@ impl Gen<'_> {
                 format!("rt_cl({f}, [{}])", cells.join(", "))
             }
             _ => self.expr(arg),
+        }
+    }
+
+    /// In a file with `css` literals, the elements that markup makes have the file's scope class
+    /// (P4.7): in the `class` attribute written there, or in one added for it.
+    fn scoped_markup(&mut self, builder: &str, args: &[Expr], file: FileId, parts: &mut [String]) {
+        let Some(scope) = self.scopes.get(&file) else { return };
+        let scope = scope.as_str();
+        // In a list of `str?`, a name or value is `Some` of the text.
+        fn text(e: &Expr) -> &Expr {
+            if let ExprKind::Some(inner) = &e.kind { inner } else { e }
+        }
+        let is_class = |e: &Expr| matches!(&text(e).kind, ExprKind::Str(name) if name == "class");
+        match (builder, args) {
+            ("__h_el", [_, Expr { kind: ExprKind::List(attrs), .. }, _]) => {
+                let mut texts: Vec<String> = attrs.iter().map(|a| self.expr(a)).collect();
+                match (0..attrs.len()).step_by(2).find(|i| is_class(&attrs[*i])) {
+                    None => texts.extend([lit("class"), lit(scope)]),
+                    Some(i) => {
+                        match &text(&attrs[i + 1]).kind {
+                            ExprKind::Str(s) if s.trim_matches('\0').is_empty() => texts[i + 1] = lit(scope),
+                            ExprKind::Str(s) => texts[i + 1] = lit(&format!("{s} {scope}")),
+                            // What a `__h_attr` around this call fills in.
+                            ExprKind::None => {}
+                            _ => texts[i + 1] = format!("rt_scope({}, {})", texts[i + 1], lit(scope)),
+                        }
+                    }
+                }
+                parts[1] = format!("[{}]", texts.join(", "));
+            }
+            ("__h_attr", [_, name, _]) if is_class(name) => {
+                parts[2] = format!("rt_scoped({}, {})", parts[2], lit(scope));
+            }
+            _ => {}
         }
     }
 
@@ -112,7 +147,8 @@ impl Gen<'_> {
                 // values they close over as they were when the markup was made, so a handler
                 // made in a loop sees its own item (decision F23).
                 let a = if self.p.functions[func.0].name.starts_with("__h_") {
-                    let parts: Vec<String> = args.iter().map(|a| self.markup_arg(a)).collect();
+                    let mut parts: Vec<String> = args.iter().map(|a| self.markup_arg(a)).collect();
+                    self.scoped_markup(&self.p.functions[func.0].name, args, e.span.file, &mut parts);
                     parts.join(", ")
                 } else {
                     self.args(args)

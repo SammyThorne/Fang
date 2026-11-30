@@ -1,0 +1,33 @@
+error[F0102]: the CSS is not valid: unexpected `red`
+ --> tests/ui/css_syntax.fg:4:17
+  |
+4 | .card h2 { color red; }
+  |                 ^ here
+
+error[F0102]: the CSS is not valid: this `[` is not closed
+ --> tests/ui/css_syntax.fg:7:17
+  |
+7 | const B = css".a[ { color: red; }"
+  |                 ^ here
+
+error[F0102]: the CSS is not valid: this `{` is not closed
+  --> tests/ui/css_syntax.fg:10:4
+   |
+10 | .a {
+   |    ^ here
+
+error[F0102]: `@import` does not work here
+  --> tests/ui/css_syntax.fg:15:1
+   |
+15 | @import "other.css";
+   | ^ not supported
+   |
+   = help: import a stylesheet with `import "./name.css"`, or link to it from the page's HTML
+
+error[F0102]: the CSS is not valid: this comment is not closed
+  --> tests/ui/css_syntax.fg:18:33
+   |
+18 | const E = css"p { color: red; } /* never closed"
+   |                                 ^ here
+
+error: could not compile `tests/ui/css_syntax.fg` due to 5 errors

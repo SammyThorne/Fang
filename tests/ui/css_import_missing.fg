@@ -1,0 +1,5 @@
+# An imported stylesheet that does not exist (E0334).
+import "./no_such.css"
+
+def main():
+    pass

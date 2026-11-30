@@ -236,3 +236,20 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **One owner chain.** Components, providers and error boundaries form a single chain at run time (`RT_BOUNDARY`). In a program that calls `use`, waits restore the chain, so `use` means the same before and after one.
 - **`use` in the purity check.** What `use[T]()` gives is state, so writing it in `render` is F0304. Closures in markup have their own locals in the alias analysis; sharing them with `render` gave false F0304s.
 - A mock handler (`http.mock`) answers on a later microtask. Its panics are not turned into `ClientError`.
+
+### F31: Styles (P4.7)
+- **lightningcss `=1.0.0-alpha.71`**, without its default features and with `visitor`, parses, checks and minifies CSS inside the compiler. `parcel_selectors` is pinned to `=0.28.2` beside it: 0.28.3 takes another `cssparser`, and lightningcss does not compile with it. Heavyweight, but a CSS parser is needed and P4.7 names this one.
+- **Scoping is a class**, `s-` and six hex digits of a hash of the file's name and CSS. It is added to every element that the file's markup makes, and to each selector's last compound that is not in `:global`. Only the last: the file's markup owns the element being styled, and what is around it may come from elsewhere.
+- Elements of other files' components and of the struct form get no scope class; `:global` reaches them.
+- **Files.** CSS of a file that exactly one route chunk uses goes with that chunk; everything else, and imported stylesheets, in the main `.css`. `@import` is an error (F0102), since the imported file would not be checked or bundled.
+- `fang run` and `--emit=js` give one JS file and no CSS.
+- **Upstream:** Viper's front end gained `css` literals, `import "./x.css"` and `@route`, in the Fang dialect only; the user approved the change on 2026-11-30.
+
+### F32: Router and route chunks (P4.4, P4.5; refines F12 and F14)
+- **Checking.** A route's fields bind as `@http` parameters do, by the same code (`path_binding`, `query_binding` in Viper's `check/http.rs`). A public field that a URL cannot give is state, provided it has a default.
+- **`Link` is imported** from `fang.router`, like any component. The spec had it in scope everywhere.
+- **Layouts** are found by the compiler: a routed component whose `render`, followed through the functions and components it uses, calls `router.outlet()`.
+- **The same page at another address is not remounted;** its address-bound fields are written. Remounting would lose state, and fields are signals already.
+- **Chunks.** F14's one file becomes one file and a chunk for each routed component, written by the compiler next to it and loaded with `import()`. A chunk holds what only that route reaches. Anything two routes share, and everything of the runtime, is in the main file. Vite (F12, Phase 7) is not needed for this.
+- **Tree shaking** leaves the router out of programs that do not import it (F28's budget).
+- **False W0004s.** The shared checker does not count component tags, or modules imported only for their routes, as uses of an import. Fang's CLI drops those warnings.

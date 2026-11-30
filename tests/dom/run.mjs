@@ -11,7 +11,14 @@
 //   # dom: submit SELECTOR            form.requestSubmit()
 //   # dom: eval JS => VALUE           JSON.stringify of the expression's value (split at the last ` =>`)
 //   # dom: errors                     uncaught errors are expected (otherwise any fails the test)
+//   # dom: goto PATH                load that address in the tab, as typed there
+//   # dom: reload                   load the page again
+//   # dom: back / # dom: forward    move in the tab's history
+//   # dom: wait JS                  until the expression is true (for what loads or is animated)
 //   # dom: gc                         collect garbage before checking a WeakRef
+//
+// An address that is no file gives the program's page, as a server for single-page apps does, so
+// routes can be loaded directly. A program's `# dom: start PATH` line is where it is loaded first.
 //
 // `window.$listeners` lists every addEventListener call as [type, tag]; `ids()` gives the
 // `data-id`s in the page in order, `focused()` the `data-id` around the focused element, and
@@ -54,6 +61,11 @@ const tests = [
 const work = mkdtempSync(join(tmpdir(), "dom-tests-"));
 
 // ---- a page server: /NAME.html and /NAME.js from the work directory
+/** The program being tested: its page answers every address that is not a file. */
+let current = "";
+const types = /** @type {Record<string, string>} */ ({ js: "text/javascript", css: "text/css" });
+/** The paths asked for, for `requests`. @type {string[]} */
+let requests = [];
 const server = createServer((req, res) => {
   const path = new URL(req.url ?? "/", "http://x").pathname;
   if (path === "/api/token-check") {
@@ -61,10 +73,16 @@ const server = createServer((req, res) => {
     res.end(req.headers["x-test-token"] ?? "no token");
     return;
   }
-  const name = basename(path);
+  if (path === "/requests") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(requests));
+    return;
+  }
+  const name = (basename(path) && existsSync(join(work, basename(path)))) || /\.(js|css)$/.test(path) ? basename(path) : current + ".html";
+  requests.push(basename(path));
   try {
     const body = readFileSync(join(work, name));
-    res.writeHead(200, { "content-type": name.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8" });
+    res.writeHead(200, { "content-type": types[name.split(".").pop() ?? ""] ?? "text/html; charset=utf-8" });
     res.end(body);
   } catch {
     res.writeHead(404);
@@ -128,9 +146,12 @@ async function runTest({ name, program, script }) {
   } catch (e) {
     return [`does not compile:\n${/** @type {any} */ (e).stderr}`];
   }
+  current = name;
+  requests = [];
+  const styles = existsSync(join(work, name + ".css")) ? `<link rel="stylesheet" href="/${name}.css">` : "";
   writeFileSync(
     join(work, name + ".html"),
-    `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="app"></div><script src="${name}.js"></script></body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8">${styles}</head><body><div id="app"></div><script src="/${name}.js"></script></body></html>`,
   );
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -139,7 +160,11 @@ async function runTest({ name, program, script }) {
   /** @type {string[]} */
   const printed = [];
   let loaded = () => {};
-  const load = new Promise((r) => (loaded = r));
+  /** @param {() => Promise<any>} start */
+  const load = (start) => {
+    const done = new Promise((r) => (loaded = () => r(undefined)));
+    return start().then(() => done);
+  };
   listeners.set(sessionId, (method, params) => {
     if (method === "Runtime.exceptionThrown") errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
     else if (method === "Runtime.consoleAPICalled") {
@@ -165,8 +190,9 @@ async function runTest({ name, program, script }) {
     },
     sessionId,
   );
-  await send("Page.navigate", { url: `${origin}/${name}.html` }, sessionId);
-  await load;
+  const start = steps(source).find((s) => s.startsWith("start "));
+  const first = start ? start.slice("start ".length) : `/${name}.html`;
+  await load(() => send("Page.navigate", { url: origin + first }, sessionId));
 
   /** @param {string} expression */
   const evaluate = async (expression) => {
@@ -188,6 +214,31 @@ async function runTest({ name, program, script }) {
     try {
       if (verb === "errors") {
         allowErrors = true;
+        continue;
+      }
+      if (verb === "start") continue;
+      if (verb === "goto") {
+        await load(() => send("Page.navigate", { url: origin + arg }, sessionId));
+        await settle();
+        continue;
+      }
+      if (verb === "reload") {
+        await load(() => send("Page.reload", {}, sessionId));
+        await settle();
+        continue;
+      }
+      if (verb === "back" || verb === "forward") {
+        await evaluate(`new Promise((r) => { addEventListener("popstate", r, { once: true }); history.${verb}(); })`);
+        await settle();
+        continue;
+      }
+      if (verb === "wait") {
+        const until = Date.now() + 5000;
+        while (!(await evaluate(`!!(${arg})`))) {
+          if (Date.now() > until) throw new Error("still not true");
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        await settle();
         continue;
       }
       if (verb === "gc") {

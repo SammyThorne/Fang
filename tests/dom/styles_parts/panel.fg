@@ -1,0 +1,14 @@
+# A file with the same class names as the program's main file, and its own styles for them.
+const STYLES = css"""
+.card { color: rgb(0, 0, 255); animation: 1s infinite fade; }
+p { text-align: right; }
+@keyframes fade { from { opacity: 0.25; } }
+"""
+
+@component
+pub struct Panel:
+    children: list[Html] = []
+
+impl Panel:
+    def render(self) -> Html:
+        return f"<div class='card' id='panel'><p id='inner'>panel</p>{self.children}</div>"
