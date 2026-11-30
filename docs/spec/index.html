@@ -952,20 +952,22 @@ def main():
 
 <section id="fetching">
   <h2>Fetching data</h2>
-  <p>The browser <code>http</code> module has the same functions as Viper's HTTP client. Every call returns a <code>Result</code>.</p>
+  <p>Like Viper, <code>http.get</code> and <code>http.fetch</code> return <code>Result[http.ClientResponse, http.ClientError]</code>. A completed 404 or 500 is still <code>Ok(response)</code>: check <code>response.ok()</code> or <code>response.status</code> and read the body. If no complete response arrives, the call returns <code>Err</code>. Higher-level API helpers can turn unwanted statuses into typed errors. Browser Fetch supports a whole-request timeout but exposes no separate connection deadline; specifying <code>connect_timeout</code> returns a client error.</p>
   <pre><code class="fg">import http
 
-def load_notes() -> Result[list[Note], http.Error]:
+def load_notes() -> Result[list[Note], http.ClientError]:
     resp = http.get("/api/notes")?
+    if not resp.ok(): return Err(http.ClientError("/api/notes", f"HTTP {resp.status}"))
     return http.decode_json[list[Note]](resp)
 
-def create(n: Note) -> Result[Note, http.Error]:
+def create(n: Note) -> Result[Note, http.ClientError]:
     resp = http.fetch("POST", "/api/notes", json.encode(n), {"Content-Type": "application/json"})?
+    if not resp.ok(): return Err(http.ClientError("/api/notes", f"HTTP {resp.status}"))
     return http.decode_json[Note](resp)</code></pre>
   <h3>Resource: data with loading and error states</h3>
   <pre><code class="fg">@component
 struct NoteList:
-    priv notes: Resource[list[Note], http.Error] = Resource(load_notes)
+    priv notes: Resource[list[Note], http.ClientError] = Resource(load_notes)
 
 impl NoteList:
     def render(self) -> Html:
@@ -1295,7 +1297,7 @@ test title_rules ... ok
 2 passed</pre>
   <ul class="points">
     <li><b><code>fang test</code> runs in Node</b> with a small DOM. Writes and waits settle before each <code>assert</code>.</li>
-    <li><b><code>http.mock(...)</code></b> answers requests in tests without a server.</li>
+    <li><b><code>http.mock(handler)</code></b> answers requests without a server. The handler receives the method, URL as passed by the caller, and body, and returns a <code>(status, body)</code> tuple. Installing a handler replaces the previous one for this program.</li>
     <li><b><code>fang test --browser</code></b> <em>(planned)</em> runs the same tests in a real browser.</li>
   </ul>
 </section>

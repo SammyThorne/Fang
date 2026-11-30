@@ -224,3 +224,7 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **The output runs inside a function** (`(() => { ... })();`), so it declares no globals on the page.
 - **Structs with more than 8 fields** get their tracked accessors from the runtime (`rt_fields`) when the program loads, instead of written out; the `fang.dom` element structs have 30 to 70 fields each.
 - **Size.** P3.9's target is for the runtime part: TodoMVC's runtime is 9.6 KB gzipped, and the whole file 15.0 KB. A counter's whole file is 7.7 KB, inside F4's 10 KB budget (`docs/performance.md`).
+
+### F29: HTTP responses and transport errors (P4.1)
+- Match Viper's raw client. A completed response, including 404 or 500, is `Ok(http.ClientResponse)`. `?` propagates transport failures, not status codes. A caller can still read an unsuccessful response's headers and body. This supersedes P4.1's original non-2xx rule.
+- Status-to-error conversion belongs in higher-level API helpers (including the planned generated clients), not the transport. No change to native Viper.

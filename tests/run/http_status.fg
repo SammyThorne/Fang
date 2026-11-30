@@ -1,0 +1,23 @@
+# expect: 404 False {"message":"gone"}
+# expect: gone
+# expect: updated
+import http
+
+@derive(Json)
+struct Problem:
+    message: str
+
+def backend(method: str, path: str, body: str) -> tuple[int, str]:
+    if method == "PUT" and path == "/notes/1": return (200, body)
+    return (404, '{"message":"gone"}')
+
+def read_note() -> Result[str, http.ClientError]:
+    response = http.get("/missing")?
+    print(response.status, response.ok(), response.text().unwrap())
+    problem = http.decode_json[Problem](response)?
+    return problem.message
+
+def main():
+    http.mock(backend)
+    print(read_note().unwrap())
+    print(http.fetch("PUT", "/notes/1", "updated").unwrap().text().unwrap())

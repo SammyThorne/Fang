@@ -1206,19 +1206,38 @@ async function rt_sleep(/** @type {number} */ seconds) {
 
 const rt_clock_start = rt_now_ms();
 
+let rt_http_config = { cookie: "", header: "", base: "" };
+let rt_http_mock = null;
+
 /** One HTTP exchange, including reading the body. Keep each response's metadata,
  * bytes and failure together so concurrent requests cannot overwrite each other.
  * The standard library decides which statuses count as application errors.
  * @param {string} method @param {string} url @param {string} body
  * @param {[string, string][]} headers @param {number} timeoutMs */
 async function rt_http_exchange(method, url, body, headers, timeoutMs) {
+  // A panic in the mock is the test's own bug: it is not turned into a network error.
+  if (rt_http_mock) {
+    const [status, text] = await rt_http_mock(method.toUpperCase(), url, body);
+    return [status, text, [], ""];
+  }
   try {
-    const target = new URL(url, globalThis.location?.href);
+    const page = globalThis.location;
+    const { cookie, header, base } = rt_http_config;
+    const target = new URL(url, base ? new URL(base, page?.href) : page?.href);
     if (target.protocol !== "https:" && target.protocol !== "http:") {
       throw new Error("expected an HTTP or HTTPS URL");
     }
+    const fields = new Headers(headers);
+    let copied = false;
+    if (cookie && header && page?.origin === target.origin && ["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase())) {
+      const token = document.cookie.split(";").map((s) => s.trim()).find((s) => s.startsWith(cookie + "="));
+      if (token) {
+        fields.set(header, token.slice(cookie.length + 1));
+        copied = true;
+      }
+    }
     const response = await fetch(target, {
-      method, headers, credentials: "same-origin",
+      method, headers: fields, credentials: "same-origin", mode: copied ? "same-origin" : "cors",
       body: body === "" ? undefined : body,
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -3106,6 +3125,8 @@ const RT_EXTERNS = {
   },
   lrt_panic: (message, where) => rt_panic(message, where),
   lrt_http_exchange: rt_http_exchange,
+  lrt_http_configure: (cookie, header, base) => { rt_http_config = { cookie, header, base }; },
+  lrt_http_mock: (handler) => { rt_http_mock = handler; },
   lrt_time_sleep: (seconds) => rt_sleep(seconds),
   lrt_time_monotonic: () => (rt_now_ms() - rt_clock_start) / 1000,
   lrt_time_now: () => Date.now() / 1000,

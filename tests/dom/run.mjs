@@ -55,7 +55,13 @@ const work = mkdtempSync(join(tmpdir(), "dom-tests-"));
 
 // ---- a page server: /NAME.html and /NAME.js from the work directory
 const server = createServer((req, res) => {
-  const name = basename(new URL(req.url ?? "/", "http://x").pathname);
+  const path = new URL(req.url ?? "/", "http://x").pathname;
+  if (path === "/api/token-check") {
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.end(req.headers["x-test-token"] ?? "no token");
+    return;
+  }
+  const name = basename(path);
   try {
     const body = readFileSync(join(work, name));
     res.writeHead(200, { "content-type": name.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8" });

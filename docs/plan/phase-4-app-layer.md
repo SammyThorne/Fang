@@ -14,9 +14,9 @@ A multi-page app with routes, data from an HTTP API, shared session state, valid
 ## Tasks
 
 ### P4.1: Browser `http` client
-- `stdlib/http.lang` declares the same client functions and types as Viper's client side (`Request`, `Response`, `Error`, `get`, `fetch`, `decode_json[T]`) and implements them on `fetch` through externs into the runtime.
+- `stdlib/http.lang` declares Viper's client types (`ClientResponse`, `ClientError`) and functions (`get`, `fetch`, `decode_json[T]`) and implements them on Fetch through externs into the runtime.
 - Add `http.configure(csrf_cookie=..., csrf_header=..., base_url=...)` and `http.mock(...)` for tests.
-- Non-2xx responses become `Err(http.Error)` with the status and body. Network failures become `Err` too, never a panic.
+- A completed response, including non-2xx, is `Ok(ClientResponse)`; network failures are `Err(ClientError)`, never a panic. Higher-level API helpers decide which HTTP statuses to turn into errors (F29).
 - **Acceptance:** run tests against a local mock server, and a `tests/shared/` program that uses `http.get` compiles under both Viper and Fang.
 
 ### P4.2: `Resource[T, E]`

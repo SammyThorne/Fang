@@ -58,18 +58,14 @@ Newest first. One entry per finished or paused phase: date, phase, final commit,
 
 P4.1 has a waiting Fetch transport. It returns each exchange's status, headers
 and bytes together, including for non-2xx responses, and distinguishes failures
-to receive a complete response. No public browser `http` module yet. The
+to receive a complete response. The
 loopback-server tests in `runtime/test/http.test.js` exercise concurrent requests,
 binary data, disconnects and deadlines.
 
-**Decision needed before exposing `http.get` and `http.fetch`:** P4.1 specifies
-both Viper client compatibility and `Err` for non-2xx statuses. At the pinned
-Viper revision, `stdlib/http.lang` returns `Ok(ClientResponse)` for a completed
-404; only transport failures become `Err(ClientError)`. A shared `.vi` function
-using `?` and then checking `resp.status` would therefore take different paths.
-The options are to preserve Viper's response contract and have higher-level API
-helpers turn bad statuses into errors, or deliberately differ for browser calls
-and document that limit on shared code. Neither requires changing native Viper.
+**Resolved (F29):** the public `http` client matches Viper on HTTP status codes.
+Higher-level clients decide which statuses are errors. `tests/run/http_status.fg`
+uses `?` and still reads a 404 body, and `tests/shared/http_transport_error.vi`
+runs on both compilers. No change to native Viper.
 
 ### 2026-11-30: Phases 2–3 closeout
 

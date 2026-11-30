@@ -1,0 +1,13 @@
+# A panic in an `http.mock` handler is the test's own bug, not a network error.
+# expect: start
+# expect-exit: 101
+# expect-stderr: panic: no such page
+import http
+
+def backend(method: str, path: str, body: str) -> tuple[int, str]:
+    panic("no such page")
+
+def main():
+    http.mock(backend)
+    print("start")
+    print(http.get("/x").is_ok())

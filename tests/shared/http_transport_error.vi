@@ -1,0 +1,11 @@
+# expect: no response
+import http
+
+def status(url: str) -> Result[int, http.ClientError]:
+    response = http.get(url)?
+    return response.status
+
+def main():
+    match status("file:///not-an-http-url"):
+        case Ok(code): print(code)
+        case Err(_): print("no response")

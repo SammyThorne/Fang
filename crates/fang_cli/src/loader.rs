@@ -15,8 +15,11 @@ use std::path::{Path, PathBuf};
 
 /// The language's own standard library modules (`stdlib/` in this repository), found before
 /// Viper's.
-const STDLIB: &[(&str, &str)] =
-    &[("fang", include_str!("../../../stdlib/fang.lang")), ("fang.dom", include_str!("../../../stdlib/fang/dom.lang"))];
+const STDLIB: &[(&str, &str)] = &[
+    ("fang", include_str!("../../../stdlib/fang.lang")),
+    ("fang.dom", include_str!("../../../stdlib/fang/dom.lang")),
+    ("http", include_str!("../../../stdlib/http.lang")),
+];
 
 fn stdlib_source(name: &str) -> Option<(String, &'static str)> {
     if let Some((_, source)) = STDLIB.iter().find(|(n, _)| *n == name) {

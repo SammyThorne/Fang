@@ -1,0 +1,70 @@
+"""The browser HTTP client. A completed response is a value, even on a 404."""
+import datetime
+import json as jsonlib
+
+pub struct ClientError:
+    url: str
+    reason: str
+
+impl Error for ClientError:
+    def message(self) -> str:
+        return f"{self.url}: {self.reason}"
+
+    def status(self) -> int:
+        return 502
+
+pub struct ClientResponse:
+    status: int
+    body: bytes
+    priv headers: dict[str, str] = {}
+    priv url: str = ""
+
+impl ClientResponse:
+    def ok(self) -> bool:
+        return self.status >= 200 and self.status < 300
+
+    def header(self, name: str) -> str?:
+        return self.headers.get(name.lower())
+
+    def text(self) -> Result[str, ClientError]:
+        match self.body.decode():
+            case Some(text): return text
+            case None: return Err(ClientError(self.url, "the response body is not UTF-8 text"))
+
+    def json(self) -> Result[jsonlib.Value, ClientError]:
+        text = self.text()?
+        match jsonlib.parse(text):
+            case Ok(value): return value
+            case Err(error): return Err(ClientError(self.url, f"invalid JSON: {error.message()}"))
+
+pub def decode_json[T: FromJson](response: ClientResponse) -> Result[T, ClientError]:
+    text = response.text()?
+    match jsonlib.decode[T](text):
+        case Ok(value): return value
+        case Err(error): return Err(ClientError(response.url, f"invalid JSON: {error.message()}"))
+
+@extern("lrt_http_exchange")
+def exchange(method: str, url: str, body: str, headers: list[tuple[str, str]], timeout_ms: int) -> tuple[int, str, list[tuple[str, str]], str]
+
+@extern("lrt_http_configure")
+pub def configure(csrf_cookie: str = "", csrf_header: str = "", base_url: str = "")
+
+@extern("lrt_http_mock")
+pub def mock(handler: def(str, str, str) -> tuple[int, str])
+
+pub def fetch(method: str, url: str, body: str = "", headers: dict[str, str] = {}, timeout: datetime.Duration = datetime.seconds(30), connect_timeout: datetime.Duration? = None) -> Result[ClientResponse, ClientError]:
+    if connect_timeout is not None:
+        return Err(ClientError(url, "the browser does not expose a separate connection timeout"))
+    reply = exchange(method, url, body, headers.items(), timeout.milliseconds())
+    if reply[0] == 0:
+        return Err(ClientError(url, reply[3]))
+    fields: dict[str, str] = {}
+    for name, value in reply[2]:
+        fields[name] = value
+    return ClientResponse(reply[0], __bytes(reply[1]), fields, url)
+
+pub def get(url: str) -> Result[ClientResponse, ClientError]:
+    return fetch("GET", url)
+
+pub def post(url: str, body: str, content_type: str = "application/json") -> Result[ClientResponse, ClientError]:
+    return fetch("POST", url, body, {"Content-Type": content_type})

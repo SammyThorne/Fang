@@ -1,0 +1,23 @@
+# dom: eval (document.cookie = "csrf=abc==; Path=/", true) => true
+# dom: click button
+# dom: eval new Promise((r,j) => { const timer = setTimeout(() => j(Error("request timed out")), 5000); const done = () => { if (document.querySelector("output").textContent !== "") { clearTimeout(timer); ob.disconnect(); r(true); } }; const ob = new MutationObserver(done); ob.observe(document.querySelector("output"), {subtree:true, childList:true, characterData:true}); done(); }) => true
+# dom: expect output => 404 no token / 404 abc==
+from fang import mount
+import http
+
+@component
+struct Probe:
+    priv result: str = ""
+
+impl Probe:
+    def request(self):
+        a = http.get("token-check").unwrap()
+        b = http.post("token-check", "test").unwrap()
+        self.result = f"{a.status} {a.text().unwrap()} / {b.status} {b.text().unwrap()}"
+
+    def render(self) -> Html:
+        return f"<button on:click={self.request}>test</button><output>{self.result}</output>"
+
+def main():
+    http.configure(csrf_cookie="csrf", csrf_header="X-Test-Token", base_url="/api/")
+    mount("#app", Probe())
