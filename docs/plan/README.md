@@ -54,6 +54,21 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
+### 2026-11-30: Phase 7 nearly done, and P5.4
+
+**Done**
+- **P7.1** (`3cca40f`), **P7.2, P7.3 and P5.4** (`26dbdab`, F40, F41), **P7.4** (`05b943c`, F42), **P7.6** (`7fc1e9d`, F39), **P7.7** (`d0ab279`, F38), **P7.8** (`5bfb74a`).
+- **P7.5** (`9316066`, F43): the extensions, without the screenshot. The TextMate grammar was checked with VS Code's tokenizer library on all 97 `.fg` files, the Zed queries with tree-sitter, and the Zed extension with `cargo check` (native). Neither extension has run in its editor.
+- Viper `e2213f6` (`fang-dialect`), pushed and pinned: `analyze_in` and `html_names` for `Dialect::Fang`, and the prop's type for f-strings in props (`<Link to={f"..."}>` works). Viper's `make test` passes.
+- The spec's sample diagnostics are the compiler's own now.
+
+**Left before Phase 7 is done**
+- The screenshot of highlighting and completion in VS Code, under `editors/README.md`. VS Code is not installed, and running a downloaded one needs the user's permission.
+
+**Approved by the user, not done:** the codes W0904 to W0908 in Viper's `lang_diag`, for Phase 8's lints.
+
+**Next:** P5.5 needs nothing from Viper. P5.6 does, and needs an explanation and the user's approval first. Phase 8 waits for both phases.
+
 ### 2026-11-30: Phase 6 done (`f9f4937`), and P5.1's check
 
 **Build note.** Viper `7cfdd28` (`fang-dialect`) is pushed and pinned. The commits `24c1d4b` to `fa5ce9c` came before the new pin, so they build only with the local override.

@@ -1321,38 +1321,54 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
   <p>Errors name the rule, point at the code, and suggest a fix. Rules shared with Viper keep Viper's code. Fang-only codes follow Viper's ranges with an <code>F</code> prefix: <code>F01xx</code> syntax, <code>F02xx</code> names, <code>F03xx</code> types and rules, and <code>W09xx</code> for warnings.</p>
   <h4>A handler in StaticHtml</h4>
   <pre><code class="fg">def Like() -> StaticHtml:
-    return f"&lt;button on:click={like}>Like&lt;/button>"</code></pre>
+    return f"&lt;button on:click={like}>Like&lt;/button>"
+
+def like():
+    pass</code></pre>
   <pre class="err"><span class="h">error[F0302]: `StaticHtml` cannot contain event handlers (`on:click`)</span>
- --> like.fg:2:22
+ --> like.fg:2:12
   |
 2 |     return f"&lt;button on:click={like}>Like&lt;/button>"
-  |                      ^^^^^^^^ handler here
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not static
   |
   <span class="help">= help: change the return type to `Html`</span></pre>
   <h4>Waiting in render</h4>
-  <pre class="err"><span class="h">error[F0303]: `render` cannot wait: it calls `api.list_notes`, which waits</span>
- --> notes.fg:14:16
-   |
-14 |         ns = api.list_notes()
-   |              ^^^^^^^^^^^^^^^^ waits here
-   |
-   <span class="help">= help: load data with a `Resource`, or wait in a handler or in `mount`</span></pre>
+  <pre><code class="fg">import time
+
+@component
+struct Clock:
+    priv now: int = 0
+
+impl Clock:
+    def render(self) -> Html:
+        time.sleep(1.0)
+        return f"&lt;p>{self.now}&lt;/p>"</code></pre>
+  <pre class="err"><span class="h">error[F0303]: `render` cannot wait: it calls `time.sleep`, which waits</span>
+ --> clock.fg:9:9
+  |
+9 |         time.sleep(1.0)
+  |         ^^^^^^^^^^^^^^^ waits here
+  |
+  <span class="help">= help: load data with a `Resource`, or wait in a handler or in `mount`</span></pre>
   <h4>A condition that is not a bool</h4>
-  <pre class="err"><span class="h">error[E0317]: condition must be `bool`, found `list[Note]`</span>
- --> list.fg:9:35
+  <pre><code class="fg">def List(notes: list[str]) -> StaticHtml:
+    empty: StaticHtml? = f"&lt;li>None&lt;/li>" if notes else None
+    return f"&lt;ul>{empty}&lt;/ul>"</code></pre>
+  <pre class="err"><span class="h">error[E0317]: a condition must be a `bool`, found `list[str]`</span>
+ --> list.fg:2:46
   |
-9 |     {f"&lt;Empty />" if self.notes else None}
-  |                       ^^^^^^^^^^ `list[Note]`
+2 |     empty: StaticHtml? = f"&lt;li>None&lt;/li>" if notes else None
+  |                                              ^^^^^ has type `list[str]`
   |
-  <span class="help">= help: write `len(self.notes) == 0`</span></pre>
+  <span class="help">= help: values are not true or false by themselves; compare explicitly, for example `len(items) > 0`</span></pre>
   <div class="tbl"><table><thead><tr><th>Code</th><th>Rule</th></tr></thead><tbody>
     <tr><td><code>F0100</code></td><td>Tag not closed, closed in the wrong place, or bad nesting</td></tr>
     <tr><td><code>F0101</code></td><td>Bad attribute syntax: stray brace, duplicate attribute</td></tr>
     <tr><td><code>F0102</code></td><td>Bad CSS in a <code>css"""</code> literal or an imported stylesheet</td></tr>
     <tr><td><code>F0200</code></td><td>Unknown element or attribute</td></tr>
     <tr><td><code>F0201</code></td><td>Route path names a field that does not exist or is <code>priv</code></td></tr>
-    <tr><td><code>F0300</code></td><td>Missing, unknown or mistyped prop</td></tr>
-    <tr><td><code>F0301</code></td><td><code>priv</code> field passed as a prop</td></tr>
+    <tr><td><code>F0300</code></td><td>Value not allowed in markup. (A missing, unknown or mistyped prop is <code>E0316</code> or <code>E0300</code>)</td></tr>
+    <tr><td><code>F0301</code></td><td><code>priv</code> field set from markup</td></tr>
     <tr><td><code>F0302</code></td><td>Handler, binding or state read inside <code>StaticHtml</code></td></tr>
     <tr><td><code>F0303</code></td><td><code>render</code> (or a method it calls) waits</td></tr>
     <tr><td><code>F0304</code></td><td><code>render</code> writes state</td></tr>
