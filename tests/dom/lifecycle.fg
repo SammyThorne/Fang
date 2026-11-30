@@ -1,0 +1,126 @@
+# P3.8: mount runs children first, unmount parents first; a ref is set by `mount` and still set
+# in `unmount`; ErrorBoundary catches a panic in a handler or in rendering, unmounts that subtree
+# and shows its fallback; the rest keeps working.
+# dom: errors
+# dom: expect #tree => <div><span>a</span><b>g</b></div><span>b</span>
+# dom: click #hide
+# dom: expect #tree => 
+# dom: click #boom
+# dom: expect #dash => <p>Something broke: index 3 is out of range for a list of length 2</p>
+# dom: click #other
+# dom: expect #count => 1
+# dom: click #bad
+# dom: expect #shelf => <p>Shelf broke: index 5 is out of range for a list of length 2</p>
+# dom: expect #count => 1
+# dom: eval document.querySelector("#box") => null
+# expect: mount g
+# expect: mount a
+# expect: mount b
+# expect: mount dash
+# expect: mount shelf
+# expect: box: True
+# expect: mount app
+# expect: unmount a
+# expect: unmount g
+# expect: unmount b
+# expect: unmount dash
+# expect: unmount shelf
+# expect: box: True
+
+from fang import mount
+from fang.dom import Input
+
+@component
+struct Leaf:
+    name: str
+    children: list[Html] = []
+
+impl Leaf:
+    def mount(self):
+        print(f"mount {self.name}")
+
+    def unmount(self):
+        print(f"unmount {self.name}")
+
+    def render(self) -> Html:
+        return f"<span>{self.name}</span>{self.children}"
+
+@component
+struct Grand:
+    pass
+
+impl Grand:
+    def mount(self):
+        print("mount g")
+
+    def unmount(self):
+        print("unmount g")
+
+    def render(self) -> Html:
+        return f"<b>g</b>"
+
+@component
+struct Dash:
+    priv items: list[int] = [1, 2]
+
+impl Dash:
+    def mount(self):
+        print("mount dash")
+
+    def unmount(self):
+        print("unmount dash")
+
+    def boom(self):
+        print(f"{self.items[3]}")
+
+    def render(self) -> Html:
+        return f'<button id="boom" on:click={self.boom}>boom</button>'
+
+@component
+struct Shelf:
+    priv items: list[str] = ["x", "y"]
+    priv at: int = 0
+    priv box: Input? = None
+
+impl Shelf:
+    def mount(self):
+        print("mount shelf")
+        print(f"box: {self.box is not None}")
+
+    def unmount(self):
+        print("unmount shelf")
+        print(f"box: {self.box is not None}")
+
+    def bad(self):
+        self.at = 5
+
+    def render(self) -> Html:
+        return f'<input id="box" ref={self.box} /><p>{self.items[self.at]}</p><button id="bad" on:click={self.bad}>bad</button>'
+
+@component
+struct App:
+    priv show: bool = True
+    priv count: int = 0
+
+impl App:
+    def mount(self):
+        print("mount app")
+
+    def hide(self):
+        self.show = False
+
+    def other(self):
+        self.count += 1
+
+    def render(self) -> Html:
+        return f"""
+        <div id="tree">{f'<div><Leaf name="a"><Grand /></Leaf></div><Leaf name="b" />' if self.show else None}</div>
+        <button id="hide" on:click={self.hide}>hide</button>
+        <div id="dash"><ErrorBoundary fallback={lambda p: f"<p>Something broke: {p.message}</p>"}><Dash /></ErrorBoundary></div>
+        <div id="shelf"><ErrorBoundary fallback={lambda p: f"<p>Shelf broke: {p.message}</p>"}><Shelf /></ErrorBoundary></div>
+        <p id="count">{self.count}</p>
+        <button id="other" on:click={self.other}>other</button>
+        """
+
+def main():
+    mount("#app", App())

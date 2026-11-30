@@ -1,19 +1,25 @@
 error[F0306]: `bind:value` to a `int` needs `<input type="number">` or `type="range"`
-  --> tests/ui/markup_bindings.fg:11:32
+  --> tests/ui/markup_bindings.fg:16:32
    |
-11 |             <input bind:value={self.age} />
+16 |             <input bind:value={self.age} />
    |                                ^^^^^^^^ cannot bind this
 
 error[F0306]: `bind:checked` needs a `bool` field on a checkbox, found `str` on `<input>`
-  --> tests/ui/markup_bindings.fg:12:50
+  --> tests/ui/markup_bindings.fg:17:50
    |
-12 |             <input type="checkbox" bind:checked={self.name} />
+17 |             <input type="checkbox" bind:checked={self.name} />
    |                                                  ^^^^^^^^^ cannot bind this
 
 error[F0306]: `bind:value` works on `<input>`, `<textarea>` and `<select>`, not `<p>`
-  --> tests/ui/markup_bindings.fg:14:28
+  --> tests/ui/markup_bindings.fg:19:28
    |
-14 |             <p bind:value={self.name}></p>
+19 |             <p bind:value={self.name}></p>
    |                            ^^^^^^^^^ cannot bind this
 
-error: could not compile `tests/ui/markup_bindings.fg` due to 3 errors
+error[F0306]: `bind:group` needs a `str` field, or an enum without fields, on radio buttons, found `Shape` on `<input>`
+  --> tests/ui/markup_bindings.fg:20:57
+   |
+20 |             <input type="radio" value="Dot" bind:group={self.shape} />
+   |                                                         ^^^^^^^^^^ cannot bind this
+
+error: could not compile `tests/ui/markup_bindings.fg` due to 4 errors

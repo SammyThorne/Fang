@@ -1,8 +1,13 @@
+enum Shape:
+    Dot
+    Line(length: int)
+
 @component
 struct Form:
     priv name: str = ""
     priv age: int = 0
     priv ok: bool = False
+    priv shape: Shape = Shape.Dot
 
 impl Form:
     def render(self) -> Html:
@@ -12,6 +17,7 @@ impl Form:
             <input type="checkbox" bind:checked={self.name} />
             <input type="number" bind:value={self.age} />
             <p bind:value={self.name}></p>
+            <input type="radio" value="Dot" bind:group={self.shape} />
         </form>
         """
 

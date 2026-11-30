@@ -208,3 +208,15 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 ### F26: Two Fang-only relaxations in the shared checker (2026-11-29, Phase 3)
 - In the Fang dialect, a function value returning nothing binds a generic result type to `None` (so `on:click={lambda: self.save()}` infers `__h_on0[None]`), and a conditional's branches may convert to a trait object (`banner: Html? = f"<p>..</p>" if c else None`). Both are behind `Dialect::Fang` to keep Viper unchanged, though both look like fixes Viper could take.
 - `lang_syntax::lex_with_lambda_holes` lets an f-string hole start with `lambda` without parentheses. Fang's loader lexes with it; Viper's lexer is unchanged.
+
+## F27. Phase 3 behaviour the spec left open
+
+**Status.** Decided while executing Phase 3 (2026-11-29).
+
+- **`Err("text")` is an `Error` in Fang.** The spec writes it throughout, and Viper asks for a type implementing `Error`. In the Fang dialect a `str` given to `Err` where the error type is `Error` becomes the prelude's `__TextError`, whose `message()` is the text.
+- **A `str` used as `Html` is a text node**, as in a markup hole, so the struct form takes text children (`Li(children=[text])`).
+- **Fields do not narrow** (Viper's D37). The spec's lifecycle example now copies `self.box` to a local before checking it. Narrowing `self.field` in Fang would reverse D37; it is left for the user to decide.
+- **The app root is a boundary.** A panic no `ErrorBoundary` catches replaces the app with `<p role="alert" class="fang-panic">Something went wrong.</p>`. Every caught panic is logged as `main` would print it.
+- **Refs** are set before `mount`, still set in `unmount`, and `None` once the element is gone.
+- **Moves keep focus:** keyed moves use `moveBefore` where the browser has it, and otherwise focus the moved element again.
+- **`fang.dom` is generated** by `scripts/gen-dom.mjs` from the compiler's HTML data. `<html>` is `HtmlElement`, since `Html` is the trait.

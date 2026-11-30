@@ -1,0 +1,103 @@
+# P3.8: the spec's sign-up form (bind:value for text and numbers, bind:checked, submit), plus
+# bind:group (str and enum), <select>, bind:files, and writes to a field updating the input.
+# dom: eval document.querySelector("[name=age]").value => "18"
+# dom: submit form
+# dom: expect [role=alert] => Enter an email address
+# dom: input [name=email] ada@example.com
+# dom: input [name=age] 12
+# dom: submit form
+# dom: expect [role=alert] => You must be 13 or older
+# dom: input [name=age] 4x
+# dom: expect #age => 12
+# dom: input [name=age] 30
+# dom: click [name=news]
+# dom: submit form
+# dom: eval document.querySelector("[role=alert]") => null
+# dom: click #reset
+# dom: eval [document.querySelector("[name=email]").value, document.querySelector("[name=age]").value, document.querySelector("[name=news]").checked] => ["","18",false]
+# dom: click [value=large]
+# dom: expect #size => large
+# dom: click [value=Dark]
+# dom: expect #theme => dark
+# dom: click #light
+# dom: eval document.querySelector("[value=Light]").checked => true
+# dom: change select b
+# dom: expect #pick => b
+# dom: eval (() => { const dt = new DataTransfer(); dt.items.add(new File(["hello"], "a.txt", { type: "text/plain" })); const e = document.querySelector("[type=file]"); e.files = dt.files; e.dispatchEvent(new Event("change", { bubbles: true })); return 0; })() => 0
+# dom: expect #files => a.txt 5 text/plain
+# expect: signed up ada@example.com 30 True
+
+from fang import mount
+from fang.dom import File
+
+struct SignUp:
+    email: str = ""
+    age: int = 18
+    news: bool = False
+
+impl SignUp:
+    def check(self) -> Result[SignUp]:
+        if "@" not in self.email: return Err("Enter an email address")
+        if self.age < 13: return Err("You must be 13 or older")
+        return self
+
+enum Theme:
+    Light
+    Dark
+
+@component
+struct SignUpForm:
+    priv form: SignUp = SignUp()
+    priv error: str? = None
+    priv size: str = "small"
+    priv theme: Theme = Theme.Light
+    priv pick: str = "a"
+    priv files: list[File] = []
+
+impl SignUpForm:
+    def submit(self):
+        match self.form.check():
+            case Err(e): self.error = e.message()
+            case Ok(f):
+                self.error = None
+                print(f"signed up {f.email} {f.age} {f.news}")
+
+    def reset(self):
+        self.form = SignUp()
+
+    def light(self):
+        self.theme = Theme.Light
+
+    def theme_name(self) -> str:
+        match self.theme:
+            case Light: return "light"
+            case Dark: return "dark"
+
+    def render(self) -> Html:
+        return f"""
+        <div>
+        <form on:submit={self.submit}>
+            <label>Email <input type="email" name="email" bind:value={self.form.email} /></label>
+            <label>Age <input type="number" name="age" bind:value={self.form.age} /></label>
+            <label><input type="checkbox" name="news" bind:checked={self.form.news} /> Send news</label>
+            {f"<p role=\"alert\">{self.error}</p>" if self.error is not None else None}
+            <button type="submit">Create account</button>
+        </form>
+        <p id="age">{self.form.age}</p>
+        <button id="reset" on:click={self.reset}>reset</button>
+        <input type="radio" value="small" bind:group={self.size} />
+        <input type="radio" value="large" bind:group={self.size} />
+        <p id="size">{self.size}</p>
+        <input type="radio" value="Light" bind:group={self.theme} />
+        <input type="radio" value="Dark" bind:group={self.theme} />
+        <p id="theme">{self.theme_name()}</p>
+        <button id="light" on:click={self.light}>light</button>
+        <select bind:value={self.pick}><option value="a">A</option><option value="b">B</option></select>
+        <p id="pick">{self.pick}</p>
+        <input type="file" bind:files={self.files} />
+        <p id="files">{" ".join([f"{f.name} {f.size} {f.type}" for f in self.files])}</p>
+        </div>
+        """
+
+def main():
+    mount("#app", SignUpForm())

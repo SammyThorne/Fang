@@ -1,0 +1,20 @@
+# P3.8: with no ErrorBoundary, a panic leaves a plain message in the app root, and is logged.
+# dom: errors
+# dom: click button
+# dom: expect #app => <p role="alert" class="fang-panic">Something went wrong.</p>
+
+from fang import mount
+
+@component
+struct App:
+    priv items: list[int] = []
+
+impl App:
+    def boom(self):
+        print(f"{self.items[0]}")
+
+    def render(self) -> Html:
+        return f"<button on:click={self.boom}>boom</button>"
+
+def main():
+    mount("#app", App())

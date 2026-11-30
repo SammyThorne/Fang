@@ -1,0 +1,23 @@
+# The spec's errors example: in Fang, `Err("message")` makes an `Error` whose message is the text.
+# expect: error: quantity must be positive, got 0
+# expect: 4
+# expect: Enter an email address
+
+def parse_qty(text: str) -> Result[int]:
+    n = int.parse(text)?
+    if n <= 0:
+        return Err(f"quantity must be positive, got {n}")
+    return n                    # wrapped in Ok
+
+def check(email: str) -> Result[str]:
+    if "@" not in email: return Err("Enter an email address")
+    return email
+
+def main():
+    match parse_qty("0"):
+        case Ok(n): print(n)
+        case Err(e): print(f"error: {e}")
+    print(parse_qty("4").unwrap_or(0))
+    match check("ada"):
+        case Ok(email): print(email)
+        case Err(problem): print(problem.message())

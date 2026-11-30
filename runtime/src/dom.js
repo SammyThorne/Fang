@@ -279,6 +279,10 @@ function rt_b_dispose(b) {
   switch (b.k) {
     case "el":
       if (b.effs) for (const e of b.effs) rt_dispose(e);
+      if (b.ref) {
+        RT_SETTING = null;
+        b.ref();
+      }
       for (const k of b.kids) rt_b_dispose(k);
       break;
     case "frag":
@@ -364,6 +368,9 @@ function rt_b_fail(bd, e) {
     return;
   }
   const message = e instanceof RtPanic ? e.message : String(e && e.message ? e.message : e);
+  // Logged as `main` would report it, then the boundary shows its fallback.
+  if (e instanceof RtPanic) rt_ewrite("panic: " + e.message + "\n" + (e.where ? "  --> " + e.where + "\n" : ""));
+  else console.error(e);
   queueMicrotask(() => {
     if (bd.dead || bd.failed) return;
     bd.failed = true;
@@ -649,7 +656,7 @@ function rt_b_bind(b, el, bind) {
       el.checked = !!v;
       if (first) v ? el.setAttribute("checked", "") : el.removeAttribute("checked");
     } else if (prop === "group") {
-      el.checked = v === el.value;
+      el.checked = (td.k === "enum" ? td.variants[v.t][0] : v) === el.value;
     }
     first = false;
   });
@@ -671,7 +678,13 @@ function rt_b_bind(b, el, bind) {
   } else if (prop === "checked") {
     el.addEventListener("change", () => set(el.checked));
   } else if (prop === "group") {
-    el.addEventListener("change", () => el.checked && set(el.value));
+    el.addEventListener("change", () => {
+      if (!el.checked) return;
+      if (td.k !== "enum") return set(el.value);
+      // An enum: the variant the radio's value names (a value naming none is ignored).
+      const t = td.variants.findIndex((/** @type {any[]} */ v) => v[0] === el.value);
+      if (t >= 0) set({ t, f: [] });
+    });
   } else if (prop === "files") {
     el.addEventListener("change", () => set(rt_dom_conv(el.files, td)));
   }
@@ -1035,20 +1048,32 @@ const RT_MARKUP_EXTERNS = {
 /** Put an app in an element, replacing what it held. @param {Element} target @param {any} node */
 function rt_mount_in(target, node) {
   target.replaceChildren();
+  // The app root is a boundary too: a panic nothing else catches shows a plain message.
+  const root = { k: "boundary", fb: rt_root_fallback, cur: /** @type {any} */ (null), bd: null, dead: false, failed: false };
   const savedRoot = RT_ROOT;
   const savedMounted = RT_MOUNTED;
+  const savedBd = RT_BOUNDARY;
   RT_ROOT = target;
   RT_MOUNTED = [];
-  let block;
+  RT_BOUNDARY = root;
   try {
-    block = rt_untrack(() => rt_batch(() => rt_b_make(node, target, null)));
+    root.cur = rt_untrack(() => rt_batch(() => rt_b_make(node, target, null)));
+  } catch (e) {
+    root.cur = rt_b_make({ h: "text", text: "" }, target, null);
+    rt_b_fail(root, e);
   } finally {
     const mounted = RT_MOUNTED;
     RT_ROOT = savedRoot;
     RT_MOUNTED = savedMounted;
+    RT_BOUNDARY = savedBd;
     rt_b_mount_all(/** @type {any[]} */ (mounted));
   }
-  return block;
+  return root;
+}
+
+/** What the app root shows after a panic no `ErrorBoundary` caught. @returns {any} */
+function rt_root_fallback() {
+  return { h: "el", tag: "p", attrs: ["role", "alert", "class", "fang-panic"], kids: [{ h: "text", text: "Something went wrong." }] };
 }
 
 Object.assign(RT_EXTERNS, RT_MARKUP_EXTERNS);

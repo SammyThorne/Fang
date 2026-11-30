@@ -512,6 +512,7 @@ def main():
   <ul class="points">
     <li><b>An ignored <code>Result</code> does not compile</b> (E0322). Discard on purpose with <code>_ = f()</code>.</li>
     <li><b>Panics are for bugs:</b> out-of-range index, missing dict key, <code>unwrap()</code> on <code>None</code>, failed <code>assert</code>. In the browser a panic unmounts the nearest <a href="#error-boundaries"><code>ErrorBoundary</code></a> subtree and logs a backtrace.</li>
+    <li><b><code>Err("text")</code> is an <code>Error</code></b> whose <code>message()</code> is the text, for a <code>Result[T]</code>. (Viper asks for a type that implements <code>Error</code>.)</li>
     <li><b>Make your own errors</b> with <code>impl Error for MyError:</code> and <code>def message(self) -> str</code>.</li>
   </ul>
 </section>
@@ -802,7 +803,7 @@ impl Cart:
 """</code></pre>
   <ul class="points">
     <li><b>A comprehension in a hole renders a list.</b> Filters (<code>if</code>) work as in Python.</li>
-    <li><b><code>key=</code> on the top element makes it keyed.</b> When items move, their DOM nodes and component state move with them. The key must be <code>Eq + Hash</code>.</li>
+    <li><b><code>key=</code> on the top element makes it keyed.</b> When items move, their DOM nodes, component state and focus move with them. The key must be <code>Eq + Hash</code>.</li>
     <li><b>Without a key,</b> items are matched by position, which is fine for lists that only grow at the end. The compiler warns (W0902) when the list is sorted or filtered from state.</li>
     <li><b>Empty lists render nothing.</b> Show a message with <code>{f"&lt;p&gt;None&lt;/p&gt;" if len(xs) == 0 else None}</code>.</li>
   </ul>
@@ -831,7 +832,7 @@ struct SignUpForm:
 impl SignUpForm:
     def submit(self):
         match self.form.check():
-            case Err(e): self.error = e
+            case Err(e): self.error = e.message()
             case Ok(f): self.error = None; _ = api.sign_up(f)
 
     def render(self) -> Html:
@@ -848,7 +849,7 @@ impl SignUpForm:
     <tr><td><code>bind:value</code></td><td><code>str</code></td><td>text inputs, <code>textarea</code>, <code>select</code></td></tr>
     <tr><td><code>bind:value</code></td><td><code>int</code>, <code>float</code></td><td><code>type="number"</code>, <code>type="range"</code>; invalid text keeps the old value</td></tr>
     <tr><td><code>bind:checked</code></td><td><code>bool</code></td><td>checkbox</td></tr>
-    <tr><td><code>bind:group</code></td><td><code>str</code> or an enum</td><td>radio buttons sharing a field</td></tr>
+    <tr><td><code>bind:group</code></td><td><code>str</code> or an enum without fields</td><td>radio buttons sharing a field; each <code>value</code> is a string or a variant's name</td></tr>
     <tr><td><code>bind:files</code></td><td><code>list[dom.File]</code></td><td><code>type="file"</code></td></tr>
   </tbody></table></div>
   <div class="note"><b>Validate once, on both sides</b><p>If <code>SignUp</code> and <code>check</code> live in a shared <code>.vi</code> file, your Viper server runs the exact same validation. See <a href="#shared-types">Shared types</a>.</p></div>
@@ -899,9 +900,9 @@ impl Search:
   <div class="tbl"><table><thead><tr><th>Method</th><th>Runs</th></tr></thead><tbody>
     <tr><td><code>render(self)</code></td><td>Once, to build the DOM</td></tr>
     <tr><td><code>mount(self)</code></td><td>Once, after the DOM is in the page and refs are set</td></tr>
-    <tr><td><code>unmount(self)</code></td><td>Once, before removal; stop timers and subscriptions here</td></tr>
+    <tr><td><code>unmount(self)</code></td><td>Once, before removal; stop timers and subscriptions here. Refs are still set.</td></tr>
   </tbody></table></div>
-  <p><code>ref={self.field}</code> needs a field of type <code>dom.X?</code> matching the element. It is <code>None</code> until <code>mount</code>. As with any optional field, copy it to a local to check it: <code>if self.box is not None</code> does not make <code>self.box</code> an <code>Input</code>, since other code could change the field (Viper's D37).</p>
+  <p><code>ref={self.field}</code> needs a field of type <code>dom.X?</code> matching the element. It is <code>None</code> until <code>mount</code>. Children mount before their parents, and parents unmount before their children. The field goes back to <code>None</code> once the element is removed. As with any optional field, copy it to a local to check it: <code>if self.box is not None</code> does not make <code>self.box</code> an <code>Input</code>, since other code could change the field (Viper's D37).</p>
 </section>
 
 <!-- ============ BUILDING APPS ============ -->
@@ -1036,7 +1037,10 @@ def main():
     &lt;Dashboard />
 &lt;/ErrorBoundary>
 """</code></pre>
-  <p>A panic inside <code>Dashboard</code> (a bad index, an <code>unwrap()</code> on <code>None</code>) removes that subtree and shows the fallback. The rest of the page keeps working. Without a boundary, the app root shows a plain error message. Expected failures should be <code>Result</code> values, not panics.</p>
+  <p>A panic inside <code>Dashboard</code> (a bad index, an <code>unwrap()</code> on <code>None</code>) removes that subtree and shows the fallback. The rest of the page keeps working. Without a boundary, the app root shows a plain error message, <code>&lt;p role="alert" class="fang-panic"&gt;Something went wrong.&lt;/p&gt;</code>. Either way the panic is logged to the console, as <code>main</code> would print it. Expected failures should be <code>Result</code> values, not panics.</p>
+  <ul class="points">
+    <li><b>Boundaries catch panics in rendering, in handlers and in <code>mount</code>/<code>unmount</code></b> of the components inside them. The subtree's components run <code>unmount</code> as it is removed.</li>
+  </ul>
 </section>
 
 <!-- ============ BACKENDS ============ -->
