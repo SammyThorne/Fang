@@ -1206,6 +1206,29 @@ async function rt_sleep(/** @type {number} */ seconds) {
 
 const rt_clock_start = rt_now_ms();
 
+/** One HTTP exchange, including reading the body. Keep each response's metadata,
+ * bytes and failure together so concurrent requests cannot overwrite each other.
+ * The standard library decides which statuses count as application errors.
+ * @param {string} method @param {string} url @param {string} body
+ * @param {[string, string][]} headers @param {number} timeoutMs */
+async function rt_http_exchange(method, url, body, headers, timeoutMs) {
+  try {
+    const target = new URL(url, globalThis.location?.href);
+    if (target.protocol !== "https:" && target.protocol !== "http:") {
+      throw new Error("expected an HTTP or HTTPS URL");
+    }
+    const response = await fetch(target, {
+      method, headers, credentials: "same-origin",
+      body: body === "" ? undefined : body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return [response.status, rt_from_utf8(bytes), Array.from(response.headers.entries()), ""];
+  } catch (error) {
+    return [0, "", [], error instanceof Error ? error.message : String(error)];
+  }
+}
+
 /* ------------------------------------------------------------------ JSON (P1.10)
  * Ported from Viper's `lang_rt/src/json.rs` and `lang_codegen/src/json.rs`, so that encoded
  * text and decoding errors match Viper's exactly. Decoding reads the text once, straight into
@@ -3082,6 +3105,7 @@ const RT_EXTERNS = {
     return message;
   },
   lrt_panic: (message, where) => rt_panic(message, where),
+  lrt_http_exchange: rt_http_exchange,
   lrt_time_sleep: (seconds) => rt_sleep(seconds),
   lrt_time_monotonic: () => (rt_now_ms() - rt_clock_start) / 1000,
   lrt_time_now: () => Date.now() / 1000,
@@ -3113,5 +3137,5 @@ function rt_extern(symbol, args) {
 export {
   RtPanic, RtDict, RT_T, rt_panic, rt_float_repr, rt_fmt_int, rt_fmt_float, rt_fmt_str, rt_disp, rt_repr,
   rt_eq, rt_cmp, rt_key, rt_slen, rt_sslice, rt_sfind, rt_mod, rt_floordiv, rt_fixed, rt_scientific, rt_str_repr,
-  RtJsonReader, rt_json_read, RT_FAIL,
+  RtJsonReader, rt_json_read, RT_FAIL, rt_http_exchange,
 };

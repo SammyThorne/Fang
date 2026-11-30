@@ -54,6 +54,23 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
+### 2026-11-30: Phase 4 started — HTTP client contract
+
+P4.1 has a waiting Fetch transport. It returns each exchange's status, headers
+and bytes together, including for non-2xx responses, and distinguishes failures
+to receive a complete response. No public browser `http` module yet. The
+loopback-server tests in `runtime/test/http.test.js` exercise concurrent requests,
+binary data, disconnects and deadlines.
+
+**Decision needed before exposing `http.get` and `http.fetch`:** P4.1 specifies
+both Viper client compatibility and `Err` for non-2xx statuses. At the pinned
+Viper revision, `stdlib/http.lang` returns `Ok(ClientResponse)` for a completed
+404; only transport failures become `Err(ClientError)`. A shared `.vi` function
+using `?` and then checking `resp.status` would therefore take different paths.
+The options are to preserve Viper's response contract and have higher-level API
+helpers turn bad statuses into errors, or deliberately differ for browser calls
+and document that limit on shared code. Neither requires changing native Viper.
+
 ### 2026-11-30: Phases 2–3 closeout
 
 `cargo test --locked --offline -p fang_cli --test dom` at `79b3e96`, with local Viper

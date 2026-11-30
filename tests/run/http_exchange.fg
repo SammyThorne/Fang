@@ -1,0 +1,12 @@
+# The transport waits even when the URL is rejected before a request is sent.
+# Reading the result in a caller checks suspension inference through the extern.
+# expect: 0 expected an HTTP or HTTPS URL
+@extern("lrt_http_exchange")
+def exchange(method: str, url: str, body: str, headers: list[tuple[str, str]], timeout_ms: int) -> tuple[int, str, list[tuple[str, str]], str]
+
+def check_url(url: str) -> str:
+    result = exchange("GET", url, "", [], 5000)
+    return f"{result[0]} {result[3]}"
+
+def main():
+    print(check_url("file:///unsupported"))
