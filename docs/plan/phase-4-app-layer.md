@@ -68,10 +68,24 @@ A multi-page app with routes, data from an HTTP API, shared session state, valid
 
 ## Exit criteria
 
-- [ ] Every task's acceptance line holds.
-- [ ] The spec sections at the top match the implementation.
-- [ ] `examples/notes` works end to end.
+- [x] Every task's acceptance line holds.
+- [x] The spec sections at the top match the implementation.
+- [x] `examples/notes` works end to end.
 
 ## Out of scope
 
 Real backends, OpenAPI, server rendering (Phase 5); the dev server (Phase 7). Use `fang build` plus a static server for Playwright until Phase 7 lands.
+
+## Closeout evidence
+
+"Playwright tests" are `tests/dom` cases in the installed Chromium (F25).
+
+| Task | Checked by |
+|---|---|
+| P4.1 | `tests/run/http_status.fg`, `tests/shared/http_transport_error.vi`, `runtime/test/http.test.js` |
+| P4.2, P4.3 | `tests/dom` resource and store cases |
+| P4.4 | `tests/ui/route_field.fg`, `route_types.fg`, `route_declaration.fg`; unit tests in Viper's `lang_sema` |
+| P4.5 | `tests/dom/router.fg`, `tests/ui/route_dead_link.fg` |
+| P4.6 | `tests/dom` sign-up form, `tests/shared/signup_check.vi` |
+| P4.7 | `tests/dom/styles.fg`, `tests/ui/css_*.fg` |
+| P4.8 | `examples/notes/test.dom` |

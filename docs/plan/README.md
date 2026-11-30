@@ -18,7 +18,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | done (see the handoff log, 2026-11-29) |
 | [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | done (`a21cd7e`, upstream pin `79c1dff`) |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | done (`79c1dff`) |
-| [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | in progress (Delta, 2026-11-30) |
+| [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | done (`d198bcd`, upstream pin `a1eaa93`) |
 | [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | not started |
 | [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | not started |
 | [7](phase-7-tooling.md) | Dev server, LSP, formatter, test runner | 2 (parts need 3/4) | M | not started |
@@ -54,6 +54,36 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
+### 2026-11-30: Phase 4 done
+
+**Done:** `@route` checking, the router and its chunks, styles and the notes example
+(F31, F32). The [acceptance evidence](phase-4-app-layer.md#closeout-evidence) maps each
+task to its checks. Without a local override, the locked workspace tests, Clippy and 17
+runtime tests pass, as do all 24 DOM cases in debug and release. Viper's full `make test`
+passed (274 tests).
+
+**Upstream:** Viper's `fang-dialect` has `css` literals, `import "./x.css"` and `@route`
+behind the Fang dialect (`a1eaa93`). `@http` routes and `@route` share their parameter
+binding; Viper's error goldens and HTTP tests are unchanged. The manifest and lockfile pin
+that commit.
+
+**Deviations**
+- `Link` is imported from `fang.router` instead of being in scope everywhere.
+- The compiler writes route chunks itself; Vite is not involved (F32).
+
+**What the next agent should know**
+- **Budget:** TodoMVC's runtime is 9,987 of 10,000 bytes gzipped. Anything added to the
+  runtime must be shaken out of programs that don't use it, or something else must shrink.
+- **f-strings in `to=`:** an inline f-string given to a component's `str` field
+  (`<Link to={f"/notes/{id}"}>`) is `E0300` (typed `Html`), and with the quotes of the
+  f-string around it, `E0003`. Use a local. The first looks like a front-end bug that Phase
+  5 or 7 should raise with the user; the approved Viper change did not cover it.
+- **The checker's W0004** doesn't know component tags (F32); Fang's CLI filters it. A fix
+  upstream would let that filter go.
+- `fang run` and `--emit=js` give one file, without chunks or CSS. The dev server (P7) needs
+  the split output of `fang build -o`.
+- `[npm]` in `#modules` belongs to Phase 6 and is marked planned in the spec.
+
 ### 2026-11-30: Phase 4 paused — P4.1, P4.2, P4.3 and P4.6 done
 
 **Done:** the browser HTTP client, resources, stores and forms (F29, F30). The
@@ -66,14 +96,14 @@ is fixed.
 (F28), up from 9,825. Router and style runtime code must be left out of programs that
 don't use it.
 
-**Waiting on the user:** three things don't parse or check at the pinned Viper revision,
+**Resolved (see the entry above):** the user approved the Viper change. Three things didn't parse or check at the Viper revision pinned then,
 and F3 puts them in the shared front end:
 - `css"""` literals: `E0100`
 - `import "./x.css"`: `E0100`
 - `@route`: `E0330`
 
 The parser changes must be behind `Dialect::Fang`. `style:prop` and `style:--var` already
-compile. Until the change is approved, P4.4, P4.5, P4.7 and P4.8 can't be completed.
+compile.
 
 ### 2026-11-30: Phase 4 started — HTTP client contract
 
