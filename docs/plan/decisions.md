@@ -290,3 +290,10 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **`toml =0.9.8`** reads the project file. `chart.js = "4.4.1"` is a dotted key to TOML; nested tables are joined again.
 - **`FANG_NPM`** names npm, as `FANG_NODE` names Node.js.
 - **The Playwright test** of P6.3 is `tests/dom/npm/`, run by the DOM runner in Chromium as the others are.
+
+### F37: `bind` (P6.4)
+- **The script** is `tools/bind/bind.mjs`, inside the compiler. **TypeScript `5.9.3`** reads the types. It, and an `@types` package where needed, are installed with `--no-save`: tools, not the project's packages. The script only reads `.d.ts` files; no package code runs.
+- **What is drafted.** Interfaces with only properties are structs; classes, and interfaces with methods, are `@extern` structs. Members of `export =` are `default.name`, since Node.js gives CommonJS packages no other reliable name. The first overload that can be declared is taken, and of a union in an argument the first member; a union in a result is left out. A function that gives a promise is declared without a result.
+- **Edits needed** for canvas-confetti 1.9.4 and dayjs 1.11.18: none to compile, which `crates/fang_cli/tests/bind.rs` checks. To use more of them, by hand:
+  - canvas-confetti: `particle_count: int?` and `ticks: int?`; `shapes: list[str]?` for the named shapes; `create`, whose result is a function with members, as an `@extern` struct with the methods wanted.
+  - dayjs: `int` results of `year()`, `month()` and the like; their setters as `def set_year(self, value: int) -> Dayjs` with `@extern(name="year")`; `dayjs` from a number as a second `def`.

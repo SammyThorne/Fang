@@ -32,12 +32,12 @@ fn read(source: &str) -> Result<String, String> {
 }
 
 /// Where a module's file is: in `src/`, if there is such a folder.
-fn module_path(module: &str) -> PathBuf {
+pub fn module_path(module: &str) -> PathBuf {
     let relative: PathBuf = module.split('.').collect::<PathBuf>().with_extension(SOURCE_EXTENSION);
     if Path::new("src").is_dir() { Path::new("src").join(relative) } else { relative }
 }
 
-fn is_module(name: &str) -> bool {
+pub fn is_module(name: &str) -> bool {
     name.split('.').all(|part| {
         part.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
             && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')

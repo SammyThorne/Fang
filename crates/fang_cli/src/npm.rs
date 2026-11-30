@@ -26,6 +26,8 @@ pub fn file_url(path: &Path) -> String {
 
 /// The version that projects get, next to their own packages.
 const VITE: &str = "6.4.3";
+/// The module with the element and event structs.
+pub const DOM: &str = include_str!("../../../stdlib/fang/dom.lang");
 const BUNDLE: &str = include_str!("npm_bundle.mjs");
 /// The member of `package.json` that lists the packages taken from the project file.
 const OWNED: &str = "//npm";
@@ -70,7 +72,7 @@ fn packages(text: &str) -> Result<BTreeMap<String, String>, String> {
 }
 
 /// Names go into paths.
-fn is_package(name: &str) -> bool {
+pub fn is_package(name: &str) -> bool {
     let part = |p: &str| {
         !p.is_empty()
             && !p.starts_with('.')
@@ -156,11 +158,18 @@ impl Project {
         if fs::read_to_string(&stamp).is_ok_and(|s| s == state()) {
             return Ok(());
         }
-        // Packages' own scripts do not run: nothing here needs them, and they can do anything.
+        self.npm(&[])?;
+        write(&stamp, &state())
+    }
+
+    /// `npm install` in the project. Packages' own scripts do not run: nothing here needs them,
+    /// and they can do anything.
+    pub fn npm(&self, args: &[&str]) -> Result<(), Failure> {
         let npm = std::env::var_os(env_var("NPM"));
         let npm = npm.unwrap_or_else(|| if cfg!(windows) { "npm.cmd".into() } else { "npm".into() });
         let output = Command::new(npm)
             .args(["install", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"])
+            .args(args)
             .current_dir(&self.root)
             .output()
             .map_err(|e| fail(format!("cannot start npm (set {} to its path): {e}", env_var("NPM"))))?;
@@ -168,7 +177,7 @@ impl Project {
             let text = [output.stderr, output.stdout].concat();
             return Err(fail(format!("npm install failed\n{}", String::from_utf8_lossy(&text).trim_end())));
         }
-        write(&stamp, &state())
+        Ok(())
     }
 }
 

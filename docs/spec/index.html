@@ -1278,8 +1278,9 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <tr><td><code>Result[T]</code></td><td>returned only: <code>Err</code> has what was thrown</td></tr>
   </tbody></table></div>
   <p>Anything else, such as a <code>set</code>, an enum or a type parameter, is <code>F0307</code>. Lists, dicts and structs are copied, so a change that JavaScript makes to its copy is not seen.</p>
+  <p>A draft compiles as it is, and is a start. TypeScript has one number type, so every number is <code>float</code>: change those that are counts to <code>int</code>. An argument that takes several types is declared with the first that Fang has, and a <code># TODO</code> names the others; to pass one of those, write a second <code>def</code> with its own <code>@extern</code>. What cannot be declared, such as generics, promises, functions with any number of arguments, and values that are not functions, is a <code># TODO</code> with the reason.</p>
   <ul class="points">
-    <li><b><code>fang bind &lt;package&gt;</code></b> <em>(planned)</em> drafts these declarations from a package's TypeScript types.</li>
+    <li><b><code>fang bind &lt;package&gt;</code></b> drafts these declarations from a package's TypeScript types, or from its <code>@types</code> package. The package is one in <code>[npm]</code>. <code>fang bind canvas-confetti</code> writes <code>src/canvas_confetti.fg</code>, or the module that <code>--module</code> names, and never writes over a file.</li>
   </ul>
 </section>
 
@@ -1297,6 +1298,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <tr><td><code>fang test [paths] [--filter text]</code></td><td>Run <code>@test</code> functions</td></tr>
     <tr><td><code>fang fmt [--check]</code></td><td>Format code, using Viper's style</td></tr>
     <tr><td><code>fang api import &lt;url|file&gt; [--module api] [--watch]</code></td><td>Generate a typed API client</td></tr>
+    <tr><td><code>fang bind &lt;package&gt; [--module name]</code></td><td>Draft declarations for a JavaScript package</td></tr>
     <tr><td><code>fang explain F0303</code></td><td>Explain an error code</td></tr>
     <tr><td><code>fang lsp</code></td><td>Language server for editors</td></tr>
     <tr><td><code>fang build --emit=tokens|ast|hir|js</code></td><td>Show a compiler stage</td></tr>
@@ -1462,7 +1464,7 @@ Store(S()) / use[S]()                   # shared state
 
 <section id="status">
   <h2>Spec status</h2>
-  <p>This is draft v0. The compiler builds and runs core programs, typed markup, reactive components, routing, data loading, shared state, forms and styles. Backend integrations, npm interop and developer tools described here are planned. See <code>docs/plan/README.md</code> for implementation and validation status.</p>
+  <p>This is draft v0. The compiler builds and runs core programs, typed markup, reactive components, routing, data loading, shared state, forms and styles. Npm interop and API clients work too. Server rendering and developer tools described here are planned. See <code>docs/plan/README.md</code> for implementation and validation status.</p>
   <div class="tbl"><table><thead><tr><th>Phase</th><th>Covers sections</th></tr></thead><tbody>
     <tr><td>0. Foundations</td><td>Workspace, shared front end, test harnesses</td></tr>
     <tr><td>1. Language to JavaScript</td><td>The language, Modules, How Fang maps to JavaScript</td></tr>
