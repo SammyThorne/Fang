@@ -1,0 +1,70 @@
+# P3.6: events are delegated to the app root (1,000 rows, one click listener); events that do not
+# bubble get a listener on their element; a handler's writes reach the DOM once.
+# dom: eval document.querySelectorAll("li").length => 1000
+# dom: eval window.$listeners.filter(([t]) => t === "click").length => 1
+# dom: eval window.$listeners.filter(([t]) => t === "click")[0][1] => "DIV"
+# dom: click #r500
+# dom: expect #picked => 500
+# dom: click #r7 b
+# dom: expect #picked => 7
+# dom: eval document.querySelector("#f").dispatchEvent(new FocusEvent("focus")) => true
+# dom: expect #focus => focus 1
+# dom: eval document.querySelector("#f").dispatchEvent(new FocusEvent("blur")) => true
+# dom: expect #focus => blur 1
+# dom: eval document.querySelector("#hover").dispatchEvent(new MouseEvent("mouseenter", { clientX: 3 })) => true
+# dom: expect #hovered => 3.0
+# dom: eval window.$listeners.filter(([t]) => t === "focus" || t === "mouseenter").map(([, tag]) => tag).join() => "INPUT,SPAN"
+# dom: eval (window.$n = 0, new MutationObserver((r) => { window.$n += r.length }).observe(document.querySelector("#count"), { subtree: true, childList: true, characterData: true }), 0) => 0
+# dom: click #three
+# dom: expect #count => 3
+# dom: eval window.$n => 1
+# expect: picked 500
+# expect: picked 7
+
+from fang import mount
+from fang.dom import FocusEvent, MouseEvent
+
+@component
+struct Rows:
+    priv picked: int = 0
+    priv focus: str = ""
+    priv focuses: int = 0
+    priv hovered: float = 0.0
+    priv count: int = 0
+
+impl Rows:
+    def pick(self, i: int):
+        self.picked = i
+        print(f"picked {i}")
+
+    def on_focus(self, e: FocusEvent):
+        self.focuses += 1
+        self.focus = f"{e.type} {self.focuses}"
+
+    def on_blur(self):
+        self.focus = f"blur {self.focuses}"
+
+    def on_enter(self, e: MouseEvent):
+        self.hovered = e.x
+
+    def three(self):
+        self.count += 1
+        self.count += 1
+        self.count += 1
+
+    def render(self) -> Html:
+        return f"""
+        <div>
+            <p id="picked">{self.picked}</p>
+            <p id="focus">{self.focus}</p>
+            <p id="hovered">{self.hovered}</p>
+            <p id="count">{self.count}</p>
+            <input id="f" on:focus={self.on_focus} on:blur={self.on_blur} />
+            <span id="hover" on:mouseenter={self.on_enter}>hover</span>
+            <button id="three" on:click={self.three}>+3</button>
+            <ul>{[f'<li id={f"r{i}"} on:click={lambda: self.pick(i)}>row <b>{i}</b></li>' for i in range(1000)]}</ul>
+        </div>
+        """
+
+def main():
+    mount("#app", Rows())

@@ -249,9 +249,21 @@ function rt_b_nodes(b, out) {
   return out;
 }
 
-/** Move a block's nodes before `before`. @param {any} b @param {Node} parent @param {Node | null} before */
+/** Move a block's nodes before `before`, keeping focus and other element state where the
+ * browser can (`moveBefore`). @param {any} b @param {Node} parent @param {Node | null} before */
 function rt_b_move(b, parent, before) {
-  for (const n of rt_b_nodes(b, [])) parent.insertBefore(n, before);
+  const p = /** @type {any} */ (parent);
+  for (const n of rt_b_nodes(b, [])) {
+    if (p.moveBefore && p.isConnected) {
+      try {
+        p.moveBefore(n, before);
+        continue;
+      } catch {
+        // not movable this way (another document, say): insert it
+      }
+    }
+    parent.insertBefore(n, before);
+  }
 }
 
 /** Take a block out of the page and stop it. @param {any} b */
@@ -888,10 +900,16 @@ function rt_b_reconcile(parent, old, descs, end) {
   for (let j = 0; j < old.length; j++) if (!used[j]) rt_b_remove(old[j]);
   for (let i = 0; i < n; i++) if (from[i] >= 0) kids[i] = rt_b_patch(old[from[i]], next[i]);
   const stay = rt_lis(from);
+  const doc = /** @type {Document} */ (parent.ownerDocument || parent);
+  const active = doc.activeElement;
   for (let i = n - 1; i >= 0; i--) {
     const before = i + 1 < n ? rt_b_first(kids[i + 1]) : end;
     if (from[i] < 0) kids[i] = rt_b_make(next[i], parent, before);
     else if (!stay[i]) rt_b_move(kids[i], parent, before);
+  }
+  // A browser without `moveBefore` blurs a focused element it moves: focus it again.
+  if (active && active !== doc.activeElement && active.isConnected && /** @type {any} */ (active).focus) {
+    /** @type {HTMLElement} */ (active).focus({ preventScroll: true });
   }
   return kids;
 }
@@ -932,8 +950,9 @@ const RT_MARKUP_EXTERNS = {
   lrt_h_el: (tag, attrs, kids) => ({ h: "el", tag, attrs, kids: kids.map(rt_h_node) }),
   /** @param {string} text */
   lrt_h_text: (text) => ({ h: "text", text }),
-  /** @param {any[]} kids */
-  lrt_h_frag: (kids) => ({ h: "frag", kids: kids.map(rt_h_node) }),
+  /** A fragment of one node is that node, so a list item `f'<Row key={k} />'` keeps its key.
+   * @param {any[]} kids */
+  lrt_h_frag: (kids) => (kids.length === 1 ? rt_h_node(kids[0]) : { h: "frag", kids: kids.map(rt_h_node) }),
   lrt_h_render: rt_h_render,
   lrt_h_url: rt_h_url,
   /** @param {string} html */

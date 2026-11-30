@@ -1,0 +1,94 @@
+# P3.3: writes deep in state update only the nodes that read them. A MutationObserver on #app
+# counts DOM mutations (`$n`) after each write.
+# dom: expect #city => Paris
+# dom: eval (window.$n = 0, new MutationObserver((r) => { window.$n += r.length }).observe(document.querySelector("#app"), { subtree: true, childList: true, characterData: true, attributes: true }), 0) => 0
+# dom: click #move
+# dom: expect #city => Lyon
+# dom: eval window.$n => 1
+# dom: eval window.$n = 0 => 0
+# dom: click #append
+# dom: expect #items => <li>a</li><li>b</li><li>c</li><li>d</li>
+# dom: expect #count => 4
+# dom: eval window.$n => 2
+# dom: eval window.$n = 0 => 0
+# dom: click #pop
+# dom: expect #items => <li>a</li><li>b</li><li>c</li>
+# dom: eval window.$n => 2
+# dom: eval window.$n = 0 => 0
+# dom: click #set
+# dom: expect #items => <li>a</li><li>B</li><li>c</li>
+# dom: eval window.$n => 1
+# dom: eval window.$n = 0 => 0
+# dom: click #del
+# dom: expect #items => <li>B</li><li>c</li>
+# dom: expect #count => 2
+# (unkeyed items match by position: two texts change, the last <li> goes, and the count)
+# dom: eval window.$n => 4
+# dom: eval window.$n = 0 => 0
+# dom: click #score
+# dom: expect #score-a => 5
+# dom: eval window.$n => 1
+# dom: eval window.$n = 0 => 0
+# dom: click #tag
+# dom: expect #tags => x, y
+# dom: eval window.$n => 1
+
+from fang import mount
+
+struct Address:
+    city: str
+
+struct User:
+    name: str
+    address: Address
+    tags: list[str]
+
+@component
+struct State:
+    priv user: User = User("Ada", Address("Paris"), ["x"])
+    priv items: list[str] = ["a", "b", "c"]
+    priv scores: dict[str, int] = {"a": 1}
+
+impl State:
+    def move(self):
+        self.user.address.city = "Lyon"
+
+    def append(self):
+        self.items.append("d")
+
+    def pop(self):
+        self.items.pop()
+
+    def set(self):
+        self.items[1] = "B"
+
+    def remove(self):
+        del self.items[0]
+
+    def score(self):
+        self.scores["a"] = 5
+
+    def tag(self):
+        self.user.tags.append("y")
+
+    def render(self) -> Html:
+        return f"""
+        <div>
+            <p id="name">{self.user.name}</p>
+            <p id="city">{self.user.address.city}</p>
+            <p id="tags">{", ".join(self.user.tags)}</p>
+            <ul id="items">{[f"<li>{x}</li>" for x in self.items]}</ul>
+            <p id="count">{len(self.items)}</p>
+            <p id="score-a">{self.scores.get("a").unwrap_or(0)}</p>
+            <button id="move" on:click={self.move}>move</button>
+            <button id="append" on:click={self.append}>append</button>
+            <button id="pop" on:click={self.pop}>pop</button>
+            <button id="set" on:click={self.set}>set</button>
+            <button id="del" on:click={self.remove}>del</button>
+            <button id="score" on:click={self.score}>score</button>
+            <button id="tag" on:click={self.tag}>tag</button>
+        </div>
+        """
+
+def main():
+    mount("#app", State())

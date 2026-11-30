@@ -1,0 +1,85 @@
+# P3.7: keyed items keep their component state, their DOM nodes and focus through insert, remove,
+# move, reverse and swap.
+# dom: eval ids() => "a,b,c,d"
+# dom: click [data-id=b] button
+# dom: click [data-id=b] button
+# dom: expect [data-id=b] span => b:2
+# dom: eval (document.querySelector("[data-id=b]").$mark = "B", document.querySelector("[data-id=c] input").focus(), focused()) => "c"
+# dom: click #reverse
+# dom: eval ids() => "d,c,b,a"
+# dom: expect [data-id=b] span => b:2
+# dom: eval document.querySelector("[data-id=b]").$mark => "B"
+# dom: eval focused() => "c"
+# dom: click #insert
+# dom: eval ids() => "x,d,c,b,a"
+# dom: expect [data-id=x] span => x:0
+# dom: eval focused() => "c"
+# dom: click #remove
+# dom: eval ids() => "x,c,b,a"
+# dom: click #swap
+# dom: eval ids() => "a,c,b,x"
+# dom: eval focused() => "c"
+# dom: click #move
+# dom: eval ids() => "c,b,a,x"
+# dom: expect [data-id=b] span => b:2
+# dom: eval document.querySelector("[data-id=b]").$mark => "B"
+# dom: eval focused() => "c"
+# without moveBefore (older browsers), focus is put back after the move
+# dom: eval (delete Element.prototype.moveBefore, "moveBefore" in document.body) => false
+# dom: click #reverse
+# dom: eval ids() => "x,a,b,c"
+# dom: eval focused() => "c"
+# dom: expect [data-id=b] span => b:2
+
+from fang import mount
+
+@component
+struct Row:
+    label: str
+    priv count: int = 0
+
+impl Row:
+    def inc(self):
+        self.count += 1
+
+    def render(self) -> Html:
+        return f'<li data-id={self.label}><span>{self.label}:{self.count}</span><button on:click={self.inc}>+</button><input /></li>'
+
+@component
+struct Rows:
+    priv items: list[str] = ["a", "b", "c", "d"]
+
+impl Rows:
+    def reverse(self):
+        self.items.reverse()
+
+    def insert(self):
+        self.items.insert(0, "x")
+
+    def remove(self):
+        del self.items[1]
+
+    def swap(self):
+        first = self.items[0]
+        self.items[0] = self.items[3]
+        self.items[3] = first
+
+    def move(self):
+        # the first item goes to the third place
+        first = self.items.pop(0)
+        self.items.insert(2, first)
+
+    def render(self) -> Html:
+        return f"""
+        <div>
+            <ul>{[f'<Row key={x} label={x} />' for x in self.items]}</ul>
+            <button id="reverse" on:click={self.reverse}>reverse</button>
+            <button id="insert" on:click={self.insert}>insert</button>
+            <button id="remove" on:click={self.remove}>remove</button>
+            <button id="swap" on:click={self.swap}>swap</button>
+            <button id="move" on:click={self.move}>move</button>
+        </div>
+        """
+
+def main():
+    mount("#app", Rows())

@@ -3,12 +3,15 @@
 //
 //   # dom: expect SELECTOR => HTML    the element's innerHTML (after updates have settled)
 //   # dom: click SELECTOR             el.click()
-//   # dom: input SELECTOR TEXT        set .value, then an `input` event
+//   # dom: input SELECTOR TEXT        set .value, then an `input` event (SELECTOR has no spaces here)
 //   # dom: change SELECTOR TEXT       set .value, then a `change` event
 //   # dom: key SELECTOR KEY           `keydown` with that key
 //   # dom: submit SELECTOR            form.requestSubmit()
 //   # dom: eval JS => VALUE           JSON.stringify of the expression's value (split at the last ` =>`)
 //   # dom: errors                     uncaught errors are expected (otherwise any fails the test)
+//
+// `window.$listeners` lists every addEventListener call as [type, tag]; `ids()` gives the
+// `data-id`s in the page in order, and `focused()` the `data-id` around the focused element.
 //
 // `# expect:` lines are the program's printed output, as in tests/run. Chromium is driven over the
 // DevTools protocol with Node's built-in WebSocket: no extra packages.
@@ -125,6 +128,20 @@ async function runTest(file) {
   });
   await send("Runtime.enable", {}, sessionId);
   await send("Page.enable", {}, sessionId);
+  // `$listeners`: every addEventListener call, as [type, tag], so tests can count them.
+  await send(
+    "Page.addScriptToEvaluateOnNewDocument",
+    {
+      source: `window.ids = () => [...document.querySelectorAll("[data-id]")].map((e) => e.dataset.id).join();
+        window.focused = () => document.activeElement?.closest("[data-id]")?.dataset.id ?? null;
+        window.$listeners = []; const add = EventTarget.prototype.addEventListener;
+        EventTarget.prototype.addEventListener = function (type, ...rest) {
+          window.$listeners.push([type, this.tagName || String(this)]);
+          return add.call(this, type, ...rest);
+        };`,
+    },
+    sessionId,
+  );
   await send("Page.navigate", { url: `${origin}/${name}.html` }, sessionId);
   await load;
 
@@ -142,7 +159,7 @@ async function runTest(file) {
   const failures = [];
   let allowErrors = false;
   await settle();
-  for (const step of steps(source)) {
+  for (const [index, step] of steps(source).entries()) {
     const [verb, ...rest] = step.split(" ");
     const arg = rest.join(" ");
     try {
@@ -155,17 +172,17 @@ async function runTest(file) {
         const lhs = arg.slice(0, at);
         const want = arg.slice(at + 3).replace(/^ /, "");
         const got = verb === "expect" ? await evaluate(`${el(lhs)}.innerHTML`) : JSON.stringify(await evaluate(lhs));
-        if (got !== want) failures.push(`${step}\n    got: ${got}`);
+        if (got !== want) failures.push(`step ${index + 1}: ${step}\n    got: ${got}`);
         continue;
       }
       const sel = rest[0];
       const text = rest.slice(1).join(" ");
       const actions = {
-        click: `${el(sel)}.click()`,
+        click: `${el(arg)}.click()`,
         input: `(() => { const e = ${el(sel)}; e.value = ${JSON.stringify(text)}; e.dispatchEvent(new InputEvent("input", { bubbles: true })); })()`,
         change: `(() => { const e = ${el(sel)}; e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event("change", { bubbles: true })); })()`,
         key: `${el(sel)}.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(text)}, bubbles: true }))`,
-        submit: `${el(sel)}.requestSubmit()`,
+        submit: `${el(arg)}.requestSubmit()`,
       };
       const action = /** @type {Record<string, string>} */ (actions)[verb];
       if (!action) {
@@ -175,7 +192,7 @@ async function runTest(file) {
       await evaluate(action);
       await settle();
     } catch (e) {
-      failures.push(`${step}\n    ${/** @type {Error} */ (e).message}`);
+      failures.push(`step ${index + 1}: ${step}\n    ${/** @type {Error} */ (e).message}`);
     }
   }
   await settle();
