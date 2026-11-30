@@ -1,0 +1,18 @@
+# What JavaScript throws is a panic if the result is not a `Result`, and a panic of the program
+# passes through JavaScript and `Result` (P6.2).
+# expect: before
+# expect-exit: 101
+# expect-stderr: `fail` threw: no
+@extern(module="./extern_parts/index.js", name="fail")
+def fail(message: str) -> int
+
+@extern(module="./extern_parts/index.js", name="callTwice")
+def call_twice(f: def(int) -> int) -> Result[list[int]]
+
+def main():
+    print("before")
+    match call_twice(lambda n: fail("no")):
+        case Ok(_):
+            print("ok")
+        case Err(_):
+            print("caught")

@@ -1,0 +1,13 @@
+# An object of another class than declared (P6.2).
+# debug-only: release builds trust the declaration
+# expect-exit: 101
+# expect-stderr: `bare` gave a value of another type than declared: expected a `Counter`, found an object
+@extern(module="./extern_parts/index.js", name="Counter")
+struct Counter:
+    def value(self) -> int
+
+@extern(module="./extern_parts/index.js", name="bare")
+def bare() -> Counter
+
+def main():
+    print(bare().value())

@@ -13,6 +13,7 @@
 mod builtins;
 mod css;
 mod expr;
+mod externs;
 mod purity;
 mod routes;
 mod shake;
@@ -29,6 +30,7 @@ const RUNTIME: &str = include_str!("../../../runtime/src/rt.js");
 const REACTIVE: &str = include_str!("../../../runtime/src/reactive.js");
 const DOM: &str = include_str!("../../../runtime/src/dom.js");
 const ROUTER: &str = include_str!("../../../runtime/src/router.js");
+const EXTERN: &str = include_str!("../../../runtime/src/extern.js");
 const EXPORTS_MARKER: &str = "// --- exports";
 
 /// The externs that are also given the types of their parameters and result (type
@@ -54,9 +56,13 @@ pub struct Output {
     pub css: String,
     /// Other files to write next to it: the chunks, by file name.
     pub files: Vec<(String, String)>,
+    /// The JavaScript modules that the program's declarations name. With any, the files are ES
+    /// modules that import those they use.
+    pub modules: Vec<String>,
 }
 
 pub use css::{Styles, styles};
+pub use externs::with_import;
 pub use purity::check as check_render;
 pub use routes::check_links;
 
@@ -80,6 +86,8 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
         indent: 0,
         uses_try: false,
         reactive: false,
+        js_types: HashMap::new(),
+        js_modules: Vec::new(),
         scopes: &styles.scopes,
         uses_stores: program.functions.iter().any(|f| !f.generic && f.extern_symbol.as_deref() == Some("lrt_use")),
     };
@@ -107,6 +115,7 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
     js.push_str(strip(REACTIVE).trim_start_matches("// @ts-check\n"));
     js.push_str(DOM);
     js.push_str(strip(ROUTER).trim_start_matches("// @ts-check\n"));
+    js.push_str(strip(EXTERN).trim_start_matches("// @ts-check\n"));
     js.push_str("\n/* ------------------------------------------------------------------ program */\n\n");
     js.push_str(&g.td_decls);
     js.push_str(&g.vt_decls);
@@ -142,9 +151,11 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
             let _ = writeln!(code, "export const css = new URL({}, import.meta.url).href;", lit(&format!("./{file}")));
             files.push((file, css));
         }
-        files.push((format!("{}.js", lazy.file), code));
+        let imports = externs::imports(&code, &g.js_modules);
+        files.push((format!("{}.js", lazy.file), imports + &code));
     }
-    Output { js: format!("(() => {{\n{js}}})();\n"), css, files }
+    let imports = externs::imports(&js, &g.js_modules);
+    Output { js: format!("{imports}(() => {{\n{js}}})();\n"), css, files, modules: g.js_modules }
 }
 
 pub(crate) struct Gen<'a> {
@@ -171,6 +182,9 @@ pub(crate) struct Gen<'a> {
     pub(crate) uses_try: bool,
     /// The program has components, so struct fields and collections are signal-backed (P3.3).
     pub(crate) reactive: bool,
+    /// The tables of types that cross to JavaScript, and the modules imported (P6.2).
+    js_types: HashMap<Ty, String>,
+    js_modules: Vec<String>,
     /// The scope class of each file with `css` literals (P4.7).
     pub(crate) scopes: &'a HashMap<FileId, String>,
     /// The program calls `use[T]()`.
@@ -410,6 +424,11 @@ impl<'a> Gen<'a> {
         }
         let keyword = if self.is_async() { "async function" } else { "function" };
         let _ = writeln!(self.out, "{keyword} {name}({}) {{", params.join(", "));
+        if let Some(js) = &def.extern_js {
+            self.extern_js(def, js);
+            self.f = None;
+            return;
+        }
         if let Some(symbol) = &def.extern_symbol {
             let mut args: Vec<String> = def.params.iter().map(|p| ident(&def.locals[p.0].name, p.0)).collect();
             if TYPED_EXTERNS.contains(&symbol.as_str()) {

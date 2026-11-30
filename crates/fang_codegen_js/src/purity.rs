@@ -140,7 +140,7 @@ fn param_writes(p: &Program) -> Vec<BTreeSet<usize>> {
     loop {
         let mut changed = false;
         for (index, f) in p.functions.iter().enumerate() {
-            if f.generic || f.extern_symbol.is_some() {
+            if f.generic || f.extern_symbol.is_some() || f.extern_js.is_some() {
                 continue;
             }
             let mut walker = Walker::new(p, &writes, None);

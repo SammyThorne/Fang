@@ -1,0 +1,15 @@
+# A value of another type than declared: the panic has the path to it (P6.2).
+# debug-only: release builds trust the declaration
+# expect-exit: 101
+# expect-stderr: `wrong` gave a value of another type than declared, at `items[1].itemCount`: expected `int`, found the text 'two'
+struct Item:
+    item_count: int
+
+struct Basket:
+    items: list[Item]
+
+@extern(module="./extern_parts/index.js", name="wrong")
+def wrong() -> Basket
+
+def main():
+    print(len(wrong().items))

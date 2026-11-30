@@ -1260,6 +1260,24 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <li><b>Types are trusted, not checked.</b> Fang believes the declaration. Debug builds check values coming back from JavaScript against it.</li>
     <li><b>Exceptions become values.</b> If the declared return is <code>Result</code>, a thrown JS error becomes <code>Err</code>. Otherwise it becomes a panic.</li>
     <li><b>Structs cross as plain objects.</b> Field names convert from <code>snake_case</code> to <code>camelCase</code> unless marked <code>@json(name=...)</code>.</li>
+    <li><b>Methods</b> of an <code>@extern</code> struct are called by their names in <code>camelCase</code>; <code>@extern(name="...")</code> on one gives another. A name may be a path, such as <code>default.extend</code> or <code>Chart.register</code> for a static method.</li>
+    <li><b>Values of an <code>@extern</code> struct come from JavaScript only.</b> Its constructor is a <code>def</code> with <code>new=True</code>. Methods of your own go in an <code>impl</code>.</li>
+    <li><b>Modules</b> are packages, or files named from the folder of the program's main file: <code>module="./charts.js"</code>.</li>
+  </ul>
+  <div class="tbl"><table><thead><tr><th>Fang</th><th>JavaScript</th></tr></thead><tbody>
+    <tr><td><code>int</code>, <code>float</code>, <code>bool</code>, <code>str</code></td><td>number, boolean, string</td></tr>
+    <tr><td><code>list[T]</code>, tuples</td><td>a new array</td></tr>
+    <tr><td><code>dict[str, T]</code></td><td>a new plain object</td></tr>
+    <tr><td><code>T?</code></td><td>the value, or <code>undefined</code>. Coming back, <code>null</code> is <code>None</code> too. A field that is <code>None</code> is left out, and so are <code>None</code> arguments at the end</td></tr>
+    <tr><td>structs</td><td>a new plain object. Coming back, a missing field takes its default</td></tr>
+    <tr><td><code>json.Value</code></td><td>the value it stands for</td></tr>
+    <tr><td>functions</td><td>a function. Its writes to state are one update; one that waits gives a promise; an <code>Err</code> it returns is thrown</td></tr>
+    <tr><td><code>fang.dom</code> elements and events</td><td>the browser's object (arguments only)</td></tr>
+    <tr><td><code>@extern</code> structs</td><td>the same object</td></tr>
+    <tr><td><code>Result[T]</code></td><td>returned only: <code>Err</code> has what was thrown</td></tr>
+  </tbody></table></div>
+  <p>Anything else, such as a <code>set</code>, an enum or a type parameter, is <code>F0307</code>. Lists, dicts and structs are copied, so a change that JavaScript makes to its copy is not seen.</p>
+  <ul class="points">
     <li><b><code>fang bind &lt;package&gt;</code></b> <em>(planned)</em> drafts these declarations from a package's TypeScript types.</li>
   </ul>
 </section>

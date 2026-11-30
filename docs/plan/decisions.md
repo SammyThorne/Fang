@@ -270,3 +270,13 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **Old files** are deleted if the previous manifest lists them, and only plain names directly in `dist/assets/`.
 - **`serde_json`** (F33) writes the manifest.
 - **Helpers** have no shared code, as they have no shared language. They share a manifest and the expected tags in `integrations/testdata`. Go's is a value with a method, `dist.Assets(entry)`, since a package-level function would need global state.
+
+### F35: How JavaScript declarations work (P6.1, P6.2)
+- **In the front end** an `@extern` struct's body-less methods become an ordinary `impl` whose functions carry the JavaScript name, so calls, traits and diagnostics need nothing new. HIR has `extern_js` on functions and structs, and `json_named` on fields (a name given with `@json(name=...)` is not camel-cased, even when it equals the field's). All of it is in the Fang dialect only; the user approved the change on 2026-11-30.
+- **Conversion tables.** Each type that crosses gets a table (`runtime/src/extern.js` describes them), which shaking drops when no reachable declaration uses it. Programs without declarations do not grow.
+- **Values are copied,** except functions, `@extern` structs and elements. A proxy that shares them would make JavaScript's writes part of reactivity.
+- **`None` is `undefined`** towards JavaScript, since optional parameters and properties mean that.
+- **Namespace imports** (`import * as js$0$ from "pkg"`): an `@extern` struct can name a type that is not a value, for which a named import would fail. Output with declarations is an ES module.
+- **Exceptions.** A panic of the program inside a callback goes through JavaScript and is not turned into `Err`.
+- **Checks** are on what JavaScript gives: results, and the arguments of callbacks. `int` needs a safe integer. An `@extern` struct needs `instanceof` if the module exports that class.
+- **Not supported:** functions that return promises, and browser globals that no module exports. The spec has no syntax for either.

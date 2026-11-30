@@ -1,0 +1,190 @@
+# Calling JavaScript: what crosses, and how (P6.2).
+# expect: 1 2.5 true "a" [1, 2] [3, "b"] {k: false}
+# expect: {itemCount: 1}
+# expect: {itemCount: 2, title: "x"}
+# expect: {data-id: "n", itemCount: 4}
+# expect: {items: [{itemCount: 5}, {itemCount: 6, title: "y"}], byName: {a_b: {itemCount: 7}}}
+# expect: 2 y 7
+# expect: undefined 1
+# expect: 1 none
+# expect: -1 -1
+# expect: {a: [null, 1, true], b_c: 0.5}
+# expect: {"a":[null,1,true],"b_c":0.5}
+# expect: {"itemCount":3,"data-id":"x"}
+# expect: x
+# expect: 3 none
+# expect: err no ok 3
+# expect: only text
+# expect: function
+# expect: ['got 1', 'got 2']
+# expect: true
+# expect: later now
+# expect: 5 err from a callback
+# expect: refused fine
+# expect: tools greets me / tools greets you
+# expect: 3 6 3.0
+# expect: start is negative
+# expect: 42
+import json
+import time
+
+struct Item:
+    item_count: int = 1
+    title: str? = None
+
+struct Named:
+    @json(name="data-id")
+    data_id: str
+    item_count: int
+
+struct Nested:
+    items: list[Item]
+    by_name: dict[str, Item]
+
+@extern(module="./extern_parts/index.js", name="show")
+def show_all(n: int, x: float, b: bool, s: str, l: list[int], t: tuple[int, str], d: dict[str, bool]) -> str
+
+@extern(module="./extern_parts/index.js", name="show")
+def show_item(item: Item) -> str
+
+@extern(module="./extern_parts/index.js", name="show")
+def show_named(item: Named) -> str
+
+@extern(module="./extern_parts/index.js", name="show")
+def show_nested(item: Nested) -> str
+
+@extern(module="./extern_parts/index.js", name="show")
+def show_options(a: int?, b: int?, c: int?) -> str
+
+@extern(module="./extern_parts/index.js", name="show")
+def show_json(value: json.Value) -> str
+
+@extern(module="./extern_parts/index.js", name="show")
+def show_function(f: def(int) -> int) -> str
+
+@extern(module="./extern_parts/index.js", name="echo")
+def echo_nested(item: Nested) -> Nested
+
+@extern(module="./extern_parts/index.js", name="echo")
+def echo_tuple(item: tuple[int, str?]) -> tuple[int, str?]
+
+@extern(module="./extern_parts/index.js", name="echo")
+def echo_json(value: json.Value) -> json.Value
+
+@extern(module="./extern_parts/index.js", name="nothing")
+def nothing(null: bool) -> int?
+
+@extern(module="./extern_parts/index.js", name="bare")
+def bare_named() -> Named
+
+@extern(module="./extern_parts/index.js", name="bare")
+def bare_item() -> Item
+
+@extern(module="./extern_parts/index.js", name="bare")
+def bare_json() -> json.Value
+
+@extern(module="./extern_parts/index.js", name="fail")
+def fail(message: str) -> Result[int]
+
+@extern(module="./extern_parts/index.js", name="failText")
+def fail_text(message: str) -> Result[None]
+
+@extern(module="./extern_parts/index.js", name="echo")
+def fine(n: int) -> Result[int]
+
+@extern(module="./extern_parts/index.js", name="callTwice")
+def call_twice(f: def(int) -> str) -> list[str]
+
+@extern(module="./extern_parts/index.js", name="callLater")
+def call_later(f: def(str)) -> str
+
+@extern(module="./extern_parts/index.js", name="adder")
+def adder(n: int) -> def(int) -> int
+
+@extern(module="./extern_parts/index.js", name="throwing")
+def throwing() -> def() -> Result[int]
+
+@extern(module="./extern_parts/index.js", name="attempt")
+def attempt(f: def() -> Result[None]) -> str
+
+@extern(module="./extern_parts/index.js", name="default.greet")
+def greet(who: str?) -> str
+
+@extern(module="./extern_parts/index.js", name="Counter")
+struct Counter:
+    def add_many(self, a: int, b: int) -> Counter
+    def value(self) -> int
+    @extern(name="value")
+    def as_float(self) -> float
+
+@extern(module="./extern_parts/index.js", name="Counter", new=True)
+def new_counter(start: int) -> Result[Counter]
+
+@extern(module="./extern_parts/index.js", name="Counter.zero")
+def zero() -> Counter
+
+impl Counter:
+    def double(self) -> int:
+        return self.value() * 2
+
+def later(s: str):
+    time.sleep(0.001)
+    print(f"later {s}")
+
+def text(r: Result[int]) -> str:
+    match r:
+        case Ok(n):
+            return f"ok {n}"
+        case Err(e):
+            return f"err {e.message()}"
+
+def refuse() -> Result[None]:
+    return Err("refused")
+
+def accept() -> Result[None]:
+    return Ok(None)
+
+def main():
+    print(show_all(1, 2.5, True, "a", [1, 2], (3, "b"), {"k": False}))
+    print(show_item(Item()))
+    print(show_item(Item(2, "x")))
+    print(show_named(Named("n", 4)))
+    nested = Nested([Item(5), Item(6, "y")], {"a_b": Item(7)})
+    print(show_nested(nested))
+    back = echo_nested(nested)
+    print(len(back.items), back.items[1].title.unwrap_or("none"), back.by_name["a_b"].item_count)
+    print(show_options(None, 1, None))
+    pair = echo_tuple((1, None))
+    print(pair[0], pair[1].unwrap_or("none"))
+    print(nothing(True).unwrap_or(-1), nothing(False).unwrap_or(-1))
+    value = json.Value.Object({"a": json.Value.Array([json.Value.Null, json.Value.Int(1), json.Value.Bool(True)]), "b_c": json.Value.Float(0.5)})
+    print(show_json(value))
+    print(json.encode(echo_json(value)))
+    print(json.encode(bare_json()))
+    print(bare_named().data_id)
+    print(bare_item().item_count, bare_item().title.unwrap_or("none"))
+    print(text(fail("no")), text(fine(3)))
+    match fail_text("only text"):
+        case Ok(_):
+            print("?")
+        case Err(e):
+            print(e.message())
+    print(show_function(lambda n: n))
+    print(call_twice(lambda n: f"got {n}"))
+    print(call_later(later))
+    time.sleep(0.02)
+    print(adder(2)(3), text(throwing()()))
+    print(attempt(refuse), attempt(accept))
+    print(greet("me"), "/", greet(None))
+    counter = zero().add_many(1, 2)
+    print(counter.value(), counter.double(), counter.as_float())
+    match new_counter(-1):
+        case Ok(c):
+            print(c.value())
+        case Err(e):
+            print(e.message())
+    match new_counter(40):
+        case Ok(c):
+            print(c.add_many(1, 1).value())
+        case Err(e):
+            print(e.message())

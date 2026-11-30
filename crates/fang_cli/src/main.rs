@@ -3,6 +3,7 @@
 mod api;
 mod dist;
 mod loader;
+mod npm;
 
 use fang_names::{CLI_NAME, LANGUAGE_NAME, SHARED_EXTENSION, SOURCE_EXTENSION, env_var};
 use lang_diag::render;
@@ -282,13 +283,25 @@ fn node() -> std::ffi::OsString {
 
 fn run(file: &Path, args: &[String]) -> Result<ExitCode, Failure> {
     let Some(built) = compile(file, None, false)? else { return Ok(ExitCode::SUCCESS) };
-    let dir = std::env::temp_dir().join(format!("{CLI_NAME}-run-{}", std::process::id()));
+    let name = format!("{CLI_NAME}-run-{}", std::process::id());
+    // Node finds packages from where the script is.
+    let folder = file.canonicalize().ok().and_then(|f| f.parent().map(Path::to_path_buf)).unwrap_or_default();
+    let packages = folder.ancestors().map(|d| d.join("node_modules")).find(|d| d.is_dir());
+    let dir = match packages.filter(|_| !built.modules.is_empty()) {
+        Some(packages) => packages.join(format!(".{name}")),
+        None => std::env::temp_dir().join(name),
+    };
     fs::create_dir_all(&dir).map_err(|e| {
         eprintln!("error: cannot create `{}`: {e}", dir.display());
         Failure(EXIT_COMPILE_ERROR)
     })?;
     let script = dir.join("main.mjs");
-    write(&script, &built.js)?;
+    let mut js = built.js;
+    for module in built.modules.iter().filter(|m| m.starts_with('.')) {
+        let url = npm::file_url(&folder.join(module));
+        js = fang_codegen_js::with_import(&js, module, &url);
+    }
+    write(&script, &js)?;
     let status = Command::new(node()).arg(&script).args(args).status();
     let _ = fs::remove_dir_all(&dir);
     let status = status.map_err(|e| {
