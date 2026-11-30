@@ -16,8 +16,8 @@ Update this table when you start or finish a phase. A phase may start only when 
 |---|---|---|---|---|
 | [0](phase-0-foundations.md) | Foundations: workspace, shared front end, test harness | — | S | done (P0.2 on Viper's `fang-dialect` branch, F22) |
 | [1](phase-1-core-to-js.md) | Core language to JavaScript (no DOM) | 0 | L | done (see the handoff log, 2026-11-29) |
-| [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | in progress (2026-11-29): P2.1, P2.4 done; P2.3 mostly; P2.2, P2.5 tests, P2.6 left |
-| [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | not started |
+| [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | done (`a21cd7e`, upstream pin `79c1dff`) |
+| [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | done (`79c1dff`) |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | not started |
 | [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | not started |
 | [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | not started |
@@ -53,6 +53,51 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 ## Handoff log
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
+
+### 2026-11-30: Phases 2–3 closeout
+
+`cargo test --locked --offline -p fang_cli --test dom` at `79b3e96`, with local Viper
+`5de4f6b` and Chromium 156, passed 12/13 cases, including TodoMVC. The pending
+`static_render.fg` comparison failed: Chromium writes `checked=""` rather than bare
+`checked`, and escapes `<` and `>` inside quoted attributes. The string renderer instead
+follows the literal rules in F22 and F24. This supersedes the parity claim below.
+
+**Resolved:** keep P2.5's byte-for-byte contract. The serializer, F22/F24, spec and
+string goldens now match the browser. The whole 12-case parity test passes unchanged.
+
+**Phase 3:** the compiled DOM suite also covers reads of nested list/set state
+through aliases, handler batching up to a channel wait, and collection of a
+detached component's node after unmount. The [acceptance evidence](phase-3-reactivity.md#closeout-evidence)
+maps each task to its checks; [performance.md](../performance.md) records the budgets.
+Switching branches also preserves element identity and focus while replacing attributes,
+binding targets, refs and handlers. All 16 DOM cases pass with debug and release output;
+the workspace tests, Clippy, formatting and 15 runtime unit tests pass with local Viper.
+
+**Final validation (`79c1dff`):** Viper's full `make test` passed. Its published
+`fang-dialect` commit `097264a` keeps the native dialect the default and separates
+native and browser diagnostic fixture coverage. Fang's manifest and lockfile pin
+that commit. Without a local override, the locked build and workspace tests passed,
+as did all 16 DOM cases in both modes. Refreshing the shared corpus changed no fixtures.
+The final keyed benchmark ranged from 0.84× to 1.31× SolidJS; TodoMVC's runtime
+was 9,825 bytes gzipped. Phase 4 can start with browser HTTP and resources.
+
+### 2026-11-29: Phase 2 done
+
+**Done**
+- **P2.2** Attribute and event tables from the HTML standard (F24), with per-element attribute checks (unknown elements and attributes are `F0200`) and `W0901` for markup-looking f-strings typed `str`. Upstream in Viper `a4b5f79`.
+- **P2.3** The rest of the checks, including `bind:` types (`F0306`).
+- **P2.5** Markup mounts into the page (`mount`). The DOM tests run in the installed Chromium (F25). `tests/dom/static_render.fg` checks that every case of `tests/run/markup.fg`'s corpus has the same HTML mounted as rendered to text.
+- **P2.6** `fang.dom`: a struct for every element, generated from the compiler's HTML data by `scripts/gen-dom.mjs`, plus the event structs. A `str` used as `Html` is a text node (Viper `83fb657`).
+
+**Phase 2 exit criteria**
+- [x] Every spec section listed is implemented or corrected with a decision (F21, F22, F24, F27).
+- [x] String rendering and DOM rendering agree on the markup corpus (`static_render.fg`).
+- [x] The XSS suite passes (`tests/run/markup.fg`).
+- [x] Viper is unaffected, as far as can be checked here: its front-end crates' tests pass, and its `tests/ui` goldens match when checked with `FANG_DIALECT=viper` (84 of 85; `module_errors.vi` differs only in the loader's message, which is Fang's). Viper's full `make test` needs LLVM, which was not installed.
+
+**Deviations**
+- Markup builds descriptor trees rather than cloning `<template>`s (F23). The benchmark (P3.9) didn't call for cloning.
+- `data-*` and `aria-*` attributes can be written in markup but are not fields of the `fang.dom` structs.
 
 ### 2026-11-29: Phase 2 started (paused part-way through)
 

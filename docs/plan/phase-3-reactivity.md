@@ -79,9 +79,20 @@ The TodoMVC app from the spec's tour runs in a browser. Writing a field updates 
 
 ## Exit criteria
 
-- [ ] Every task's acceptance line holds.
-- [ ] The spec sections listed at the top match the implementation; deviations are recorded as decisions and the spec is updated.
-- [ ] The benchmark and size numbers are recorded.
+- [x] Every task's acceptance line holds, with the documented TodoMVC exclusions below.
+- [x] The spec sections listed at the top match the implementation; deviations are recorded as decisions and the spec is updated.
+- [x] The benchmark and size numbers are recorded.
+
+### Closeout evidence
+
+| Tasks | What to run or inspect |
+|---|---|
+| P3.1 | `cd runtime && npm test`: diamonds, lazy computation, batching, branch changes and disposal. `tests/dom/lifecycle.fg` also checks a weak reference to a node after unmount and browser GC. |
+| P3.2 | `tests/ui/component_{no_render,props}.fg` and `tests/ui/render_{waits,writes}.fg` check the component rules. Viper's full `make test` passed on the published pin; see the [handoff](README.md#handoff-log). |
+| P3.3–P3.5 | `tests/dom/{tracking,collections,counter,conditionals,branch_bindings,props}.fg` exercise mutation counts, nested containers, the render-and-patch fallback, focus and preserved child state (F23). |
+| P3.6–P3.7 | `tests/dom/{events,event_suspension,refs_events,keyed}.fg` cover delegation, batching up to the first wait, direct events and keyed identity/focus. `tests/ui/markup_unkeyed.fg` checks W0902. |
+| P3.8 | `tests/dom/{forms,refs_events,lifecycle,root_panic}.fg` cover bindings, search, refs, nested and root boundaries. |
+| P3.9 | The Chromium harness runs `tests/dom/tour.fg` and `examples/todomvc/test.dom`; the latter names the persistence and route-loading exclusions. See [performance measurements](../performance.md) for the independent size and speed gates. |
 
 ## Out of scope
 

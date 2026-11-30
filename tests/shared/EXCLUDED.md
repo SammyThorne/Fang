@@ -1,6 +1,6 @@
 # Viper programs not in the shared suite
 
-The shared suite (`tests/shared/*.vi`) is Viper's `tests/run` at commit `7341c57`. Each program is copied unchanged, except that `tests/run/` in `# expect-stderr:` paths becomes `tests/shared/`. 56 of Viper's 99 programs run under Fang with identical output and exit status. The other 43 are listed below with the reason, grouped by what would bring them in.
+The shared suite (`tests/shared/*.vi`) was refreshed against Viper's `tests/run` at commit `097264a`. Each program is copied unchanged, except that `tests/run/` in `# expect-stderr:` paths becomes `tests/shared/`. 56 of Viper's 99 programs run under Fang with identical output and exit status. The other 43 are listed below with the reason, grouped by what would bring them in.
 
 Re-check this list whenever Viper's pinned rev is bumped or a Phase 1 task lands. See `README.md` for how.
 

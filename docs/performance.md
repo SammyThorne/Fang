@@ -3,7 +3,7 @@
 ## Output size
 
 Measured on 2026-11-30 with `FANG_RELEASE=1` (tree shaking and short names on),
-using the Viper dialect at `5de4f6b`. Sizes are bytes, not KiB.
+using the published Viper dialect at `097264a`. Sizes are bytes, not KiB.
 
 | Program | Runtime JS | Runtime gzip | Whole JS | Whole gzip |
 |---|---:|---:|---:|---:|
