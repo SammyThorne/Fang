@@ -267,9 +267,10 @@ function rt_fields(cls, names, collections) {
   });
 }
 
-/** The running node reads the items of a collection. @param {any} c */
+/** Read a collection (including through a local alias) and return it unchanged. @param {any} c */
 function rt_track_c(c) {
   if (RT_OBS && c !== null && typeof c === "object") rt_link(c.$s || (c.$s = rt_signal(undefined)));
+  return c;
 }
 
 /** The items of a collection changed. @param {any} c */

@@ -65,6 +65,21 @@ impl Gen<'_> {
     }
 
     pub(crate) fn expr(&mut self, e: &Expr) -> String {
+        let js = self.expr_value(e);
+        // A nested container or a captured alias need not go through a struct getter
+        // inside the effect that uses it. Subscribe that effect to the value it reads.
+        // Field getters already do this; fresh literals have no other owners.
+        if self.reactive
+            && crate::is_collection(self.kind(e.ty))
+            && !matches!(e.kind, ExprKind::Field { .. } | ExprKind::List(_) | ExprKind::Dict(_))
+        {
+            format!("rt_track_c({js})")
+        } else {
+            js
+        }
+    }
+
+    fn expr_value(&mut self, e: &Expr) -> String {
         match &e.kind {
             ExprKind::Int(n) => {
                 if *n < 0 {

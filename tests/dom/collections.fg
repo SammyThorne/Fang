@@ -1,0 +1,33 @@
+# Collection state can be reached through another collection or a local alias.
+# dom: expect #summary => 1 item, 0 tags
+# dom: click #add
+# dom: expect #summary => 2 items, 1 tag
+# dom: click #remove
+# dom: expect #summary => 1 item, 0 tags
+
+from fang import mount
+
+@component
+struct Groups:
+    priv items: list[list[str]] = [["one"]]
+    priv tags: dict[str, set[str]] = {"first": set()}
+
+impl Groups:
+    def add(self):
+        self.items[0].append("two")
+        self.tags["first"].add("new")
+
+    def remove(self):
+        self.items[0].pop()
+        self.tags["first"].discard("new")
+
+    def render(self) -> Html:
+        xs = self.items[0]
+        ts = self.tags["first"]
+        return f"""
+        <div><p id="summary">{len(xs)} {"item" if len(xs) == 1 else "items"}, {len(ts)} {"tag" if len(ts) == 1 else "tags"}</p>
+        <button id="add" on:click={self.add}>add</button><button id="remove" on:click={self.remove}>remove</button></div>
+        """
+
+def main():
+    mount("#app", Groups())
