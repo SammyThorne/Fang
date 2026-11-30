@@ -26,7 +26,7 @@
 
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,9 +44,10 @@ const tests = [
     .filter((f) => f.endsWith(".fg"))
     .sort()
     .map((f) => ({ label: f, name: f.replace(/\.[^.]+$/, ""), program: join(here, f), script: join(here, f) })),
-  ...readdirSync(examples)
+  ...readdirSync(examples, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(examples, d.name, "test.dom")))
+    .map((d) => d.name)
     .sort()
-    .filter((d) => readdirSync(join(examples, d)).includes("test.dom"))
     .map((d) => ({ label: `examples/${d}`, name: `example-${d}`, program: join(examples, d, "app.fg"), script: join(examples, d, "test.dom") })),
 ].filter((t) => !filter || t.label.includes(filter));
 const work = mkdtempSync(join(tmpdir(), "dom-tests-"));
