@@ -3,6 +3,7 @@
 mod api;
 mod bind;
 mod dist;
+mod explain;
 mod loader;
 mod new;
 mod npm;
@@ -44,6 +45,7 @@ usage:
                                   write a client for an API from its OpenAPI document
   {CLI_NAME} bind <package> [--module name]
                                   draft declarations for a JavaScript package
+  {CLI_NAME} explain <code>               explain an error code
   {CLI_NAME} --version
 
 Source files end in `.{SOURCE_EXTENSION}`; `.{SHARED_EXTENSION}` files are compiled the same way."
@@ -63,6 +65,7 @@ fn main() -> ExitCode {
         Some("build") => build_command(&args[1..]),
         Some("run") if args.len() >= 2 => run(Path::new(&args[1]), &args[2..]),
         Some("api") if args.len() >= 3 && args[1] == "import" => api::import(&args[2..]),
+        Some("explain") if args.len() == 2 => explain::explain(&args[1]).map(|()| ExitCode::SUCCESS),
         Some("bind") if args.len() >= 2 => bind::bind(&args[1..]),
         Some("help" | "--help" | "-h") => {
             println!("{}", usage());

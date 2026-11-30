@@ -43,3 +43,27 @@ fn new_projects_build() {
         assert_eq!(tool(&dir, &["new", bad]).status.code(), Some(1), "{bad}");
     }
 }
+
+/// P7.8: every code of the language's own has an entry, with the compiler's real output.
+#[test]
+fn error_reference() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for code in lang_diag::codes::FANG_ONLY {
+        let output = tool(&root, &["explain", code]);
+        let entry = text(&output.stdout);
+        assert!(output.status.success() && entry.starts_with(&format!("{code}: ")), "{code}: {entry}");
+        let (_, rest) = entry.split_once("\nFrom `").unwrap_or_else(|| panic!("{code} names no example"));
+        let (file, rest) = rest.split_once("`:\n\n```text\n").unwrap();
+        let (example, rest) = rest.split_once("\n```").unwrap();
+        let golden = fs::read_to_string(root.join(file).with_extension("stderr")).unwrap();
+        assert!(
+            golden.contains(example) && example.contains(&format!("[{code}]")),
+            "{code}: {file} does not say\n{example}"
+        );
+        assert!(rest.contains("**What to do.**"), "{code} has no fix");
+    }
+    assert!(text(&tool(&root, &["explain", "e0317"]).stderr).contains("Viper"));
+    assert_eq!(tool(&root, &["explain", "F9999"]).status.code(), Some(2));
+    let listed = fs::read_to_string(root.join("docs/errors.md")).unwrap().matches("\n## ").count();
+    assert_eq!(listed, lang_diag::codes::FANG_ONLY.len());
+}
