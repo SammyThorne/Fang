@@ -23,6 +23,12 @@ const STDLIB: &[(&str, &str)] = &[
     ("http", include_str!("../../../stdlib/http.lang")),
 ];
 
+/// Viper's standard library modules that only servers have (`docs/stdlib-map.md`).
+const SERVER_ONLY: &[&str] = &[
+    "crypto", "template", "io", "os", "config", "postgres", "sqlite", "redis", "migrate", "jobs", "auth", "metrics",
+    "trace",
+];
+
 fn stdlib_source(name: &str) -> Option<(String, &'static str)> {
     if let Some((_, source)) = STDLIB.iter().find(|(n, _)| *n == name) {
         return Some((format!("<stdlib>/{name}.lang"), source));
@@ -227,6 +233,19 @@ impl Loader<'_> {
                     return;
                 }
             }
+        } else if SERVER_ONLY.contains(&name.as_str()) {
+            let mut chain: Vec<&str> = self.stack.iter().map(String::as_str).collect();
+            chain.push(&name);
+            self.diags.push(
+                Diagnostic::error(
+                    codes::SERVER_ONLY,
+                    format!("`{name}` is only available on the server: {}", chain.join(" -> ")),
+                    span,
+                    "not in the browser",
+                )
+                .with_help("keep what the browser and the server share in modules that do not import it"),
+            );
+            return;
         } else if let Some((display, source)) = stdlib_source(&name) {
             stdlib = true;
             (display, source.to_string())

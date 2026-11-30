@@ -1,0 +1,3 @@
+import server_parts.store as store
+
+pub const SIZE = 3

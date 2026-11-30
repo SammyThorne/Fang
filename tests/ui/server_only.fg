@@ -1,0 +1,6 @@
+# Server-only modules, imported directly (F0305).
+import sqlite
+from os import args
+
+def main():
+    print(sqlite.open("notes.db"))

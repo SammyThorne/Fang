@@ -1,0 +1,17 @@
+error[F0305]: `sqlite` is only available on the server: server_only -> sqlite
+ --> tests/ui/server_only.fg:2:8
+  |
+2 | import sqlite
+  |        ^^^^^^ not in the browser
+  |
+  = help: keep what the browser and the server share in modules that do not import it
+
+error[F0305]: `os` is only available on the server: server_only -> os
+ --> tests/ui/server_only.fg:3:6
+  |
+3 | from os import args
+  |      ^^ not in the browser
+  |
+  = help: keep what the browser and the server share in modules that do not import it
+
+error: could not compile `tests/ui/server_only.fg` due to 2 errors

@@ -1,0 +1,5 @@
+# A server-only module, imported through shared ones (F0305).
+import server_parts.models as models
+
+def main():
+    print(models.SIZE)

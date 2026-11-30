@@ -1,0 +1,133 @@
+error[F0307]: `@extern` needs a `module` and a `name`
+ --> tests/ui/extern_js.fg:9:1
+  |
+9 | @extern(module="confetti")
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ for example `@extern(module="chart.js", name="Chart")`
+
+error[F0307]: this argument does not fit `@extern`
+  --> tests/ui/extern_js.fg:12:44
+   |
+12 | @extern(module="confetti", name="default", new=1)
+   |                                            ^^^^^ not allowed here
+   |
+   = help: `@extern` takes `module`, `name` and `new`: `module` and `name` are text, for example `@extern(module="chart.js", name="Chart")`
+
+error[F0307]: an `@extern` function has no body
+  --> tests/ui/extern_js.fg:16:5
+   |
+16 | def with_body(n: int) -> int:
+   |     ^^^^^^^^^ remove the body
+   |
+   = help: the declaration ends after the return type: `def confetti(options: Options)`
+
+error[F0307]: an `@extern` function cannot be generic
+  --> tests/ui/extern_js.fg:19:1
+   |
+19 | @extern(module="confetti", name="default")
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ declare one function for each type
+
+error[F0307]: a value of type `Options` cannot be passed to JavaScript
+  --> tests/ui/extern_js.fg:23:17
+   |
+23 | def types(when: Options, names: set[str], keys: dict[int, str], tasks: Channel[int]) -> Result[int, str]
+   |                 ^^^^^^^ not supported
+   |
+   = help: numbers, `bool`, `str`, `list`, `tuple`, `dict[str, T]`, `T?`, functions, `json.Value`, `@extern` structs and structs of these can cross; a returned `Result` has the error type `Error`
+
+error[F0307]: a value of type `set[str]` cannot be passed to JavaScript
+  --> tests/ui/extern_js.fg:23:33
+   |
+23 | def types(when: Options, names: set[str], keys: dict[int, str], tasks: Channel[int]) -> Result[int, str]
+   |                                 ^^^^^^^^ not supported
+   |
+   = help: numbers, `bool`, `str`, `list`, `tuple`, `dict[str, T]`, `T?`, functions, `json.Value`, `@extern` structs and structs of these can cross; a returned `Result` has the error type `Error`
+
+error[F0307]: a value of type `dict[int, str]` cannot be passed to JavaScript
+  --> tests/ui/extern_js.fg:23:49
+   |
+23 | def types(when: Options, names: set[str], keys: dict[int, str], tasks: Channel[int]) -> Result[int, str]
+   |                                                 ^^^^^^^^^^^^^^ not supported
+   |
+   = help: numbers, `bool`, `str`, `list`, `tuple`, `dict[str, T]`, `T?`, functions, `json.Value`, `@extern` structs and structs of these can cross; a returned `Result` has the error type `Error`
+
+error[F0307]: a value of type `Channel[int]` cannot be passed to JavaScript
+  --> tests/ui/extern_js.fg:23:72
+   |
+23 | def types(when: Options, names: set[str], keys: dict[int, str], tasks: Channel[int]) -> Result[int, str]
+   |                                                                        ^^^^^^^^^^^^ not supported
+   |
+   = help: numbers, `bool`, `str`, `list`, `tuple`, `dict[str, T]`, `T?`, functions, `json.Value`, `@extern` structs and structs of these can cross; a returned `Result` has the error type `Error`
+
+error[F0307]: JavaScript cannot give a value of type `Result[int, str]`
+  --> tests/ui/extern_js.fg:23:89
+   |
+23 | def types(when: Options, names: set[str], keys: dict[int, str], tasks: Channel[int]) -> Result[int, str]
+   |                                                                                         ^^^^^^^^^^^^^^^^ not supported
+   |
+   = help: numbers, `bool`, `str`, `list`, `tuple`, `dict[str, T]`, `T?`, functions, `json.Value`, `@extern` structs and structs of these can cross; a returned `Result` has the error type `Error`
+
+error[F0307]: JavaScript cannot give a value of type `Canvas`
+  --> tests/ui/extern_js.fg:26:18
+   |
+26 | def element() -> Canvas
+   |                  ^^^^^^ not supported
+   |
+   = help: numbers, `bool`, `str`, `list`, `tuple`, `dict[str, T]`, `T?`, functions, `json.Value`, `@extern` structs and structs of these can cross; a returned `Result` has the error type `Error`
+
+error[F0307]: an `@extern` function with `new=True` returns an `@extern` struct, or a `Result` of one
+  --> tests/ui/extern_js.fg:29:22
+   |
+29 | def not_a_class() -> int
+   |                      ^^^ not a JavaScript class
+
+error[F0307]: an `@extern` struct has no fields
+  --> tests/ui/extern_js.fg:33:5
+   |
+33 |     width: int
+   |     ^^^^^ only body-less methods
+   |
+   = help: its values are JavaScript objects; declare the methods that read what you need
+
+error[F0307]: a method of an `@extern` struct takes `self`
+  --> tests/ui/extern_js.fg:35:9
+   |
+35 |     def make() -> Chart
+   |         ^^^^ add `self`
+   |
+   = help: declare a static function of the class as a `def` with its own `@extern`
+
+error[F0307]: a method of an `@extern` struct has no body
+  --> tests/ui/extern_js.fg:36:9
+   |
+36 |     def resize(self):
+   |         ^^^^^^ remove the body
+   |
+   = help: methods of your own go in `impl Chart:`, after the struct
+
+error[F0307]: only `@extern(name="...")` can be on a method of an `@extern` struct
+  --> tests/ui/extern_js.fg:38:5
+   |
+38 |     @extern(name="to base")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ not allowed here
+
+error[F0307]: `@derive` cannot be on an `@extern` struct
+  --> tests/ui/extern_js.fg:42:1
+   |
+42 | @derive(Eq)
+   | ^^^^^^^^^^^ remove this
+
+error[F0307]: an `@extern` struct cannot be generic
+  --> tests/ui/extern_js.fg:47:16
+   |
+47 | struct Generic[T]:
+   |                ^ remove the type parameters
+
+error[F0307]: only JavaScript makes values of the `@extern` struct `Chart`
+  --> tests/ui/extern_js.fg:51:13
+   |
+51 |     chart = Chart()
+   |             ^^^^^^^ cannot be created here
+   |
+   = help: declare its constructor: `@extern(module="...", name="...", new=True)` on a `def` that returns `Chart`
+
+error: could not compile `tests/ui/extern_js.fg` due to 18 errors

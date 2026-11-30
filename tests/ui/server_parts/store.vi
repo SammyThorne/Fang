@@ -1,0 +1,3 @@
+import sqlite
+
+pub const PATH = "notes.db"

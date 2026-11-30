@@ -1,0 +1,52 @@
+# Declarations of JavaScript functions and classes that are not valid (F0307).
+import datetime
+from fang.dom import Canvas
+
+struct Options:
+    size: int = 1
+    at: datetime.DateTime? = None
+
+@extern(module="confetti")
+def no_name()
+
+@extern(module="confetti", name="default", new=1)
+def bad_argument()
+
+@extern(module="confetti", name="default")
+def with_body(n: int) -> int:
+    return n
+
+@extern(module="confetti", name="default")
+def generic[T](value: T)
+
+@extern(module="confetti", name="default")
+def types(when: Options, names: set[str], keys: dict[int, str], tasks: Channel[int]) -> Result[int, str]
+
+@extern(module="confetti", name="default")
+def element() -> Canvas
+
+@extern(module="confetti", name="default", new=True)
+def not_a_class() -> int
+
+@extern(module="chart.js", name="Chart")
+struct Chart:
+    width: int
+    def update(self)
+    def make() -> Chart
+    def resize(self):
+        pass
+    @extern(name="to base")
+    def to_base(self)
+
+@extern(module="chart.js", name="Chart")
+@derive(Eq)
+struct Derived:
+    pass
+
+@extern(module="chart.js", name="Chart")
+struct Generic[T]:
+    pass
+
+def main():
+    chart = Chart()
+    chart.update()
