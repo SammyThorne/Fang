@@ -1296,7 +1296,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <tr><td><code>fang check</code></td><td>Type-check without building</td></tr>
     <tr><td><code>fang run file.fg</code></td><td>Run <code>main</code> in Node (for scripts and tests without a page)</td></tr>
     <tr><td><code>fang test [paths] [--filter text] [--browser]</code></td><td>Run <code>@test</code> functions</td></tr>
-    <tr><td><code>fang fmt [--check]</code></td><td>Format code, using Viper's style</td></tr>
+    <tr><td><code>fang fmt [--check] [paths]</code></td><td>Format code, using Viper's style: the <code>.fg</code> and <code>.vi</code> files under the paths, or in the current folder. Markup that a function returns, or that is given to <code>mount</code> or <code>render</code>, gets one element per line when it is longer than a line of 100 characters or was written over several. Lines only break where spaces mean nothing. <code>--check</code> changes nothing: it lists the files that are not formatted, and fails if there are any</td></tr>
     <tr><td><code>fang api import &lt;url|file&gt; [--module api] [--watch]</code></td><td>Generate a typed API client</td></tr>
     <tr><td><code>fang bind &lt;package&gt; [--module name]</code></td><td>Draft declarations for a JavaScript package</td></tr>
     <tr><td><code>fang explain F0303</code></td><td>Explain an error code</td></tr>

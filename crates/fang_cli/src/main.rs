@@ -4,6 +4,8 @@ mod api;
 mod bind;
 mod dist;
 mod explain;
+mod fmt;
+mod fmt_markup;
 mod loader;
 mod new;
 mod npm;
@@ -45,6 +47,7 @@ usage:
   {CLI_NAME} run <file> [args...]         compile and run a program with Node.js
   {CLI_NAME} test [paths] [--filter text] [--browser]
                                   run `@test` functions
+  {CLI_NAME} fmt [--check] [paths]         format source files
   {CLI_NAME} api import <url or file> [--module api] [--watch]
                                   write a client for an API from its OpenAPI document
   {CLI_NAME} bind <package> [--module name]
@@ -69,6 +72,7 @@ fn main() -> ExitCode {
         Some("build") => build_command(&args[1..]),
         Some("run") if args.len() >= 2 => run(Path::new(&args[1]), &args[2..]),
         Some("test") => test::test(&args[1..]),
+        Some("fmt") => format_command(&args[1..]),
         Some("api") if args.len() >= 3 && args[1] == "import" => api::import(&args[2..]),
         Some("explain") if args.len() == 2 => explain::explain(&args[1]).map(|()| ExitCode::SUCCESS),
         Some("bind") if args.len() >= 2 => bind::bind(&args[1..]),
@@ -309,6 +313,60 @@ fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
     }
     for (name, text) in &built.files {
         write(&output.with_file_name(name), text)?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `fmt`: format files in place, or with `--check`, only report the ones that would change.
+fn format_command(args: &[String]) -> Result<ExitCode, Failure> {
+    let check = args.iter().any(|a| a == "--check");
+    let mut files = Vec::new();
+    for arg in args.iter().filter(|a| *a != "--check") {
+        if !Path::new(arg).exists() {
+            eprintln!("error: there is no `{arg}`");
+            return Err(Failure(EXIT_USAGE));
+        }
+        test::source_files(Path::new(arg), &mut files);
+    }
+    if args.iter().all(|a| a == "--check") {
+        test::source_files(Path::new("."), &mut files);
+    }
+    let mut unformatted = 0;
+    let mut failed = false;
+    for path in files {
+        let path = path.strip_prefix("./").unwrap_or(&path);
+        let text = fs::read_to_string(path).map_err(|error| {
+            eprintln!("error: cannot read `{}`: {error}", path.display());
+            Failure(EXIT_COMPILE_ERROR)
+        })?;
+        let Some(before) = fmt::token_fingerprint(&text) else {
+            eprintln!("error: `{}` has syntax errors; run `{CLI_NAME} check` on it", path.display());
+            failed = true;
+            continue;
+        };
+        let formatted = match fmt::format(&text) {
+            Some(formatted) if fmt::token_fingerprint(&formatted).as_ref() == Some(&before) => formatted,
+            _ => {
+                eprintln!(
+                    "internal error: formatting `{}` would change its meaning; it was left alone",
+                    path.display()
+                );
+                failed = true;
+                continue;
+            }
+        };
+        if formatted == text {
+            continue;
+        }
+        unformatted += 1;
+        if check {
+            println!("{}", path.display());
+        } else {
+            write(path, &formatted)?;
+        }
+    }
+    if failed || (check && unformatted > 0) {
+        return Err(Failure(EXIT_COMPILE_ERROR));
     }
     Ok(ExitCode::SUCCESS)
 }

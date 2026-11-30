@@ -305,3 +305,10 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - The `assert`s of a `@test` function's own body are rewritten before checking: wait until nothing can happen without time passing, and say what was found. Helpers' asserts and nested functions' are left alone.
 - `fang.testing`'s part of the runtime is added only to programs that use it.
 - Programs that do not use `fang.testing` run in plain Node.
+
+### F39: `fmt` (P7.6)
+
+- `fmt.rs` is a copy of Viper's, because Viper's is in its compiler's binary, which needs LLVM. Fang's copy adds `css` literals and the markup pass. A change to Viper's style is copied by hand.
+- Types are not known when formatting, and the whitespace of a `str` is its value. So only an f-string in a place that takes markup is laid out: after `return` in a function whose result mentions `Html` or `StaticHtml`, and as the first argument of `mount` or `render`. Other f-strings are left as written, and so is code in holes, except for its indentation.
+- The line width for markup is 100. Code lines are not wrapped, as in Viper.
+- Besides Viper's check that the tokens are the same, the parsed markup of each f-string and its holes' code must be the same.

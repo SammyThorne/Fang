@@ -201,3 +201,41 @@ test errs ... FAILED
     let output = tool(&dir.join("fresh"), &["test"]);
     assert_eq!(text(&output.stdout), "test counter_counts ... ok\n1 passed\n", "{}", text(&output.stderr));
 }
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let target = to.join(path.file_name().unwrap());
+        if path.is_dir() {
+            if !path.ends_with("node_modules") && !path.ends_with("dist") {
+                copy(&path, &target);
+            }
+        } else {
+            fs::copy(&path, &target).unwrap();
+        }
+    }
+}
+
+/// P7.6: formatting every source file here keeps its meaning (which the command checks) and is
+/// idempotent.
+#[test]
+fn formatting() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = fresh("fmt");
+    for folder in ["tests", "examples", "bench", "crates/fang_cli/templates"] {
+        copy(&root.join(folder), &dir.join(folder));
+    }
+    let template = dir.join("crates/fang_cli/templates/new/main.lang");
+    fs::rename(&template, template.with_extension(SOURCE_EXTENSION)).unwrap();
+    let before = text(&tool(&dir, &["fmt", "--check"]).stdout);
+    assert!(before.lines().count() > 10 && !before.contains("templates"), "{before}");
+    let output = tool(&dir, &["fmt"]);
+    assert!(output.status.success() && output.stderr.is_empty(), "{}", text(&output.stderr));
+    let after = tool(&dir, &["fmt", "--check"]);
+    assert!(after.status.success() && after.stdout.is_empty(), "{}", text(&after.stdout));
+    // Syntax errors are left to `check`.
+    fs::write(dir.join(format!("bad.{SOURCE_EXTENSION}")), "x = \"\n").unwrap();
+    let output = tool(&dir, &["fmt", "--check", &format!("bad.{SOURCE_EXTENSION}")]);
+    assert!(!output.status.success() && text(&output.stderr).contains("has syntax errors"));
+}
