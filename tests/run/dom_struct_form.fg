@@ -2,7 +2,7 @@
 # expect: <ul class="menu"><li><a href="/">Home</a></li><li><a href="/a?b=1&amp;c=&quot;2&quot;">Tom &amp; Jerry</a></li></ul>
 # expect: <ul class="menu"><li><a href="/">Home</a></li><li><a href="/a?b=1&amp;c=&quot;2&quot;">Tom &amp; Jerry</a></li></ul>
 # expect: True
-# expect: <div><label for="q">Find</label><input id="q" disabled></div>
+# expect: <div><label for="q">Find</label><input id="q" disabled=""></div>
 # expect: True
 # expect: <a href="about:blank">x</a>
 from fang.dom import Ul, Li, A, Input, Label, Div

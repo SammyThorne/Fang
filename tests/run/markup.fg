@@ -4,11 +4,11 @@
 # expect: <section class="card"><h2>Welcome</h2><p>Signed in as Ada.</p><button>Go</button></section>
 # expect: <ul class="menu"><li><a href="/">Home</a></li><li><a href="/about">About</a></li></ul>
 # expect: <p>2 items</p><p>none</p>
-# expect: <input type="checkbox" checked><input type="checkbox">
+# expect: <input type="checkbox" checked=""><input type="checkbox">
 # expect: <p>Point(x=1, y=2) 3.14 &amp; &lt;b&gt;</p>
 # expect: <div><b>raw</b> &lt;b&gt;escaped&lt;/b&gt;</div>
 # expect: <p>&lt;script&gt;alert(1)&lt;/script&gt;</p>
-# expect: <p title="&quot;><script>alert(1)</script>">x</p>
+# expect: <p title="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">x</p>
 # expect: <a href="about:blank">1</a><a href="about:blank">2</a><a href="about:blank">3</a><a href="data:image/png;base64,AAAA">4</a><a href="/ok?a=1&amp;b=2">5</a>
 # expect: <img src="/a.png" alt="">
 

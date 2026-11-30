@@ -587,7 +587,7 @@ def Header(title: str) -> StaticHtml:
     <li><b>Attribute values</b> are quoted text, or one whole value in braces. For text mixed with values, use an f-string: <code>href={f"/u/{id}"}</code> (F0101 otherwise). A <code>bool</code> value makes an attribute present or absent.</li>
     <li><b>Holes can hold nested f-strings</b> using either quote style.</li>
     <li><b>A lambda in a hole needs no parentheses:</b> <code>on:click={lambda: self.select(item)}</code>. Its colon does not start a format spec.</li>
-    <li><b>Output is escaped as browsers serialise HTML.</b> In text, <code>&amp;</code>, <code>&lt;</code>, <code>&gt;</code> and the no-break space become entities. In attribute values, which are always double-quoted, <code>&amp;</code>, <code>"</code> and the no-break space do. So rendering to a string and reading a mounted element's <code>innerHTML</code> give the same text.</li>
+    <li><b>String output matches the mounted element's <code>innerHTML</code> byte for byte.</b> Text escapes <code>&amp;</code>, <code>&lt;</code>, <code>&gt;</code> and the no-break space. Double-quoted attribute values escape those characters and <code>"</code>. A present boolean attribute has an empty quoted value (for example <code>checked=""</code>); a false one is omitted.</li>
     <li><b>Raw HTML needs <code>unsafe_html(s)</code>.</b> Use it only for HTML you trust, such as your own sanitised Markdown output.</li>
     <li><b>Annotate locals that hold markup:</b> <code>row: Html = f"&lt;tr&gt;…&lt;/tr&gt;"</code>. Without the annotation the local is a <code>str</code>, and the compiler warns (W0901).</li>
   </ul>

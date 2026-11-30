@@ -122,7 +122,7 @@ function rt_h_escape(s) {
 
 /** As browsers write attribute values (the HTML serialisation algorithm). @param {string} s */
 function rt_h_escape_attr(s) {
-  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/ /g, "&nbsp;");
+  return rt_h_escape(s).replace(/"/g, "&quot;");
 }
 
 /** The attributes of an element tree, with the changing ones computed. @param {any} node
@@ -190,7 +190,7 @@ function rt_h_render(node) {
       for (let i = 0; i < attrs.length; i += 2) {
         const value = attrs[i + 1];
         if (value === null) continue;
-        out += " " + attrs[i] + (value === "\0" ? "" : '="' + rt_h_escape_attr(value) + '"');
+        out += " " + attrs[i] + '="' + (value === "\0" ? "" : rt_h_escape_attr(value)) + '"';
       }
       out += ">";
       if (RT_VOID.has(node.tag)) return out;

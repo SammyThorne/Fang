@@ -1,0 +1,63 @@
+# P2.5: markup mounted in the page has the same HTML as markup rendered to text, on the corpus of
+# tests/run/markup.fg. Each case is mounted in a `.case` whose `data-want` holds its text rendering.
+# dom: eval document.querySelectorAll(".case").length => 12
+# dom: eval [...document.querySelectorAll(".case")].filter((e) => e.innerHTML !== e.dataset.want).map((e) => e.dataset.want + "  !=  " + e.innerHTML).join("  ;;  ") => ""
+
+from fang import mount, render
+
+def HelloWorld(name: str) -> StaticHtml:
+    return f"<p>Hello, {name}!</p>"
+
+def Price(amount: float, currency: str = "USD") -> StaticHtml:
+    return f"<span class=\"price\">{amount:,.2f} {currency}</span>"
+
+def Header(title: str) -> StaticHtml:
+    return f"""
+    <header>
+        <h1>{title}</h1>
+        <Price amount={19.5} />
+    </header>
+    """
+
+def Card(title: str, children: list[Html] = []) -> Html:
+    return f"""
+    <section class="card">
+        <h2>{title}</h2>
+        {children}
+    </section>
+    """
+
+def Menu(links: list[tuple[str, str]]) -> StaticHtml:
+    return f"<ul class=\"menu\">{[f'<li><a href={u}>{t}</a></li>' for t, u in links]}</ul>"
+
+def Count(items: list[str]) -> StaticHtml:
+    return f"<p>{len(items)} items</p>{f'<p>many</p>' if len(items) > 5 else f'<p>few</p>'}"
+
+@derive(Display)
+struct Point:
+    x: int
+    y: int
+
+def Case(html: Html) -> Html:
+    return f'<div class="case" data-want={render(html)}>{html}</div>'
+
+def main():
+    on = True
+    pi = 3.14159
+    payload = "<script>alert(1)</script>"
+    urls = ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,<script>", "data:image/png;base64,AAAA", "/ok?a=1&b=2"]
+    cases: list[Html] = [
+        HelloWorld("Ada"),
+        Header("Shop"),
+        f"<Card title=\"Welcome\"><p>Signed in as Ada.</p><button>Go</button></Card>",
+        Menu([("Home", "/"), ("About", "/about")]),
+        Count(["a", "b"]),
+        f"<input type=\"checkbox\" checked={on} /><input type=\"checkbox\" checked={not on} />",
+        f"<p>{Point(1, 2)} {pi:.2f} &amp; {'<b>'}</p>",
+        f"<div>{unsafe_html('<b>raw</b>')} {'<b>escaped</b>'}</div>",
+        f"<p>{payload}</p>",
+        f"<p title={'\"><script>alert(1)</script>'}>x</p>",
+        f"{[f'<a href={u}>{i + 1}</a>' for i, u in enumerate(urls)]}",
+        f"<img src=\"/a.png\" alt=\"\" />",
+    ]
+    mount("#app", f"{[Case(c) for c in cases]}")
