@@ -7,6 +7,8 @@ mod explain;
 mod loader;
 mod new;
 mod npm;
+mod test;
+mod tools;
 
 use fang_names::{CLI_NAME, LANGUAGE_NAME, SHARED_EXTENSION, SOURCE_EXTENSION, env_var};
 use lang_diag::render;
@@ -41,6 +43,8 @@ usage:
   {CLI_NAME} build <file> -o out.js       compile a program to JavaScript and CSS files
   {CLI_NAME} build <file> --emit=<stage>  print a stage: tokens, ast, hir or js
   {CLI_NAME} run <file> [args...]         compile and run a program with Node.js
+  {CLI_NAME} test [paths] [--filter text] [--browser]
+                                  run `@test` functions
   {CLI_NAME} api import <url or file> [--module api] [--watch]
                                   write a client for an API from its OpenAPI document
   {CLI_NAME} bind <package> [--module name]
@@ -64,6 +68,7 @@ fn main() -> ExitCode {
         Some("check") if args.len() == 2 => check(Path::new(&args[1])),
         Some("build") => build_command(&args[1..]),
         Some("run") if args.len() >= 2 => run(Path::new(&args[1]), &args[2..]),
+        Some("test") => test::test(&args[1..]),
         Some("api") if args.len() >= 3 && args[1] == "import" => api::import(&args[2..]),
         Some("explain") if args.len() == 2 => explain::explain(&args[1]).map(|()| ExitCode::SUCCESS),
         Some("bind") if args.len() >= 2 => bind::bind(&args[1..]),
@@ -122,6 +127,11 @@ struct Checked {
 
 /// Lex, parse, load imports and type-check. `None` when an `--emit` stage was printed instead.
 fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<Checked>, Failure> {
+    frontend_with(file, emit, None)
+}
+
+/// The same, with tests to run instead of `main`.
+fn frontend_with(file: &Path, emit: Option<Emit>, tests: Option<&test::Tests>) -> Result<Option<Checked>, Failure> {
     let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
     if ext != SOURCE_EXTENSION && ext != SHARED_EXTENSION {
         eprintln!(
@@ -130,10 +140,13 @@ fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<Checked>, Failure>
         );
         return Err(Failure(EXIT_COMPILE_ERROR));
     }
-    let text = fs::read_to_string(file).map_err(|error| {
+    let mut text = fs::read_to_string(file).map_err(|error| {
         eprintln!("error: cannot read `{}`: {error}", file.display());
         Failure(EXIT_COMPILE_ERROR)
     })?;
+    if let Some(tests) = tests {
+        text += &tests.runner();
+    }
     let display = file.display().to_string();
     let mut sources = SourceMap::default();
     let mut diags = Diagnostics::default();
@@ -149,7 +162,10 @@ fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<Checked>, Failure>
         report(&display, &sources, &diags, &[])?;
         return Ok(None);
     }
-    let module = loader::parse(&tokens, &mut diags);
+    let mut module = loader::parse(&tokens, &mut diags);
+    if tests.is_some() {
+        test::prepare(&mut module, &sources);
+    }
     if emit == Some(Emit::Ast) {
         println!("{module:#?}");
         report(&display, &sources, &diags, &[])?;
@@ -176,7 +192,8 @@ fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<Checked>, Failure>
         _ => lang_sema::Dialect::Fang,
     };
     let mut styles = fang_codegen_js::Styles::default();
-    let program = lang_sema::check_program_in(&inputs, &mut sources, &mut diags, "main", dialect);
+    let entry = if tests.is_some() { test::ENTRY } else { "main" };
+    let program = lang_sema::check_program_in(&inputs, &mut sources, &mut diags, entry, dialect);
     if let Some(program) = &program
         && !diags.has_errors()
     {
@@ -200,13 +217,17 @@ fn check(file: &Path) -> Result<ExitCode, Failure> {
 
 /// `chunks` is the output's file name without `.js`, when routes get files of their own.
 fn compile(file: &Path, chunks: Option<String>, release: bool) -> Result<Option<fang_codegen_js::Output>, Failure> {
-    let Some(Checked { program, sources, styles }) = frontend(file, None)? else { return Ok(None) };
+    let Some(checked) = frontend(file, None)? else { return Ok(None) };
+    Ok(Some(generate(&checked, chunks, release)))
+}
+
+fn generate(checked: &Checked, chunks: Option<String>, release: bool) -> fang_codegen_js::Output {
     let options = fang_codegen_js::Options {
         debug: !release && std::env::var_os(env_var("RELEASE")).is_none(),
         shake: std::env::var_os(env_var("NO_SHAKE")).is_none(),
         chunks,
     };
-    Ok(Some(fang_codegen_js::generate(&program, &sources, &styles, &options)))
+    fang_codegen_js::generate(&checked.program, &checked.sources, &checked.styles, &options)
 }
 
 fn write(path: &Path, text: &str) -> Result<(), Failure> {
@@ -297,8 +318,9 @@ fn node() -> std::ffi::OsString {
     std::env::var_os(env_var("NODE")).unwrap_or_else(|| "node".into())
 }
 
-fn run(file: &Path, args: &[String]) -> Result<ExitCode, Failure> {
-    let Some(built) = compile(file, None, false)? else { return Ok(ExitCode::SUCCESS) };
+/// Write a program as a script that Node.js can run, in a new folder, and install the packages
+/// it uses.
+fn stage(file: &Path, built: &fang_codegen_js::Output) -> Result<PathBuf, Failure> {
     let name = format!("{CLI_NAME}-run-{}", std::process::id());
     if built.modules.iter().any(|m| !m.starts_with('.') && !m.starts_with("node:"))
         && let Some(project) = npm::project(file)?
@@ -317,14 +339,20 @@ fn run(file: &Path, args: &[String]) -> Result<ExitCode, Failure> {
         Failure(EXIT_COMPILE_ERROR)
     })?;
     let script = dir.join("main.mjs");
-    let mut js = built.js;
+    let mut js = built.js.clone();
     for module in built.modules.iter().filter(|m| m.starts_with('.')) {
         let url = npm::file_url(&folder.join(module));
         js = fang_codegen_js::with_import(&js, module, &url);
     }
     write(&script, &js)?;
+    Ok(script)
+}
+
+fn run(file: &Path, args: &[String]) -> Result<ExitCode, Failure> {
+    let Some(built) = compile(file, None, false)? else { return Ok(ExitCode::SUCCESS) };
+    let script = stage(file, &built)?;
     let status = Command::new(node()).arg(&script).args(args).status();
-    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(script.parent().expect("a folder of its own"));
     let status = status.map_err(|e| {
         eprintln!("error: cannot start Node.js (set {} to its path): {e}", env_var("NODE"));
         Failure(EXIT_COMPILE_ERROR)

@@ -1,0 +1,96 @@
+"""
+The `fang.testing` module: putting markup in a page that a test looks at and acts on.
+
+    from fang.testing import render, click
+
+    @test
+    def counter_counts():
+        view = render(f"<Counter label=\"Hits\" />")
+        click(view.find("button"))
+        assert view.find("button").text == "Hits: 1"
+
+Everything here, and each `assert` of a `@test` function, waits until nothing more can happen
+without time passing: handlers, tasks, loads and the answers of `http.mock` are done by then. A
+test that needs time to pass sleeps (`time.sleep`).
+"""
+
+pub struct Element:
+    """An element of the page. Its fields always say how the element is now."""
+    text: str = ""
+    html: str = ""
+    value: str = ""
+    checked: bool = False
+    priv __handle: int = 0
+
+@extern("lrt_test_attr")
+def __attr(handle: int, name: str) -> str?
+
+@extern("lrt_test_render")
+def __render(node: Html) -> int
+
+@extern("lrt_test_find")
+def __find(root: int, selector: str, what: Element) -> list[Element]
+
+@extern("lrt_test_missing")
+def __missing(root: int, selector: str) -> str
+
+@extern("lrt_test_html")
+def __html(root: int) -> str
+
+@extern("lrt_test_click")
+def __click(handle: int)
+
+@extern("lrt_test_type")
+def __type(handle: int, text: str)
+
+impl Element:
+    def attr(self, name: str) -> str?:
+        """The value of an attribute, None if the element does not have it."""
+        return __attr(self.__handle, name)
+
+    def find(self, selector: str) -> Element:
+        """The first element inside this one that the CSS selector matches."""
+        return __first(self.__handle, selector)
+
+    def find_all(self, selector: str) -> list[Element]:
+        return __find(self.__handle, selector, Element())
+
+pub struct View:
+    """What `render` put in the page."""
+    priv root: int
+
+impl View:
+    def find(self, selector: str) -> Element:
+        """The first element that the CSS selector matches. The test fails if there is none."""
+        return __first(self.root, selector)
+
+    def find_all(self, selector: str) -> list[Element]:
+        """Every element that the CSS selector matches."""
+        return __find(self.root, selector, Element())
+
+    def html(self) -> str:
+        """The whole view as HTML."""
+        return __html(self.root)
+
+def __first(root: int, selector: str) -> Element:
+    found = __find(root, selector, Element())
+    if len(found) == 0:
+        panic(__missing(root, selector))
+    return found[0]
+
+pub def render(node: Html) -> View:
+    """Put markup in the page, in an element of its own."""
+    return View(__render(node))
+
+pub def find(selector: str) -> Element:
+    """The first element of the whole page that the CSS selector matches."""
+    return __first(0, selector)
+
+pub def click(element: Element):
+    """Click an element, as a user would."""
+    __click(element.__handle)
+
+pub def type_text(element: Element, text: str):
+    """Replace what is in a text field with `text`, as a user typing it would; of a `select`, the
+    option chosen."""
+    __type(element.__handle, text)

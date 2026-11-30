@@ -31,11 +31,13 @@ const REACTIVE: &str = include_str!("../../../runtime/src/reactive.js");
 const DOM: &str = include_str!("../../../runtime/src/dom.js");
 const ROUTER: &str = include_str!("../../../runtime/src/router.js");
 const EXTERN: &str = include_str!("../../../runtime/src/extern.js");
+const TESTING: &str = include_str!("../../../runtime/src/testing.js");
 const EXPORTS_MARKER: &str = "// --- exports";
 
 /// The externs that are also given the types of their parameters and result (type
 /// descriptors; for a function type, those of its parameters and result), as a last argument.
-const TYPED_EXTERNS: &[&str] = &["lrt_h_on1", "lrt_h_bind", "lrt_h_ref_value", "lrt_h_key", "lrt_provide", "lrt_use"];
+const TYPED_EXTERNS: &[&str] =
+    &["lrt_h_on1", "lrt_h_bind", "lrt_h_ref_value", "lrt_h_key", "lrt_provide", "lrt_use", "lrt_test_find"];
 /// Structs with more fields than this get their tracked accessors from `rt_fields` at load time.
 const MANY_FIELDS: usize = 8;
 
@@ -116,6 +118,9 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
     js.push_str(DOM);
     js.push_str(strip(ROUTER).trim_start_matches("// @ts-check\n"));
     js.push_str(strip(EXTERN).trim_start_matches("// @ts-check\n"));
+    if program.functions.iter().any(|f| f.extern_symbol.as_deref().is_some_and(|s| s.starts_with("lrt_test_"))) {
+        js.push_str(TESTING.trim_start_matches("// @ts-check\n"));
+    }
     js.push_str("\n/* ------------------------------------------------------------------ program */\n\n");
     js.push_str(&g.td_decls);
     js.push_str(&g.vt_decls);

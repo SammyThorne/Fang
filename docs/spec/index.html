@@ -1295,7 +1295,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <tr><td><code>fang build [file...] [--release] [--dist dir]</code></td><td>Write <code>dist/</code></td></tr>
     <tr><td><code>fang check</code></td><td>Type-check without building</td></tr>
     <tr><td><code>fang run file.fg</code></td><td>Run <code>main</code> in Node (for scripts and tests without a page)</td></tr>
-    <tr><td><code>fang test [paths] [--filter text]</code></td><td>Run <code>@test</code> functions</td></tr>
+    <tr><td><code>fang test [paths] [--filter text] [--browser]</code></td><td>Run <code>@test</code> functions</td></tr>
     <tr><td><code>fang fmt [--check]</code></td><td>Format code, using Viper's style</td></tr>
     <tr><td><code>fang api import &lt;url|file&gt; [--module api] [--watch]</code></td><td>Generate a typed API client</td></tr>
     <tr><td><code>fang bind &lt;package&gt; [--module name]</code></td><td>Draft declarations for a JavaScript package</td></tr>
@@ -1374,10 +1374,19 @@ def title_rules():
   <pre class="out">test counter_counts ... ok
 test title_rules ... ok
 2 passed</pre>
+  <p>An <code>assert</code> without a message of its own says what failed, and what was found instead of a literal:</p>
+  <pre class="out">test counter_counts ... FAILED
+  assertion failed: view.find("button").text == "Hits: 2"
+    found: 'Hits: 1'
+  --> src/main_test.fg:8:5
+0 passed, 1 failed</pre>
   <ul class="points">
-    <li><b><code>fang test</code> runs in Node</b> with a small DOM. Writes and waits settle before each <code>assert</code>.</li>
+    <li><b><code>fang test</code> runs in Node</b> with a small DOM: every <code>@test</code> function of the <code>.fg</code> and <code>.vi</code> files under the paths given (the current folder otherwise), or with <code>--filter text</code> those whose name contains the text. The first run downloads the DOM, happy-dom, into a cache.</li>
+    <li><b>A test fails</b> if it panics, if it returns <code>Err</code>, or if something it rendered panics and no <code>ErrorBoundary</code> catches that. The other tests still run. After each test, what it rendered is removed, and so is its <code>http.mock</code> handler.</li>
+    <li><b>Writes and waits settle before each <code>assert</code></b> in the body of a test, and around each call of <code>fang.testing</code>: handlers, tasks, loads and requests are done by then. Time does not pass by itself; a test that needs it to calls <code>time.sleep</code>.</li>
+    <li><b><code>fang.testing</code></b> has <code>render(markup) -> View</code>, <code>find(selector)</code> (in the whole page), <code>click(element)</code> and <code>type_text(element, text)</code>, which replaces what a field holds or chooses an option of a <code>select</code>. A <code>View</code> has <code>find</code>, <code>find_all</code> and <code>html()</code>. An <code>Element</code> has <code>find</code>, <code>find_all</code>, <code>attr(name) -> str?</code>, and the fields <code>text</code> (trimmed, with single spaces), <code>html</code>, <code>value</code> and <code>checked</code>, which always say how the element is now. <code>find</code> fails the test if nothing matches.</li>
     <li><b><code>http.mock(handler)</code></b> answers requests without a server. The handler receives the method, URL as passed by the caller, and body, and returns a <code>(status, body)</code> tuple. Installing a handler replaces the previous one for this program.</li>
-    <li><b><code>fang test --browser</code></b> <em>(planned)</em> runs the same tests in a real browser.</li>
+    <li><b><code>fang test --browser</code></b> runs the same tests in Chromium: the one at <code>CHROMIUM</code>, or one that is installed.</li>
   </ul>
 </section>
 

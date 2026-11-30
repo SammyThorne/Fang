@@ -297,3 +297,11 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **Edits needed** for canvas-confetti 1.9.4 and dayjs 1.11.18: none to compile, which `crates/fang_cli/tests/bind.rs` checks. To use more of them, by hand:
   - canvas-confetti: `particle_count: int?` and `ticks: int?`; `shapes: list[str]?` for the named shapes; `create`, whose result is a function with members, as an `@extern` struct with the methods wanted.
   - dayjs: `int` results of `year()`, `month()` and the like; their setters as `def set_year(self, value: int) -> Dayjs` with `@extern(name="year")`; `dayjs` from a number as a second `def`.
+
+### F38: the compiler's own JavaScript tools, and `test` (P7.7)
+
+- Packages that only the compiler's commands use are not a project's dependencies. `tools.rs` installs each, pinned, with `npm install --ignore-scripts` in a folder named after it in the user's cache (`FANG_CACHE`, else the platform's cache folder). Pinned: `happy-dom` 20.14.6 and `playwright-core` 1.65.1, which drives an installed Chromium and downloads none.
+- A file's tests are one program. The entry is generated source added to the end of the file, because names are looked up by the file they are written in; places in it, and in the standard library, are left out of what is printed. Each test is a task: a panic ends only that test.
+- The `assert`s of a `@test` function's own body are rewritten before checking: wait until nothing can happen without time passing, and say what was found. Helpers' asserts and nested functions' are left alone.
+- `fang.testing`'s part of the runtime is added only to programs that use it.
+- Programs that do not use `fang.testing` run in plain Node.

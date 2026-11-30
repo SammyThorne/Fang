@@ -20,6 +20,7 @@ const STDLIB: &[(&str, &str)] = &[
     ("fang.router", include_str!("../../../stdlib/fang/router.lang")),
     ("fang.api", include_str!("../../../stdlib/fang/api.lang")),
     ("fang.dom", include_str!("../../../stdlib/fang/dom.lang")),
+    ("fang.testing", include_str!("../../../stdlib/fang/testing.lang")),
     ("http", include_str!("../../../stdlib/http.lang")),
 ];
 

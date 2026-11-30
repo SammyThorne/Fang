@@ -28,7 +28,17 @@ use lang_sema::types::{StructId, TraitId};
 use std::collections::HashSet;
 
 /// Externs whose JS implementation returns a promise.
-pub(crate) const WAITING_EXTERNS: &[&str] = &["lrt_time_sleep", "lrt_http_exchange"];
+pub(crate) const WAITING_EXTERNS: &[&str] = &[
+    "lrt_time_sleep",
+    "lrt_http_exchange",
+    "lrt_test_settle",
+    "lrt_test_end",
+    "lrt_test_render",
+    "lrt_test_find",
+    "lrt_test_html",
+    "lrt_test_click",
+    "lrt_test_type",
+];
 
 /// Built-ins that wait.
 pub(crate) fn waits(op: Builtin) -> bool {

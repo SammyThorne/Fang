@@ -120,6 +120,6 @@ fn several_entries() {
     let output = build(&folder, &[&files[0], &files[0], "--dist", "dist"]);
     assert!(String::from_utf8_lossy(&output.stderr).contains("two entries are named `notes`"));
     let output = build(&folder, &[]);
-    assert!(String::from_utf8_lossy(&output.stderr).contains("name the file to build"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("name the file"));
     fs::remove_dir_all(&folder).unwrap();
 }

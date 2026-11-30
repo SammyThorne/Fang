@@ -3,7 +3,7 @@
 ## Requirements
 
 - **Rust**, stable, 1.85 or newer (edition 2024). `rustup` is the easiest way to install it.
-- **Node.js 20 or newer.** `fang run` and the tests execute compiled programs with it. Set `FANG_NODE` to use a `node` that isn't on the path.
+- **Node.js 20 or newer.** `fang run` and the tests execute compiled programs with it. Set `FANG_NODE` to use a `node` that isn't on the path. The packages that the compiler's own commands use (F38) are installed in `~/.cache/fang`; `FANG_CACHE` moves them.
 - **npm** (it comes with Node.js), for programs that call JavaScript packages and for the DOM test `tests/dom/npm`, which downloads pinned packages the first time. Set `FANG_NPM` to use another.
 - **For the browser suite:** use Node.js 22+ and Chromium (or set `CHROMIUM` to a compatible Chrome executable). Without a browser, the local Rust test harness skips DOM tests.
 - No LLVM. Fang uses only Viper's front-end crates (decision F3).
