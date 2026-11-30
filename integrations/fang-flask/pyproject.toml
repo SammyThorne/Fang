@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fang-flask"
+version = "0.1.0"
+description = "Tags for Fang builds in Jinja templates"
+requires-python = ">=3.10"
+dependencies = ["flask>=3.0"]
+
+[tool.setuptools]
+py-modules = ["fang_flask"]

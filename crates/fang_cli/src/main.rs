@@ -1,6 +1,7 @@
 //! The `fang` command: check, build and run programs.
 
 mod api;
+mod dist;
 mod loader;
 
 use fang_names::{CLI_NAME, LANGUAGE_NAME, SHARED_EXTENSION, SOURCE_EXTENSION, env_var};
@@ -30,7 +31,9 @@ fn usage() -> String {
 
 usage:
   {CLI_NAME} check <file>                 type-check a program
-  {CLI_NAME} build <file> [-o out.js]     compile a program to JavaScript and CSS files
+  {CLI_NAME} build [file...] [--release] [--dist dir]
+                                  write `dist/` for a server: pages' files and a manifest
+  {CLI_NAME} build <file> -o out.js       compile a program to JavaScript and CSS files
   {CLI_NAME} build <file> --emit=<stage>  print a stage: tokens, ast, hir or js
   {CLI_NAME} run <file> [args...]         compile and run a program with Node.js
   {CLI_NAME} api import <url or file> [--module api] [--watch]
@@ -49,7 +52,7 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }
         Some("check") if args.len() == 2 => check(Path::new(&args[1])),
-        Some("build") if args.len() >= 2 => build_command(&args[1..]),
+        Some("build") => build_command(&args[1..]),
         Some("run") if args.len() >= 2 => run(Path::new(&args[1]), &args[2..]),
         Some("api") if args.len() >= 3 && args[1] == "import" => api::import(&args[2..]),
         Some("help" | "--help" | "-h") => {
@@ -184,10 +187,10 @@ fn check(file: &Path) -> Result<ExitCode, Failure> {
 }
 
 /// `chunks` is the output's file name without `.js`, when routes get files of their own.
-fn compile(file: &Path, chunks: Option<String>) -> Result<Option<fang_codegen_js::Output>, Failure> {
+fn compile(file: &Path, chunks: Option<String>, release: bool) -> Result<Option<fang_codegen_js::Output>, Failure> {
     let Some(Checked { program, sources, styles }) = frontend(file, None)? else { return Ok(None) };
     let options = fang_codegen_js::Options {
-        debug: std::env::var_os(env_var("RELEASE")).is_none(),
+        debug: !release && std::env::var_os(env_var("RELEASE")).is_none(),
         shake: std::env::var_os(env_var("NO_SHAKE")).is_none(),
         chunks,
     };
@@ -202,29 +205,51 @@ fn write(path: &Path, text: &str) -> Result<(), Failure> {
 }
 
 fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
-    let file = PathBuf::from(&args[0]);
+    let mut files: Vec<PathBuf> = Vec::new();
+    let mut dist: Option<PathBuf> = None;
+    let mut release = false;
     let mut output: Option<PathBuf> = None;
     let mut emit = None;
-    let mut rest = args[1..].iter();
+    let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
-            "-o" => output = rest.next().map(PathBuf::from),
+            "--release" => release = true,
+            "--dist" if !rest.as_slice().is_empty() => dist = rest.next().map(PathBuf::from),
+            "-o" if !rest.as_slice().is_empty() => output = rest.next().map(PathBuf::from),
             "--emit=tokens" => emit = Some(Emit::Tokens),
             "--emit=ast" => emit = Some(Emit::Ast),
             "--emit=hir" => emit = Some(Emit::Hir),
             "--emit=js" => emit = Some(Emit::Js),
+            file if !file.starts_with('-') => files.push(PathBuf::from(file)),
             other => {
                 eprintln!("error: unknown option `{other}`\n\n{}", usage());
                 return Err(Failure(EXIT_USAGE));
             }
         }
     }
+    if files.is_empty() && output.is_none() && emit.is_none() {
+        let main = PathBuf::from(format!("src/main.{SOURCE_EXTENSION}"));
+        if !main.is_file() {
+            eprintln!("error: there is no `{}` here; name the file to build\n\n{}", main.display(), usage());
+            return Err(Failure(EXIT_USAGE));
+        }
+        files.push(main);
+        dist = dist.or_else(|| Some(PathBuf::from("dist")));
+    }
+    if let Some(dist) = dist.filter(|_| output.is_none() && emit.is_none()) {
+        dist::build(&files, &dist, release)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let [file] = &files[..] else {
+        eprintln!("error: name one file, or give `--dist <folder>` to build several\n\n{}", usage());
+        return Err(Failure(EXIT_USAGE));
+    };
     if matches!(emit, Some(Emit::Tokens | Emit::Ast | Emit::Hir)) {
-        frontend(&file, emit)?;
+        frontend(file, emit)?;
         return Ok(ExitCode::SUCCESS);
     }
     if emit == Some(Emit::Js) {
-        let Some(output) = compile(&file, None)? else { return Ok(ExitCode::SUCCESS) };
+        let Some(output) = compile(file, None, release)? else { return Ok(ExitCode::SUCCESS) };
         print!("{}", output.js);
         return Ok(ExitCode::SUCCESS);
     }
@@ -233,7 +258,7 @@ fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
         PathBuf::from("out").join(format!("{stem}.js"))
     });
     let stem = output.file_stem().map_or("main".into(), |s| s.to_string_lossy().into_owned());
-    let Some(built) = compile(&file, Some(stem))? else { return Ok(ExitCode::SUCCESS) };
+    let Some(built) = compile(file, Some(stem), release)? else { return Ok(ExitCode::SUCCESS) };
     if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent).map_err(|e| {
             eprintln!("error: cannot create `{}`: {e}", parent.display());
@@ -256,7 +281,7 @@ fn node() -> std::ffi::OsString {
 }
 
 fn run(file: &Path, args: &[String]) -> Result<ExitCode, Failure> {
-    let Some(built) = compile(file, None)? else { return Ok(ExitCode::SUCCESS) };
+    let Some(built) = compile(file, None, false)? else { return Ok(ExitCode::SUCCESS) };
     let dir = std::env::temp_dir().join(format!("{CLI_NAME}-run-{}", std::process::id()));
     fs::create_dir_all(&dir).map_err(|e| {
         eprintln!("error: cannot create `{}`: {e}", dir.display());

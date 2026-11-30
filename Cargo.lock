@@ -138,6 +138,7 @@ dependencies = [
  "lang_diag",
  "lang_sema",
  "lang_syntax",
+ "serde_json",
 ]
 
 [[package]]

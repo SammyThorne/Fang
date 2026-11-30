@@ -25,3 +25,27 @@ jobs:
           CHROMIUM: google-chrome
       - run: npm test
         working-directory: runtime
+
+  integrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+      - run: pip install flask==3.1.0 django==5.1.4
+      - run: python -m unittest
+        working-directory: integrations/fang-flask
+      - run: python -m unittest
+        working-directory: integrations/django-fang
+      - run: go vet ./... && go test ./...
+        working-directory: integrations/fang-go
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: integrations/express

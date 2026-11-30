@@ -1,0 +1,12 @@
+{
+  "name": "@fang/express",
+  "version": "0.1.0",
+  "description": "Tags for Fang builds, and single-page apps, in Express",
+  "type": "module",
+  "exports": "./index.js",
+  "files": ["index.js"],
+  "engines": { "node": ">=20" },
+  "peerDependencies": { "express": ">=4.18" },
+  "devDependencies": { "express": "5.1.0" },
+  "scripts": { "test": "node --test" }
+}

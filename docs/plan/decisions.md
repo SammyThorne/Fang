@@ -262,3 +262,11 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **Missing is not null.** A derived encoder writes `None` as `null`, which an API may refuse. The call names the members to leave out. Only the top level of a body is handled.
 - **`http.Error`** has the status, and 0 when there was no usable answer. `http.ClientError` stays what `http.get` and `fetch` give (F29).
 - `multipart` and form bodies, and cookie parameters, are out: warned about, and left out.
+
+### F34: `dist/` and its manifest (P5.3)
+- **The compiler writes `dist/`**, as it writes chunks (F32); Vite (F12, Phase 7) may take this over, keeping the manifest's shape. Without `fang.toml` (Phase 7), the entry is `src/main.fg` and the page shell `index.html`, both in the current folder.
+- **Manifest.** `{entry: {js, css: [], preload: []}}`, with paths under `dist/`. `preload` is the files of the entry's routes, styles included. Helpers print it only when asked: fetching every route ahead would undo the splitting.
+- **Names** have eight hex digits of an FNV-1a hash of the file's final text, so a file is named after what it loads too. The hash is for caching, not integrity.
+- **Old files** are deleted if the previous manifest lists them, and only plain names directly in `dist/assets/`.
+- **`serde_json`** (F33) writes the manifest.
+- **Helpers** have no shared code, as they have no shared language. They share a manifest and the expected tags in `integrations/testdata`. Go's is a value with a method, `dist.Assets(entry)`, since a package-level function would need global state.

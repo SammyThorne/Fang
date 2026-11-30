@@ -1136,12 +1136,20 @@ def mount(self):
 
 <section id="serving">
   <h2>Serving the build</h2>
-  <p><code>fang build</code> writes <code>dist/</code>: <code>index.html</code>, hashed JS and CSS in <code>dist/assets/</code>, and <code>dist/manifest.json</code> listing the files each entry needs. Any backend can serve it.</p>
+  <p><code>fang build</code> writes <code>dist/</code>: hashed JS and CSS in <code>dist/assets/</code>, <code>dist/manifest.json</code> listing the files each entry needs, and <code>index.html</code> if the project has one. Any backend can serve it. The entry is <code>src/main.fg</code>, or the files you name with <code>--dist</code>: <code>fang build src/notes.fg src/chat.fg --dist dist</code>. Your <code>index.html</code> needs no tags for the build: those of the first entry are added at the end of its head. Files that an earlier build listed in the manifest and this one does not have are deleted.</p>
   <pre><code class="sh">fang build --release</code></pre>
-  <pre class="out">  dist/index.html                 0.6 kB
-  dist/assets/main-3f9a1c.js     21.4 kB  gzip  8.1 kB
-  dist/assets/main-a07e44.css     2.2 kB  gzip  0.9 kB
-  dist/manifest.json</pre>
+  <pre class="out">  dist/index.html  0.6 kB
+  dist/assets/main-a07e4411.css  2.2 kB
+  dist/assets/main-3f9a1c02.js  21.4 kB
+  dist/manifest.json  0.2 kB</pre>
+  <pre class="out">{
+  "main": {
+    "js": "assets/main-3f9a1c02.js",
+    "css": ["assets/main-a07e4411.css"],
+    "preload": []
+  }
+}</pre>
+  <p><code>preload</code> has the files of the entry's routes, which load when their page is visited. A page may fetch them earlier.</p>
   <h3>A single-page app</h3>
   <p>Serve <code>dist/</code> as static files and send <code>index.html</code> for unknown paths so the router can handle them.</p>
   <h4>Viper</h4>
@@ -1169,12 +1177,22 @@ mux.Handle("/", fang.SPA(sub))   // serves files, falls back to index.html</code
   <pre><code class="js">app.use(express.static("dist"));
 app.get(/^(?!\/api).*/, (req, res) => res.sendFile("index.html", { root: "dist" }));</code></pre>
   <h3>Fang inside server-rendered pages</h3>
-  <p>To add Fang to pages your backend already renders, read the manifest and print the tags for an entry. Small helper packages do this: <code>fang-flask</code>, <code>django-fang</code>, <code>fang-go</code> and <code>@fang/express</code> <em>(planned)</em>.</p>
-  <pre><code class="html">{# Jinja2 / Django template #}
+  <p>To add Fang to pages your backend already renders, read the manifest and print the tags for an entry. Small helper packages do this: <code>fang-flask</code>, <code>django-fang</code>, <code>fang-go</code> and <code>@fang/express</code>. They are in <code>integrations/</code>, and not published to a package index yet.</p>
+  <pre><code class="html">{# Jinja2 #}
 &lt;div id="notes-app" data-user="{{ user.id }}">&lt;/div>
-{{ fang_assets("notes") }}</code></pre>
-  <pre class="out">&lt;link rel="stylesheet" href="/assets/notes-a07e44.css"&gt;
-&lt;script type="module" src="/assets/notes-3f9a1c.js"&gt;&lt;/script&gt;</pre>
+{{ fang_assets("notes") }}
+
+{# Django, after {% load fang %} #}
+{% fang_assets "notes" %}
+
+{# Go, with template.FuncMap{"fang_assets": dist.Assets} #}
+{{ fang_assets "notes" }}
+
+&lt;!-- Express with EJS, after app.use(fang({ dist: "dist" })) -->
+&lt;%- fangAssets("notes") %></code></pre>
+  <pre class="out">&lt;link rel="stylesheet" href="/assets/notes-a07e4411.css"&gt;
+&lt;script type="module" src="/assets/notes-3f9a1c02.js"&gt;&lt;/script&gt;</pre>
+  <p>Each escapes what it prints and reports an entry that the manifest does not have. With <code>preload</code> they also print tags that fetch the routes' files ahead. The base URL is <code>/</code>; set <code>FANG_BASE</code> (Flask and Django, where it defaults to <code>STATIC_URL</code>), <code>dist.Base</code> (Go) or <code>base</code> (Express) if the build is served elsewhere.</p>
 </section>
 
 <section id="dev-proxy">
@@ -1254,7 +1272,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
   <div class="tbl"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody>
     <tr><td><code>fang new &lt;name&gt;</code></td><td>Create a project</td></tr>
     <tr><td><code>fang dev</code></td><td>Dev server with proxy and hot reload</td></tr>
-    <tr><td><code>fang build [--release]</code></td><td>Write <code>dist/</code></td></tr>
+    <tr><td><code>fang build [file...] [--release] [--dist dir]</code></td><td>Write <code>dist/</code></td></tr>
     <tr><td><code>fang check</code></td><td>Type-check without building</td></tr>
     <tr><td><code>fang run file.fg</code></td><td>Run <code>main</code> in Node (for scripts and tests without a page)</td></tr>
     <tr><td><code>fang test [paths] [--filter text]</code></td><td>Run <code>@test</code> functions</td></tr>

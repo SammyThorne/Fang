@@ -37,6 +37,8 @@ The output keeps only the runtime functions the program reaches (`crates/fang_co
 | `tests/ui/*.fg` | Programs that must fail to compile, with their expected `.stderr`. `FANG_BLESS=1 cargo test` rewrites the goldens |
 | `tests/dom/*.fg`, `examples/*/test.dom` | Browser behavior, including static render parity and TodoMVC. Run `FANG_RELEASE=1 node tests/dom/run.mjs target/debug/fang` after `cargo build` to exercise release output too. |
 | `tests/openapi/*.json` | Real OpenAPI documents, the clients made from them and the warnings (`FANG_BLESS=1` rewrites both). `run.fg` calls the clients. `refresh.sh` makes the documents again from `apps/`; `edge.json` is written by hand |
+| `crates/fang_cli/tests/dist.rs` | `fang build` for a server: hashed names, the manifest and the page shell |
+| `integrations/` | Helpers for backends, each tested in its own language ([integrations/README.md](../integrations/README.md)) |
 | `runtime/test/*.test.js` | Runtime unit tests |
 
 ## The Viper dependency

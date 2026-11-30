@@ -125,10 +125,10 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
     let mut css = styles.global.clone();
     let mut chunk_css = vec![String::new(); chunks.len()];
     for (scope, text) in &styles.scoped {
-        let name = lit(scope);
-        let users: Vec<usize> = (0..chunks.len()).filter(|i| chunks[*i].contains(&name)).collect();
+        // Alone or at the end of a `class` with other names.
+        let users: Vec<usize> = (0..chunks.len()).filter(|i| chunks[*i].contains(scope.as_str())).collect();
         match users[..] {
-            [one] if !js.contains(&name) => chunk_css[one].push_str(text),
+            [one] if !js.contains(scope.as_str()) => chunk_css[one].push_str(text),
             _ => css.push_str(text),
         }
     }
