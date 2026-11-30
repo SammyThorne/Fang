@@ -1,0 +1,36 @@
+# A handler's initial writes flush as one batch at the first wait. An unbuffered
+# channel keeps it suspended until a second click, without relying on a timer.
+# dom: eval (window.changes = 0, new MutationObserver(rs => window.changes += rs.length).observe(document.querySelector("output"), {subtree: true, characterData: true}), 0) => 0
+# dom: click #start
+# dom: expect output => 2
+# dom: eval changes => 1
+# dom: click #resume
+# dom: expect output => 3
+# dom: eval changes => 2
+
+from fang import mount
+
+@component
+struct Paused:
+    gate: Channel[int]
+    priv progress: int = 0
+
+impl Paused:
+    def start(self):
+        self.progress += 1
+        self.progress += 1
+        _ = self.gate.recv()
+        self.progress += 1
+
+    def resume(self):
+        self.gate.send(1)
+
+    def render(self) -> Html:
+        return f"""
+        <output>{self.progress}</output>
+        <button id="start" on:click={self.start}>start</button>
+        <button id="resume" on:click={self.resume}>resume</button>
+        """
+
+def main():
+    mount("#app", Paused(Channel[int](0)))
