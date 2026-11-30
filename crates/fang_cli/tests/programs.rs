@@ -117,11 +117,21 @@ fn shared_programs() {
 fn ui_diagnostics() {
     let bless = std::env::var_os(env_var("BLESS")).is_some();
     let mut failures = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
     let files = programs("tests/ui", SOURCE_EXTENSION);
     assert!(!files.is_empty(), "no programs in tests/ui");
     for program in files {
         let output = Command::new(compiler()).arg("check").arg(&program).current_dir(repo_root()).output().unwrap();
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        for line in stderr.lines() {
+            if let Some((code, _)) = line
+                .strip_prefix("error[")
+                .or_else(|| line.strip_prefix("warning["))
+                .and_then(|rest| rest.split_once(']'))
+            {
+                seen.insert(code.to_owned());
+            }
+        }
         let golden = repo_root().join(&program).with_extension("stderr");
         if bless {
             fs::write(&golden, &stderr).unwrap();
@@ -134,6 +144,9 @@ fn ui_diagnostics() {
         }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+    for &code in lang_diag::codes::FANG_ONLY {
+        assert!(seen.contains(code), "no UI fixture produced {code}");
+    }
 }
 
 /// The program part of the output, after the inlined runtime.

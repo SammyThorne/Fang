@@ -4,6 +4,7 @@
 
 - **Rust**, stable, 1.85 or newer (edition 2024). `rustup` is the easiest way to install it.
 - **Node.js 20 or newer.** `fang run` and the tests execute compiled programs with it. Set `FANG_NODE` to use a `node` that isn't on the path.
+- **For the browser suite:** use Node.js 22+ and Chromium (or set `CHROMIUM` to a compatible Chrome executable). Without a browser, the local Rust test harness skips DOM tests.
 - No LLVM. Fang uses only Viper's front-end crates (decision F3).
 
 ## Commands
@@ -34,13 +35,14 @@ The output keeps only the runtime functions the program reaches (`crates/fang_co
 | `tests/run/*.fg` | Fang programs with `# expect:` lines (and `# expect-exit:`, `# expect-stderr:`, `# args:`, `# debug-only:`) |
 | `tests/shared/*.vi` | Viper's own test programs. Fang must give the same output ([tests/shared/README.md](../tests/shared/README.md)) |
 | `tests/ui/*.fg` | Programs that must fail to compile, with their expected `.stderr`. `FANG_BLESS=1 cargo test` rewrites the goldens |
+| `tests/dom/*.fg`, `examples/*/test.dom` | Browser behavior, including static render parity and TodoMVC. Run `FANG_RELEASE=1 node tests/dom/run.mjs target/debug/fang` after `cargo build` to exercise release output too. |
 | `runtime/test/*.test.js` | Runtime unit tests |
 
 ## The Viper dependency
 
 The front-end crates come from [SammyThorne/new_language](https://github.com/SammyThorne/new_language), pinned by `rev` in the root `Cargo.toml`.
 
-Fang currently pins a commit on Viper's `fang-dialect` branch (decision F22), which carries the Fang dialect. A plain `cargo build` fetches it from GitHub; no local checkout is needed.
+Fang takes the shared front end from Viper's `fang-dialect` branch (decision F22). A normal checkout builds with `cargo build --locked`; it does not need a sibling checkout. Use the local patch below only while developing upstream changes. Do not commit a lockfile generated with that patch active.
 
 **To work against a local Viper checkout** (for tasks marked [upstream]): clone it next to this repository as `../new_language`, then add the following to `.cargo/config.toml` (git-ignored), or to the root `Cargo.toml` without committing it:
 
@@ -52,6 +54,6 @@ lang_sema = { path = "../new_language/crates/lang_sema" }
 ```
 
 **To take a new Viper version:**
-1. Change `rev` in all three `[workspace.dependencies]` entries.
-2. Run `cargo test`.
+1. Run Viper's `make test` and publish the validated commit on `fang-dialect`.
+2. With no local patch active, change `rev` in all three `[workspace.dependencies]` entries, run `cargo build` to update `Cargo.lock`, and run `cargo test --workspace --locked`.
 3. Refresh `tests/shared` as its README describes.
