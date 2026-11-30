@@ -1,0 +1,60 @@
+# P4.8: sign in, create, edit and delete a note, with validation, navigation and deep links.
+# dom: start /
+# dom: wait document.querySelector("#list li")
+# dom: eval texts("#list li") => "Shopping,Ideas"
+# dom: eval document.querySelector("a.button") => null
+# Only someone signed in can write.
+# dom: click #sign-in
+# dom: wait document.querySelector("a.button")
+# dom: eval document.querySelector("#who").textContent.includes("Ada") => true
+# Create: the form is checked first.
+# dom: click a.button
+# dom: wait document.querySelector("#new form")
+# dom: eval location.pathname => "/notes/new"
+# dom: submit #new form
+# dom: expect #new [role=alert] => Give the note a title
+# dom: input [name=title] A title that is much too long to be the title of a note, they all agreed
+# dom: submit #new form
+# dom: expect #new [role=alert] => Keep the title under 60 characters
+# dom: input [name=title] Holiday
+# dom: input [name=body] Somewhere warm
+# dom: submit #new form
+# dom: wait document.querySelector("#detail article")
+# dom: eval [location.pathname, texts("#detail h2"), texts("#detail .body")] => ["/notes/3","Holiday","Somewhere warm"]
+# Edit: the form starts with the note.
+# dom: click #detail a.button
+# dom: wait document.querySelector("#edit form")
+# dom: eval [location.pathname, document.querySelector("[name=title]").value, document.querySelector("[name=body]").value] => ["/notes/3/edit","Holiday","Somewhere warm"]
+# dom: input [name=title] Summer holiday
+# dom: submit #edit form
+# dom: wait document.querySelector("#detail article")
+# dom: eval texts("#detail h2") => "Summer holiday"
+# dom: click h1 a
+# dom: wait document.querySelector("#list li")
+# dom: eval texts("#list li") => "Shopping,Ideas,Summer holiday"
+# Back to the note, and delete it.
+# dom: back
+# dom: wait document.querySelector("#detail article")
+# dom: click #delete
+# dom: wait document.querySelector("#list li")
+# dom: eval [location.pathname, texts("#list li")] => ["/","Shopping,Ideas"]
+# The deleted note's address, and one that was never there.
+# dom: back
+# dom: wait document.querySelector("#detail [role=alert]")
+# dom: expect #detail [role=alert] => /api/notes/3: not found
+# A deep link, without a session.
+# dom: goto /notes/2
+# dom: wait document.querySelector("#detail article")
+# dom: eval [texts("#detail h2"), document.querySelector("#delete")] => ["Ideas",null]
+# dom: goto /notes/2/edit
+# dom: wait document.querySelector("#edit [role=alert]")
+# dom: expect #edit [role=alert] => Sign in to write notes.
+# dom: goto /nothing/here
+# dom: wait document.querySelector("#missing")
+# Styles: the form's are its file's own, the reset is everyone's.
+# dom: goto /
+# dom: click #sign-in
+# dom: wait document.querySelector("a.button")
+# dom: click a.button
+# dom: wait document.querySelector("#new form")
+# dom: eval [getComputedStyle(document.querySelector("#new form")).display, getComputedStyle(document.body).boxSizing] => ["grid","border-box"]

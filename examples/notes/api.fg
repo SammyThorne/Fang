@@ -1,0 +1,33 @@
+# The notes API, as functions. An unsuccessful status is an error here.
+import http
+import json
+from models import Note, NoteDraft
+
+def checked(url: str, reply: http.ClientResponse) -> Result[http.ClientResponse, http.ClientError]:
+    if reply.ok():
+        return reply
+    reason = "not found" if reply.status == 404 else f"HTTP {reply.status}"
+    return Err(http.ClientError(url, reason))
+
+pub def all_notes() -> Result[list[Note], http.ClientError]:
+    reply = checked("/api/notes", http.get("/api/notes")?)?
+    return http.decode_json[list[Note]](reply)
+
+pub def note(id: int) -> Result[Note, http.ClientError]:
+    url = f"/api/notes/{id}"
+    reply = checked(url, http.get(url)?)?
+    return http.decode_json[Note](reply)
+
+pub def create(draft: NoteDraft) -> Result[Note, http.ClientError]:
+    reply = checked("/api/notes", http.post("/api/notes", json.encode(draft))?)?
+    return http.decode_json[Note](reply)
+
+pub def update(id: int, draft: NoteDraft) -> Result[Note, http.ClientError]:
+    url = f"/api/notes/{id}"
+    reply = checked(url, http.fetch("PUT", url, json.encode(draft))?)?
+    return http.decode_json[Note](reply)
+
+pub def delete(id: int) -> Result[bool, http.ClientError]:
+    url = f"/api/notes/{id}"
+    _ = checked(url, http.fetch("DELETE", url)?)?
+    return True

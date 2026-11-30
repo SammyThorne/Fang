@@ -1,0 +1,58 @@
+# A stand-in for the server, for `http.mock`. It keeps the notes in memory, so reloading the page
+# starts again.
+import json
+import time
+from models import Note, NoteDraft
+
+pub struct Backend:
+    priv notes: list[Note] = []
+    priv next: int = 1
+
+pub def backend() -> Backend:
+    b = Backend()
+    _ = b.add(NoteDraft("Shopping", "Bread, tea, oranges"))
+    _ = b.add(NoteDraft("Ideas", "A language for the browser"))
+    return b
+
+impl Backend:
+    def add(self, draft: NoteDraft) -> Note:
+        note = Note(self.next, draft.title, draft.body)
+        self.next += 1
+        self.notes.append(note)
+        return note
+
+    def serve(self, method: str, path: str, body: str) -> tuple[int, str]:
+        time.sleep(0.01)
+        if path == "/api/notes":
+            if method == "GET":
+                return (200, json.encode(self.notes))
+            draft = self.draft(body)
+            if draft is None:
+                return (422, "")
+            return (201, json.encode(self.add(draft)))
+        match int.parse(path.replace("/api/notes/", "")):
+            case Ok(id): return self.one(method, id, body)
+            case Err(_): return (404, "")
+
+    def draft(self, body: str) -> NoteDraft?:
+        match json.decode[NoteDraft](body):
+            case Ok(draft):
+                match draft.check():
+                    case Ok(checked): return checked
+                    case Err(_): return None
+            case Err(_): return None
+
+    def one(self, method: str, id: int, body: str) -> tuple[int, str]:
+        for i, note in enumerate(self.notes):
+            if note.id != id:
+                continue
+            if method == "DELETE":
+                _ = self.notes.pop(i)
+                return (204, "")
+            if method == "PUT":
+                draft = self.draft(body)
+                if draft is None:
+                    return (422, "")
+                self.notes[i] = Note(id, draft.title, draft.body)
+            return (200, json.encode(self.notes[i]))
+        return (404, "")

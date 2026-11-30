@@ -1,0 +1,23 @@
+# What the browser and the API exchange, and the rules both apply. A `.vi` file, so a Viper server
+# can use it as it is.
+
+@derive(Json)
+pub struct Note:
+    id: int
+    title: str
+    body: str
+
+@derive(Json)
+pub struct NoteDraft:
+    title: str = ""
+    body: str = ""
+
+impl NoteDraft:
+    def check(self) -> Result[NoteDraft, str]:
+        """The draft as it would be saved, or what is wrong with it."""
+        title = self.title.strip()
+        if title == "":
+            return Err("Give the note a title")
+        if len(title) > 60:
+            return Err("Keep the title under 60 characters")
+        return Ok(NoteDraft(title, self.body.strip()))

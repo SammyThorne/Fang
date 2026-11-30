@@ -3,3 +3,6 @@
 node_modules/
 /.cargo/config.toml
 /examples/*/app.js
+/examples/*/app.css
+/examples/*/app.*.js
+/examples/*/app.*.css

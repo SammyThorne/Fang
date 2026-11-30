@@ -1,0 +1,85 @@
+# `/notes/new` and `/notes/{id}/edit`: the same form.
+import api
+import http
+from fang import router, use
+from models import Note, NoteDraft
+from session import Session
+
+const STYLES = css"""
+form { display: grid; gap: .75rem; }
+label { display: grid; gap: .25rem; font-weight: 600; }
+input, textarea { font: inherit; padding: .4rem; border: 1px solid #b8b8b0; border-radius: 4px; }
+.error { color: #a4161a; margin: 0; }
+"""
+
+@component
+struct NoteForm:
+    """A draft that is checked, then given to `save`, whose note is shown once it is saved."""
+    start: NoteDraft
+    save: def(NoteDraft) -> Result[Note, http.ClientError]
+    priv draft: NoteDraft = NoteDraft()
+    priv error: str? = None
+    priv saving: bool = False
+
+impl NoteForm:
+    def mount(self):
+        self.draft = NoteDraft(self.start.title, self.start.body)
+
+    def submit(self):
+        match self.draft.check():
+            case Err(message): self.error = message
+            case Ok(draft):
+                self.error = None
+                self.saving = True
+                match self.save(draft):
+                    case Ok(note): router.go(f"/notes/{note.id}")
+                    case Err(e): self.error = e.message()
+                self.saving = False
+
+    def render(self) -> Html:
+        if not use[Session]().signed_in():
+            return f"<p role='alert' class='error'>Sign in to write notes.</p>"
+        return f"""
+            <form on:submit={self.submit}>
+                <label>Title <input name="title" bind:value={self.draft.title} /></label>
+                <label>Text <textarea name="body" rows="6" bind:value={self.draft.body} /></label>
+                {f"<p role=\"alert\" class=\"error\">{self.error}</p>" if self.error is not None else None}
+                <button type="submit" disabled={self.saving}>Save</button>
+            </form>
+            """
+
+@route("/notes/new")
+@component
+pub struct NewPage:
+    pass
+
+impl NewPage:
+    def render(self) -> Html:
+        return f"<section id='new'><h2>New note</h2><NoteForm start={NoteDraft()} save={api.create} /></section>"
+
+@route("/notes/{id}/edit")
+@component
+pub struct EditPage:
+    id: int
+    priv note: Note? = None
+    priv error: str? = None
+
+impl EditPage:
+    def mount(self):
+        match api.note(self.id):
+            case Ok(note): self.note = note
+            case Err(e): self.error = e.message()
+
+    def save(self, draft: NoteDraft) -> Result[Note, http.ClientError]:
+        return api.update(self.id, draft)
+
+    def render(self) -> Html:
+        note = self.note
+        error = self.error
+        form: Html = f"<p>Loading</p>"
+        if error is not None:
+            form = f"<p role='alert' class='error'>{error}</p>"
+        if note is not None:
+            start = NoteDraft(note.title, note.body)
+            form = f"<NoteForm start={start} save={self.save} />"
+        return f"<section id='edit'><h2>Edit note</h2>{form}</section>"

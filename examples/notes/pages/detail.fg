@@ -1,0 +1,50 @@
+# `/notes/{id}`: one note.
+import api
+import http
+from fang import Resource, router, use
+from fang.router import Link
+from models import Note
+from session import Session
+
+const STYLES = css"""
+.body { white-space: pre-wrap; }
+footer { display: flex; gap: .75rem; align-items: baseline; }
+"""
+
+@route("/notes/{id}")
+@component
+pub struct DetailPage:
+    id: int
+    priv note: Resource[Note, http.ClientError] = Resource()
+    priv error: str? = None
+
+impl DetailPage:
+    def mount(self):
+        self.note.start(lambda: api.note(self.id))
+
+    def remove(self):
+        match api.delete(self.id):
+            case Ok(_): router.go("/")
+            case Err(e): self.error = e.message()
+
+    def show(self, note: Note) -> Html:
+        address = f"/notes/{note.id}/edit"
+        tools: Html? = f"""
+            <footer>
+                <Link to={address} class_="button">Edit</Link>
+                <button id="delete" on:click={self.remove}>Delete</button>
+            </footer>
+            """ if use[Session]().signed_in() else None
+        return f"<article><h2>{note.title}</h2><p class='body'>{note.body}</p>{tools}</article>"
+
+    def render(self) -> Html:
+        content: Html = match self.note.state():
+            case Loading: f"<p>Loading</p>"
+            case Ready(note): self.show(note)
+            case Failed(e): f"<p role='alert'>{e.message()}</p>"
+        return f"""
+            <section id="detail">
+                {content}
+                {f"<p role=\"alert\">{self.error}</p>" if self.error is not None else None}
+            </section>
+            """
