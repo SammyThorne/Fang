@@ -10,11 +10,30 @@ const NOUNS = "table chair house bbq desk car pony cookie sandwich burger pizza 
 struct Row:
     id: int
     label: str
+    selected: bool = False
+
+# The table owns the order; each mounted row owns its text, class and handlers.
+# Reordering rows updates component props rather than rebuilding their cell trees.
+@component
+struct TableRow:
+    row: Row
+    table: Bench
+
+impl TableRow:
+    def render(self) -> Html:
+        return f"""
+        <tr class:danger={self.row.selected}>
+            <td class="col-md-1">{self.row.id}</td>
+            <td class="col-md-4"><a on:click={lambda: self.table.select(self.row)}>{self.row.label}</a></td>
+            <td class="col-md-1"><a on:click={lambda: self.table.remove(self.row)}><span class="glyphicon glyphicon-remove" aria-hidden="true"></span></a></td>
+            <td class="col-md-6"></td>
+        </tr>
+        """
 
 @component
 struct Bench:
     priv rows: list[Row] = []
-    priv selected: int = 0
+    priv selected: Row? = None
     priv next_id: int = 1
     priv seed: int = 42
     priv adjectives: list[str] = ADJECTIVES.split(" ")
@@ -37,9 +56,11 @@ impl Bench:
         return rows
 
     def run(self):
+        self.selected = None
         self.rows = self.build(1000)
 
     def run_lots(self):
+        self.selected = None
         self.rows = self.build(10000)
 
     def add(self):
@@ -51,6 +72,7 @@ impl Bench:
             row.label += " !!!"
 
     def clear(self):
+        self.selected = None
         self.rows = []
 
     def swap_rows(self):
@@ -60,12 +82,18 @@ impl Bench:
             self.rows[998] = row
 
     def select(self, row: Row):
-        self.selected = row.id
+        old = self.selected
+        if old is not None:
+            old.selected = False
+        row.selected = True
+        self.selected = row
 
     def remove(self, row: Row):
         for i in range(len(self.rows)):
             if self.rows[i].id == row.id:
                 self.rows.pop(i)
+                if row.selected:
+                    self.selected = None
                 return
 
     def button(self, id: str, text: str, action: def()) -> Html:
@@ -91,12 +119,7 @@ impl Bench:
             </div>
             <table class="table table-hover table-striped test-data">
                 <tbody>
-                    {[f'''<tr key={row.id} class:danger={self.selected == row.id}>
-                        <td class="col-md-1">{row.id}</td>
-                        <td class="col-md-4"><a on:click={lambda: self.select(row)}>{row.label}</a></td>
-                        <td class="col-md-1"><a on:click={lambda: self.remove(row)}><span class="glyphicon glyphicon-remove" aria-hidden="true"></span></a></td>
-                        <td class="col-md-6"></td>
-                    </tr>''' for row in self.rows]}
+                    {[f'<TableRow key={row.id} row={row} table={self} />' for row in self.rows]}
                 </tbody>
             </table>
             <span class="preloadicon glyphicon glyphicon-remove" aria-hidden="true"></span>

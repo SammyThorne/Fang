@@ -168,7 +168,8 @@ fn rename(js: &str, top_level: &HashSet<&str>) -> String {
     let mut order: Vec<(&str, usize)> = uses.into_iter().collect();
     order.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
     let mut fresh = (0usize..).map(short_name).filter(|n| !taken.contains(n.as_str()));
-    let new_names: HashMap<&str, String> = order.into_iter().map(|(n, _)| (n, fresh.next().unwrap_or_default())).collect();
+    let new_names: HashMap<&str, String> =
+        order.into_iter().map(|(n, _)| (n, fresh.next().unwrap_or_default())).collect();
     let mut out = String::with_capacity(js.len());
     let mut copied = 0;
     for t in &tokens {
@@ -260,7 +261,22 @@ fn code_tokens(js: &str) -> Vec<Token<'_>> {
             b'/' if b.get(i + 1) == Some(&b'/') => i = js[i..].find('\n').map_or(b.len(), |n| i + n),
             b'/' if b"(,=:[!&|?{};+-*%<>~^".contains(&prev)
                 || (prev == b'a'
-                    && matches!(prev_word, "return" | "typeof" | "case" | "do" | "else" | "in" | "of" | "new" | "delete" | "void" | "throw" | "yield" | "await")) =>
+                    && matches!(
+                        prev_word,
+                        "return"
+                            | "typeof"
+                            | "case"
+                            | "do"
+                            | "else"
+                            | "in"
+                            | "of"
+                            | "new"
+                            | "delete"
+                            | "void"
+                            | "throw"
+                            | "yield"
+                            | "await"
+                    )) =>
             {
                 // A regular expression.
                 i += 1;
@@ -311,12 +327,10 @@ fn code_tokens(js: &str) -> Vec<Token<'_>> {
                     b')' | b']' => {
                         stack.pop();
                     }
-                    b'}' => {
-                        if stack.pop() == Some(b'$') {
-                            i = template(i + 1, &mut stack);
-                            prev = b'"';
-                            continue;
-                        }
+                    b'}' if stack.pop() == Some(b'$') => {
+                        i = template(i + 1, &mut stack);
+                        prev = b'"';
+                        continue;
                     }
                     _ => {}
                 }
@@ -353,7 +367,9 @@ fn without_comments(text: &str) -> String {
                 }
                 start = i.min(b.len());
             }
-            b'/' if b.get(i + 1) == Some(&b'/') && text[..i].rsplit('\n').next().is_some_and(|l| l.trim().is_empty()) => {
+            b'/' if b.get(i + 1) == Some(&b'/')
+                && text[..i].rsplit('\n').next().is_some_and(|l| l.trim().is_empty()) =>
+            {
                 // A whole-line `//` comment (after code, `//` might be in a regex: left).
                 out.push_str(&text[start..i]);
                 i = text[i..].find('\n').map_or(b.len(), |n| i + n);
@@ -495,9 +511,8 @@ fn classify(text: String) -> Item {
 
 /// What an item starting with this line is; None for an extern table.
 fn kind_of(line: &str) -> Option<Kind> {
-    let word = |s: &str| -> String {
-        s.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '$').collect()
-    };
+    let word =
+        |s: &str| -> String { s.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '$').collect() };
     let rest = line.strip_prefix("async ").unwrap_or(line);
     if let Some(r) = rest.strip_prefix("function") {
         let name = word(r.trim_start_matches('*').trim_start());
@@ -514,7 +529,12 @@ fn kind_of(line: &str) -> Option<Kind> {
             }
             // `let a, b;` or `let a = 1, b = 2;` on one line declares each name.
             let names: Vec<String> = if line.trim_end().ends_with(';') && !line.contains('(') && !line.contains('{') {
-                r.trim_end().trim_end_matches(';').split(',').map(|part| word(part.trim())).filter(|n| !n.is_empty()).collect()
+                r.trim_end()
+                    .trim_end_matches(';')
+                    .split(',')
+                    .map(|part| word(part.trim()))
+                    .filter(|n| !n.is_empty())
+                    .collect()
             } else {
                 vec![first]
             };
@@ -551,7 +571,10 @@ fn table(text: String) -> Item {
         let trimmed = line.trim_end_matches(['\n', '\r']);
         if !opened {
             head.push_str(line);
-            if trimmed.ends_with('{') && !trimmed.trim_start().starts_with("/*") && !trimmed.trim_start().starts_with('*') {
+            if trimmed.ends_with('{')
+                && !trimmed.trim_start().starts_with("/*")
+                && !trimmed.trim_start().starts_with('*')
+            {
                 opened = true;
             }
             continue;
@@ -568,7 +591,9 @@ fn table(text: String) -> Item {
         }
         // An entry starts with its key or a spread; `},` and the like continue the last one.
         let body = trimmed.strip_prefix("  ").filter(|b| {
-            b.starts_with("...") || b.starts_with("/") || b.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_' || c == '$')
+            b.starts_with("...")
+                || b.starts_with("/")
+                || b.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_' || c == '$')
         });
         let is_comment = body.is_some_and(|b| b.starts_with("/*") || b.starts_with("//") || b.starts_with('*'));
         if let Some(b) = body.filter(|_| !is_comment) {

@@ -16,7 +16,7 @@ impl Counter:
         return f"<button on:click={self.bump}>{self.label}: {self.count}</button>"
 ```
 
-**Status:** design and plan only. No compiler code exists yet.
+**Status:** the compiler checks, builds and runs programs. Typed markup and reactive components power the [TodoMVC example](examples/todomvc/). See the [phase handoff](docs/plan/README.md) for validation status and remaining work, and [building instructions](docs/building.md) to try it.
 
 | Document | What it is |
 |---|---|

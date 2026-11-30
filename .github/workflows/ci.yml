@@ -17,6 +17,11 @@ jobs:
           node-version: 22
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test --workspace
+      # Hosted Ubuntu supplies Chrome. Fail rather than silently skipping the DOM suite.
+      - run: |
+          "$CHROMIUM" --version
+          cargo test --locked --workspace
+        env:
+          CHROMIUM: google-chrome
       - run: npm test
         working-directory: runtime
