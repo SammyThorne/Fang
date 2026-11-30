@@ -1,0 +1,107 @@
+# The js-framework-benchmark app (keyed): a table of rows to create, update, select, swap and
+# remove. See ../README.md for running it.
+
+from fang import mount
+
+const ADJECTIVES = "pretty large big small tall short long handsome plain quaint clean elegant easy angry crazy helpful mushy odd unsightly adorable important inexpensive cheap expensive fancy"
+const COLOURS = "red yellow blue green pink brown purple brown white black orange"
+const NOUNS = "table chair house bbq desk car pony cookie sandwich burger pizza mouse keyboard"
+
+struct Row:
+    id: int
+    label: str
+
+@component
+struct Bench:
+    priv rows: list[Row] = []
+    priv selected: int = 0
+    priv next_id: int = 1
+    priv seed: int = 42
+    priv adjectives: list[str] = ADJECTIVES.split(" ")
+    priv colours: list[str] = COLOURS.split(" ")
+    priv nouns: list[str] = NOUNS.split(" ")
+
+impl Bench:
+    def random(self, n: int) -> int:
+        """Park-Miller: small enough to stay exact in a JavaScript number."""
+        self.seed = self.seed * 16807 % 2147483647
+        return self.seed % n
+
+    def build(self, count: int) -> list[Row]:
+        adjectives, colours, nouns = self.adjectives, self.colours, self.nouns
+        rows: list[Row] = []
+        for _ in range(count):
+            label = f"{adjectives[self.random(len(adjectives))]} {colours[self.random(len(colours))]} {nouns[self.random(len(nouns))]}"
+            rows.append(Row(self.next_id, label))
+            self.next_id += 1
+        return rows
+
+    def run(self):
+        self.rows = self.build(1000)
+
+    def run_lots(self):
+        self.rows = self.build(10000)
+
+    def add(self):
+        self.rows.extend(self.build(1000))
+
+    def update(self):
+        for i in range(0, len(self.rows), 10):
+            row = self.rows[i]
+            row.label += " !!!"
+
+    def clear(self):
+        self.rows = []
+
+    def swap_rows(self):
+        if len(self.rows) > 998:
+            row = self.rows[1]
+            self.rows[1] = self.rows[998]
+            self.rows[998] = row
+
+    def select(self, row: Row):
+        self.selected = row.id
+
+    def remove(self, row: Row):
+        for i in range(len(self.rows)):
+            if self.rows[i].id == row.id:
+                self.rows.pop(i)
+                return
+
+    def button(self, id: str, text: str, action: def()) -> Html:
+        return f'<div class="col-sm-6 smallpad"><button type="button" class="btn btn-primary btn-block" id={id} on:click={action}>{text}</button></div>'
+
+    def render(self) -> Html:
+        return f"""
+        <div class="container">
+            <div class="jumbotron">
+                <div class="row">
+                    <div class="col-md-6"><h1>Fang</h1></div>
+                    <div class="col-md-6">
+                        <div class="row">
+                            {self.button("run", "Create 1,000 rows", self.run)}
+                            {self.button("runlots", "Create 10,000 rows", self.run_lots)}
+                            {self.button("add", "Append 1,000 rows", self.add)}
+                            {self.button("update", "Update every 10th row", self.update)}
+                            {self.button("clear", "Clear", self.clear)}
+                            {self.button("swaprows", "Swap Rows", self.swap_rows)}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <table class="table table-hover table-striped test-data">
+                <tbody>
+                    {[f'''<tr key={row.id} class:danger={self.selected == row.id}>
+                        <td class="col-md-1">{row.id}</td>
+                        <td class="col-md-4"><a on:click={lambda: self.select(row)}>{row.label}</a></td>
+                        <td class="col-md-1"><a on:click={lambda: self.remove(row)}><span class="glyphicon glyphicon-remove" aria-hidden="true"></span></a></td>
+                        <td class="col-md-6"></td>
+                    </tr>''' for row in self.rows]}
+                </tbody>
+            </table>
+            <span class="preloadicon glyphicon glyphicon-remove" aria-hidden="true"></span>
+        </div>
+        """
+
+def main():
+    mount("#main", Bench())

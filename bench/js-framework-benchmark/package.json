@@ -1,0 +1,15 @@
+{
+  "name": "js-framework-benchmark-fang",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fang's entry for js-framework-benchmark (keyed). FANG names the compiler.",
+  "js-framework-benchmark": {
+    "frameworkVersion": "0.1.0",
+    "frameworkHomeURL": "https://github.com/SammyThorne/Fang",
+    "language": "Fang"
+  },
+  "scripts": {
+    "build-prod": "FANG_RELEASE=1 ${FANG:-fang} build src/Main.fg -o dist/main.js"
+  },
+  "license": "Apache-2.0"
+}
