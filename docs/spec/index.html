@@ -548,7 +548,7 @@ import "./reset.css"                    # a stylesheet, see Styles</code></pre>
     <li><b>One file is one module.</b> <code>import a.b</code> loads <code>a/b.fg</code> or <code>a/b.vi</code>.</li>
     <li><b><code>pub</code> exports.</b> Without it a declaration is private to its file.</li>
     <li><b>Importing never runs code,</b> and import cycles are an error.</li>
-    <li><b>Dependencies</b> go in <code>fang.toml</code>: Fang packages by git or path, npm packages under <code>[npm]</code> (planned).</li>
+    <li><b>Dependencies</b> go in <code>fang.toml</code>: Fang packages by git or path, npm packages under <code>[npm]</code>. (Fang packages are planned.)</li>
   </ul>
   <pre><code class="toml">[package]
 name = "notes-web"
@@ -558,6 +558,7 @@ shared = { path = "../server/shared" }
 
 [npm]
 chart.js = "4.4.1"</code></pre>
+  <p><code>fang build</code> puts the <code>[npm]</code> packages into <code>package.json</code>, installs them with npm, and bundles what the program's <a href="#extern">declarations</a> use into <code>dist/</code> with Vite. Versions are npm's, <code>package-lock.json</code> fixes them, and the packages' install scripts do not run. Commit both files. What else is in <code>package.json</code> stays. <code>fang run</code> installs them too.</p>
 </section>
 
 <!-- ============ BUILDING PAGES ============ -->
@@ -1249,12 +1250,12 @@ proxy = { "/api" = "http://localhost:8000", "/ws" = "ws://localhost:8000" }</cod
 @extern(module="canvas-confetti", name="default")
 def confetti(opts: ConfettiOptions)
 
-@extern(module="chart.js", name="Chart")
+@extern(module="chart.js/auto", name="Chart")
 struct Chart:
     def update(self)
     def destroy(self)
 
-@extern(module="chart.js", name="Chart", new=True)
+@extern(module="chart.js/auto", name="Chart", new=True)
 def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></pre>
   <ul class="points">
     <li><b>Types are trusted, not checked.</b> Fang believes the declaration. Debug builds check values coming back from JavaScript against it.</li>
@@ -1262,7 +1263,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <li><b>Structs cross as plain objects.</b> Field names convert from <code>snake_case</code> to <code>camelCase</code> unless marked <code>@json(name=...)</code>.</li>
     <li><b>Methods</b> of an <code>@extern</code> struct are called by their names in <code>camelCase</code>; <code>@extern(name="...")</code> on one gives another. A name may be a path, such as <code>default.extend</code> or <code>Chart.register</code> for a static method.</li>
     <li><b>Values of an <code>@extern</code> struct come from JavaScript only.</b> Its constructor is a <code>def</code> with <code>new=True</code>. Methods of your own go in an <code>impl</code>.</li>
-    <li><b>Modules</b> are packages, or files named from the folder of the program's main file: <code>module="./charts.js"</code>.</li>
+    <li><b>Modules</b> are packages, or files named from the folder of the program's main file: <code>module="./charts.js"</code>. A program that uses either needs a <code>fang.toml</code> to be built into <code>dist/</code> (see <a href="#modules">Modules and packages</a>). <code>fang build -o</code> bundles nothing: its output is an ES module with the imports as declared.</li>
   </ul>
   <div class="tbl"><table><thead><tr><th>Fang</th><th>JavaScript</th></tr></thead><tbody>
     <tr><td><code>int</code>, <code>float</code>, <code>bool</code>, <code>str</code></td><td>number, boolean, string</td></tr>

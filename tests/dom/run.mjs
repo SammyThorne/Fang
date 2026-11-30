@@ -27,6 +27,9 @@
 // An example with a `test.dom` (examples/NAME/test.dom) is tested the same way: its `app.fg` is
 // compiled and the `# dom:` and `# expect:` lines are read from `test.dom`.
 //
+// `npm/` is a project with packages (P6.3), built as one in a copy: it needs npm, and a network or
+// a warm npm cache the first time.
+//
 // `# expect:` lines are the program's printed output, as in tests/run. Chromium is driven over the
 // DevTools protocol with Node's built-in WebSocket: no extra packages.
 //
@@ -34,19 +37,20 @@
 
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname, basename } from "node:path";
+import { join, dirname, basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const [compiler, filter] = process.argv.slice(2);
+const [compilerArg, filter] = process.argv.slice(2);
+const compiler = compilerArg && resolve(compilerArg);
 if (!compiler) {
   console.error("usage: node tests/dom/run.mjs COMPILER [FILTER]");
   process.exit(2);
 }
 const examples = join(here, "../../examples");
-/** @type {{label: string, name: string, program: string, script: string}[]} */
+/** @type {{label: string, name: string, program: string, script: string, project?: string}[]} */
 const tests = [
   ...readdirSync(here)
     .filter((f) => f.endsWith(".fg"))
@@ -57,6 +61,7 @@ const tests = [
     .map((d) => d.name)
     .sort()
     .map((d) => ({ label: `examples/${d}`, name: `example-${d}`, program: join(examples, d, "app.fg"), script: join(examples, d, "test.dom") })),
+  { label: "npm", name: "npm", program: "", script: join(here, "npm/src/main.fg"), project: join(here, "npm") },
 ].filter((t) => !filter || t.label.includes(filter));
 const work = mkdtempSync(join(tmpdir(), "dom-tests-"));
 
@@ -138,11 +143,22 @@ function steps(source) {
     .map((l) => l.slice("# dom:".length).replace(/^ /, ""));
 }
 
-/** @param {{name: string, program: string, script: string}} test */
-async function runTest({ name, program, script }) {
+/** @param {string} project @param {string} name */
+function buildProject(project, name) {
+  const copy = join(work, "projects", name);
+  cpSync(project, copy, { recursive: true, filter: (f) => !["node_modules", "dist"].includes(basename(f)) });
+  execFileSync(compiler, ["build", "--release"], { cwd: copy, stdio: ["ignore", "ignore", "pipe"] });
+  for (const file of readdirSync(join(copy, "dist/assets"))) cpSync(join(copy, "dist/assets", file), join(work, file));
+  return readFileSync(join(copy, "dist/index.html"), "utf8");
+}
+
+/** @param {{name: string, program: string, script: string, project?: string}} test */
+async function runTest({ name, program, script, project }) {
   const source = readFileSync(script, "utf8");
+  let page = "";
   try {
-    execFileSync(compiler, ["build", program, "-o", join(work, name + ".js")], { stdio: ["ignore", "ignore", "pipe"] });
+    if (project) page = buildProject(project, name);
+    else execFileSync(compiler, ["build", program, "-o", join(work, name + ".js")], { stdio: ["ignore", "ignore", "pipe"] });
   } catch (e) {
     return [`does not compile:\n${/** @type {any} */ (e).stderr}`];
   }
@@ -151,7 +167,7 @@ async function runTest({ name, program, script }) {
   const styles = existsSync(join(work, name + ".css")) ? `<link rel="stylesheet" href="/${name}.css">` : "";
   writeFileSync(
     join(work, name + ".html"),
-    `<!doctype html><html><head><meta charset="utf-8">${styles}</head><body><div id="app"></div><script src="/${name}.js"></script></body></html>`,
+    page || `<!doctype html><html><head><meta charset="utf-8">${styles}</head><body><div id="app"></div><script src="/${name}.js"></script></body></html>`,
   );
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });

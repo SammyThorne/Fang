@@ -1,7 +1,7 @@
 //! `build` without `-o`: `dist/`, with hashed files and a manifest that backends read (P5.3,
 //! decision F34).
 
-use crate::{EXIT_COMPILE_ERROR, Failure, compile, write};
+use crate::{EXIT_COMPILE_ERROR, Failure, compile};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 use std::fs;
@@ -62,9 +62,30 @@ fn page(shell: &str, entry: &Value) -> Result<String, String> {
     Ok(format!("{}{tags}{}", &shell[..at], &shell[at..]))
 }
 
+/// The manifest's entry for what Vite made. Files that are neither code nor styles, such as a
+/// package's images, are listed so that the next build can delete them.
+fn bundled(css: Option<&str>, files: &[crate::npm::File]) -> Value {
+    let paths = |wanted: &dyn Fn(&crate::npm::File) -> bool| -> Vec<&str> {
+        files.iter().filter(|f| wanted(f)).map(|f| f.path.as_str()).collect()
+    };
+    let code = |f: &crate::npm::File| f.path.ends_with(".js") || f.path.ends_with(".css");
+    let mut styles = paths(&|f| f.style);
+    styles.extend(css);
+    let mut entry = json!({
+        "js": paths(&|f| f.entry).first(),
+        "css": styles,
+        "preload": paths(&|f| code(f) && !f.entry && !f.style),
+    });
+    let other = paths(&|f| !code(f));
+    if !other.is_empty() {
+        entry["files"] = json!(other);
+    }
+    entry
+}
+
 pub fn build(files: &[PathBuf], dist: &Path, release: bool) -> Result<(), Failure> {
     let mut manifest = Map::new();
-    let mut outputs: Vec<(String, String)> = Vec::new();
+    let mut outputs: Vec<(String, Vec<u8>)> = Vec::new();
     for file in files {
         let name = file.file_stem().map_or("main".into(), |s| s.to_string_lossy().into_owned());
         if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
@@ -74,6 +95,14 @@ pub fn build(files: &[PathBuf], dist: &Path, release: bool) -> Result<(), Failur
             return Err(fail(format!("two entries are named `{name}`")));
         }
         let Some(built) = compile(file, Some(name.clone()), release)? else { continue };
+        if !built.modules.is_empty() {
+            let css = (!built.css.is_empty()).then(|| format!("assets/{}", hashed(&format!("{name}.css"), &built.css)));
+            let files = crate::npm::bundle(file, &name, &built, release)?;
+            manifest.insert(name, bundled(css.as_deref(), &files));
+            outputs.extend(css.map(|path| (path, built.css.into_bytes())));
+            outputs.extend(files.into_iter().map(|f| (f.path, f.bytes)));
+            continue;
+        }
         let mut js = built.js;
         let (styles, scripts): (Vec<_>, Vec<_>) = built.files.into_iter().partition(|(n, _)| n.ends_with(".css"));
         let mut preload = Vec::new();
@@ -84,7 +113,7 @@ pub fn build(files: &[PathBuf], dist: &Path, release: bool) -> Result<(), Failur
                 if style.strip_suffix(".css") == chunk.strip_suffix(".js") {
                     let new = hashed(style, text);
                     code = code.replace(&format!("new URL(\"./{style}\""), &format!("new URL(\"./{new}\""));
-                    outputs.push((format!("assets/{new}"), text.clone()));
+                    outputs.push((format!("assets/{new}"), text.clone().into_bytes()));
                     css = Some(format!("assets/{new}"));
                 }
             }
@@ -92,32 +121,33 @@ pub fn build(files: &[PathBuf], dist: &Path, release: bool) -> Result<(), Failur
             js = js.replace(&format!("import(\"./{chunk}\")"), &format!("import(\"./{new}\")"));
             preload.push(format!("assets/{new}"));
             preload.extend(css);
-            outputs.push((format!("assets/{new}"), code));
+            outputs.push((format!("assets/{new}"), code.into_bytes()));
         }
         let mut css = Vec::new();
         if !built.css.is_empty() {
             let path = format!("assets/{}", hashed(&format!("{name}.css"), &built.css));
-            outputs.push((path.clone(), built.css));
+            outputs.push((path.clone(), built.css.into_bytes()));
             css.push(path);
         }
         let path = format!("assets/{}", hashed(&format!("{name}.js"), &js));
         manifest.insert(name, json!({ "js": path, "css": css, "preload": preload }));
-        outputs.push((path, js));
+        outputs.push((path, js.into_bytes()));
     }
     // The page shell gets the first entry.
     if let Ok(shell) = fs::read_to_string("index.html")
         && let Some((_, entry)) = manifest.iter().next()
     {
-        outputs.insert(0, ("index.html".into(), page(&shell, entry).map_err(fail)?));
+        outputs.insert(0, ("index.html".into(), page(&shell, entry).map_err(fail)?.into_bytes()));
     }
     let manifest = serde_json::to_string_pretty(&Value::Object(manifest)).expect("plain JSON") + "\n";
-    outputs.push(("manifest.json".into(), manifest));
+    outputs.push(("manifest.json".into(), manifest.into_bytes()));
 
     fs::create_dir_all(dist.join("assets"))
         .map_err(|e| fail(format!("cannot create `{}`: {e}", dist.join("assets").display())))?;
     let before = fs::read_to_string(dist.join("manifest.json")).unwrap_or_default();
     for (path, text) in &outputs {
-        write(&dist.join(path), text)?;
+        let file = dist.join(path);
+        fs::write(&file, text).map_err(|e| fail(format!("cannot write `{}`: {e}", file.display())))?;
         println!("  {}  {:.1} kB", dist.join(path).display(), text.len() as f64 / 1000.0);
     }
     for old in listed(&before) {

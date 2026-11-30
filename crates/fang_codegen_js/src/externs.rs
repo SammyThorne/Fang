@@ -138,6 +138,9 @@ impl Gen<'_> {
     fn js_struct(&mut self, id: lang_sema::types::StructId) -> String {
         let def = &self.p.structs[id.0];
         if let Some(js) = &def.extern_js {
+            if !self.debug {
+                return format!("k: \"js\", name: {}", lit(&def.name)); // not checked
+            }
             let path = self.js_path(js);
             // A type that has no value, such as an interface, is not among the exports.
             return format!("k: \"js\", name: {}, cls: () => {}", lit(&def.name), path.replace('.', "?."));

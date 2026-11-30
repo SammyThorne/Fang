@@ -1,0 +1,136 @@
+# P6.3: the spec's canvas-confetti and chart.js examples, installed by npm and bundled by Vite.
+# dom: wait document.querySelector("#state").textContent !== ""
+# dom: expect #state => bars: 3 CANVAS
+# dom: eval document.querySelector("#chart").height > 0 && document.querySelector("#chart").getContext("2d").getImageData(0, 0, 300, 150).data.some((x) => x) => true
+# dom: click #more
+# dom: expect #state => bars: 4 CANVAS
+# dom: click #bad
+# dom: expect #error => "nope" is not a registered controller.
+# dom: click #party
+# dom: eval !!document.querySelector("body > canvas") => true
+# dom: eval (release(2, "x"), document.querySelector("#callback").textContent) => "2 x 1"
+# dom: click #close
+# dom: expect #state => closed
+# dom: click #late
+# dom: wait document.querySelector("#callback").textContent === "late"
+# dom: eval (() => { const r = release(1, "y"); return r instanceof Promise; })() => true
+# dom: wait document.querySelector("#callback").textContent === "waited y"
+# expect: 2 x
+
+import json
+import time
+from fang import mount
+from fang.dom import Canvas
+
+struct ConfettiOptions:
+    particle_count: int = 100
+    spread: int = 70
+
+@extern(module="canvas-confetti", name="default")
+def confetti(opts: ConfettiOptions)
+
+@extern(module="chart.js/auto", name="Chart")
+struct Chart:
+    def update(self)
+    def destroy(self)
+
+@extern(module="chart.js/auto", name="Chart", new=True)
+def new_chart(canvas: Canvas, config: json.Value) -> Result[Chart]
+
+@extern(module="./local.js", name="label")
+def label(n: int) -> str
+
+@extern(module="./local.js", name="tagOf")
+def tag_of(canvas: Canvas) -> str
+
+@extern(module="./local.js", name="hold")
+def hold(f: def(int, str))
+
+def config(kind: str, bars: list[int]) -> json.Value:
+    values: list[json.Value] = []
+    labels: list[json.Value] = []
+    for n in bars:
+        values.append(json.Value.Int(n))
+        labels.append(json.Value.Str(f"{n}"))
+    data = json.Value.Object({"data": json.Value.Array(values)})
+    return json.Value.Object({
+        "type": json.Value.Str(kind),
+        "options": json.Value.Object({"animation": json.Value.Bool(False), "responsive": json.Value.Bool(False)}),
+        "data": json.Value.Object({"labels": json.Value.Array(labels), "datasets": json.Value.Array([data])}),
+    })
+
+@component
+struct App:
+    priv canvas: Canvas? = None
+    priv chart: Chart? = None
+    priv bars: list[int] = [1, 2, 3]
+    priv state: str = ""
+    priv error: str = ""
+    priv n: int = 0
+    priv text: str = ""
+
+impl App:
+    def draw(self, kind: str):
+        old = self.chart
+        if old is not None:
+            old.destroy()
+            self.chart = None
+        canvas = self.canvas
+        if canvas is None:
+            return
+        match new_chart(canvas, config(kind, self.bars)):
+            case Ok(chart):
+                chart.update()
+                self.chart = chart
+                self.state = f"{label(len(self.bars))} {tag_of(canvas)}"
+            case Err(e):
+                self.error = e.message()
+
+    def more(self):
+        self.bars.append(4)
+        self.draw("bar")
+
+    def bad(self):
+        self.draw("nope")
+
+    def party(self):
+        confetti(ConfettiOptions(particle_count=10))
+
+    def close(self):
+        self.state = "closed"
+
+    def called(self, n: int, text: str):
+        print(n, text)
+        self.n = n
+        self.text = f"{n} {text} 1"
+
+    def called_late(self, n: int, text: str):
+        time.sleep(0.01)
+        self.text = f"waited {text}"
+
+    def late(self):
+        hold(self.called_late)
+        self.text = "late"
+
+impl Component for App:
+    def mount(self):
+        self.draw("bar")
+        hold(self.called)
+
+    def render(self) -> Html:
+        return f"""
+        <main>
+          <canvas id="chart" ref={self.canvas} width="300" height="150"></canvas>
+          <p id="state">{self.state}</p>
+          <p id="error">{self.error}</p>
+          <p id="callback">{self.text}</p>
+          <button id="more" on:click={self.more}>more</button>
+          <button id="bad" on:click={self.bad}>bad</button>
+          <button id="party" on:click={self.party}>party</button>
+          <button id="close" on:click={self.close}>close</button>
+          <button id="late" on:click={self.late}>late</button>
+        </main>
+        """
+
+def main():
+    mount("#app", App())

@@ -23,3 +23,4 @@ parcel_selectors = "=0.28.2"
 fang_openapi = { path = "crates/fang_openapi" }
 # Reads OpenAPI documents, keeping the order of properties (decision F33).
 serde_json = { version = "=1.0.145", features = ["preserve_order"] }
+toml = { version = "=0.9.8", default-features = false, features = ["std", "parse", "serde"] }

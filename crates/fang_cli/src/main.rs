@@ -284,6 +284,11 @@ fn node() -> std::ffi::OsString {
 fn run(file: &Path, args: &[String]) -> Result<ExitCode, Failure> {
     let Some(built) = compile(file, None, false)? else { return Ok(ExitCode::SUCCESS) };
     let name = format!("{CLI_NAME}-run-{}", std::process::id());
+    if built.modules.iter().any(|m| !m.starts_with('.') && !m.starts_with("node:"))
+        && let Some(project) = npm::project(file)?
+    {
+        project.install(&built.modules)?;
+    }
     // Node finds packages from where the script is.
     let folder = file.canonicalize().ok().and_then(|f| f.parent().map(Path::to_path_buf)).unwrap_or_default();
     let packages = folder.ancestors().map(|d| d.join("node_modules")).find(|d| d.is_dir());

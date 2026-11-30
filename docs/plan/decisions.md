@@ -280,3 +280,13 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **Exceptions.** A panic of the program inside a callback goes through JavaScript and is not turned into `Err`.
 - **Checks** are on what JavaScript gives: results, and the arguments of callbacks. `int` needs a safe integer. An `@extern` struct needs `instanceof` if the module exports that class.
 - **Not supported:** functions that return promises, and browser globals that no module exports. The spec has no syntax for either.
+
+### F36: npm packages and Vite (P6.3; refines F12 and F34)
+- **Vite `6.4.3`** is added to the project's `devDependencies`, pinned by the compiler; it is not a dependency of the compiler. 6.x is the last that runs on every Node.js 20.
+- **Vite runs only for programs with JavaScript declarations.** Others are written by the compiler alone, as in F34, without Node.js. The compiler stages its output in `node_modules/`, a script there bundles it without a config file, and the compiler writes `dist/`. Phase 7's plugin can use the same step.
+- **Manifest.** As in F34, with names by Rollup (hexadecimal hashes too). `css` starts with the packages' style sheet, so the program's styles win. `files` lists anything that is neither code nor styles, so the next build can delete it.
+- **`package.json`** gets `[npm]` into `dependencies`. The member `//npm` lists those names, so that a package removed from `[npm]` is removed there and the user's own entries stay. npm reads the file as usual. Installing happens again when `package.json` or the lock file changed.
+- **Packages' install scripts do not run** (`--ignore-scripts`): they can do anything, and bundling needs none. A package that must build native code is for servers.
+- **`toml =0.9.8`** reads the project file. `chart.js = "4.4.1"` is a dotted key to TOML; nested tables are joined again.
+- **`FANG_NPM`** names npm, as `FANG_NODE` names Node.js.
+- **The Playwright test** of P6.3 is `tests/dom/npm/`, run by the DOM runner in Chromium as the others are.
