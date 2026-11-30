@@ -1,0 +1,12 @@
+def Price(amount: float) -> StaticHtml:
+    return f"<span>{amount}</span>"
+
+def Anchor(to: str) -> StaticHtml:
+    return f"<a href={to}>x</a>"
+
+def Page(id: int) -> StaticHtml:
+    # A prop's f-string has the prop's type: the first is a `str`.
+    return f"""<p><Anchor to={f"/notes/{id}"} /><Price amount={f"{id}"} /></p>"""
+
+def main():
+    print(Page(1))

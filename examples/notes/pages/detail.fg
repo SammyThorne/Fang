@@ -28,10 +28,9 @@ impl DetailPage:
             case Err(e): self.error = e.message()
 
     def show(self, note: Note) -> Html:
-        address = f"/notes/{note.id}/edit"
         tools: Html? = f"""
             <footer>
-                <Link to={address} class_="button">Edit</Link>
+                <Link to={f"/notes/{note.id}/edit"} class_="button">Edit</Link>
                 <button id="delete" on:click={self.remove}>Delete</button>
             </footer>
             """ if use[Session]().signed_in() else None

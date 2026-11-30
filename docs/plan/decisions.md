@@ -329,3 +329,10 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **`main` runs again** when its own code changed, when a struct or enum that is not a component changed (values of it may be anywhere), or when a boundary shows its fallback.
 - **Scope classes** are named after the file only, so that a changed style does not change the code.
 - Components are kept where they are in the tree, but whatever captured old functions keeps them: a `Resource`'s loader, and a callback that was stored in a field.
+
+### F42: the language server (P7.4)
+
+- `lsp.rs` is copied from Viper's `lang_cli` and adapted: its types are private to Viper's command. It calls `lang_sema::analyze_in` with the Fang dialect, and `lang_sema::html_names` for elements, attributes, events and bindings, so that completion offers what the checker accepts.
+- **What the compiler checks after the types** (`render`'s rules, links, styles) is reported too, for a document that has `main`.
+- Places in markup are found in the text, not in the syntax tree (`lsp_markup.rs`): what is being typed seldom parses.
+- A method that is not called has no definition in the index. It is found by its receiver's type and name.

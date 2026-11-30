@@ -588,6 +588,7 @@ def Header(title: str) -> StaticHtml:
     <li><b>Entities</b> such as <code>&amp;amp;</code>, <code>&amp;lt;</code> and <code>&amp;#39;</code> work in text and quoted attribute values.</li>
     <li><b>Attribute values</b> are quoted text, or one whole value in braces. For text mixed with values, use an f-string: <code>href={f"/u/{id}"}</code> (F0101 otherwise). A <code>bool</code> value makes an attribute present or absent.</li>
     <li><b>Holes can hold nested f-strings</b> using either quote style.</li>
+    <li><b>A prop's f-string</b> has the prop's type: it is text for a <code>str</code> (<code>&lt;Link to={f"/notes/{id}"}></code>), and markup for an <code>Html</code> or <code>StaticHtml</code>.</li>
     <li><b>A lambda in a hole needs no parentheses:</b> <code>on:click={lambda: self.select(item)}</code>. Its colon does not start a format spec.</li>
     <li><b>String output matches the mounted element's <code>innerHTML</code> byte for byte.</b> Text escapes <code>&amp;</code>, <code>&lt;</code>, <code>&gt;</code> and the no-break space. Double-quoted attribute values escape those characters and <code>"</code>. A present boolean attribute has an empty quoted value (for example <code>checked=""</code>); a false one is omitted.</li>
     <li><b>Raw HTML needs <code>unsafe_html(s)</code>.</b> Use it only for HTML you trust, such as your own sanitised Markdown output.</li>
@@ -1309,7 +1310,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <tr><td><code>fang api import &lt;url|file&gt; [--module api] [--watch]</code></td><td>Generate a typed API client</td></tr>
     <tr><td><code>fang bind &lt;package&gt; [--module name]</code></td><td>Draft declarations for a JavaScript package</td></tr>
     <tr><td><code>fang explain F0303</code></td><td>Explain an error code</td></tr>
-    <tr><td><code>fang lsp</code></td><td>Language server for editors</td></tr>
+    <tr><td><code>fang lsp</code></td><td>Language server for editors, over standard input and output: diagnostics while you type, types and docstrings on hover, go to definition across <code>.fg</code> and <code>.vi</code> files, formatting, and completion. In markup it completes elements and the components in scope, their attributes or props, <code>on:</code> events and <code>bind:</code> targets</td></tr>
     <tr><td><code>fang build --emit=tokens|ast|hir|js</code></td><td>Show a compiler stage</td></tr>
   </tbody></table></div>
   <p>A Vite plugin, <code>vite-plugin-fang</code>, runs the same compiler for teams that already build with Vite: with <code>plugins: [fang()]</code> in the Vite settings, a module can <code>import "./src/main.fg"</code>. For other tools, <code>fang compile --json file.fg</code> prints the program's JavaScript, CSS, source map, the files it was read from, and the diagnostics.</p>

@@ -9,6 +9,8 @@ mod explain;
 mod fmt;
 mod fmt_markup;
 mod loader;
+mod lsp;
+mod lsp_markup;
 mod new;
 mod npm;
 mod test;
@@ -55,6 +57,7 @@ usage:
                                   write a client for an API from its OpenAPI document
   {CLI_NAME} bind <package> [--module name]
                                   draft declarations for a JavaScript package
+  {CLI_NAME} lsp                          language server for editors
   {CLI_NAME} explain <code>               explain an error code
   {CLI_NAME} --version
 
@@ -80,6 +83,7 @@ fn main() -> ExitCode {
         Some("fmt") => format_command(&args[1..]),
         Some("api") if args.len() >= 3 && args[1] == "import" => api::import(&args[2..]),
         Some("explain") if args.len() == 2 => explain::explain(&args[1]).map(|()| ExitCode::SUCCESS),
+        Some("lsp") => Ok(ExitCode::from(lsp::serve(&mut std::io::stdin().lock(), &mut std::io::stdout().lock()))),
         Some("bind") if args.len() >= 2 => bind::bind(&args[1..]),
         Some("help" | "--help" | "-h") => {
             println!("{}", usage());

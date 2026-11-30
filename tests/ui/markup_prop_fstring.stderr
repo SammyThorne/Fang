@@ -1,0 +1,10 @@
+error[E0300]: expected `float`, found `str`
+ --> tests/ui/markup_prop_fstring.fg:9:64
+  |
+1 | def Price(amount: float) -> StaticHtml:
+  |                   ----- parameter `amount` is declared here
+  ...
+9 |     return f"""<p><Anchor to={f"/notes/{id}"} /><Price amount={f"{id}"} /></p>"""
+  |                                                                ^^^^^^^ expected `float`, found `str`
+
+error: could not compile `tests/ui/markup_prop_fstring.fg` due to 1 error
