@@ -965,7 +965,9 @@ def create(n: Note) -> Result[Note, http.ClientError]:
     if not resp.ok(): return Err(http.ClientError("/api/notes", f"HTTP {resp.status}"))
     return http.decode_json[Note](resp)</code></pre>
   <h3>Resource: data with loading and error states</h3>
-  <pre><code class="fg">@component
+  <pre><code class="fg">from fang import Resource
+
+@component
 struct NoteList:
     priv notes: Resource[list[Note], http.ClientError] = Resource(load_notes)
 
@@ -978,7 +980,8 @@ impl NoteList:
   <ul class="points">
     <li><b><code>Resource(f)</code> starts loading on mount</b> and holds <code>Loading</code>, <code>Ready(T)</code> or <code>Failed(E)</code>.</li>
     <li><b><code>self.notes.reload()</code></b> fetches again and keeps showing the old data until the new data arrives.</li>
-    <li><b>A resource whose loader reads fields</b> (e.g. <code>Resource(lambda: api.note(self.id))</code>) reloads when those fields change, and drops responses that arrive out of order.</li>
+    <li><b>A loader that reads fields</b> is given in <code>mount</code>, since a field's default cannot name <code>self</code>: declare <code>priv note: Resource[Note, http.ClientError] = Resource()</code>, then <code>self.note.start(lambda: load_note(self.id))</code>. It loads again when a field it read before it first waited changes, and drops responses that arrive out of order. The old data shows meanwhile.</li>
+    <li><b>Loading stops</b> when the last mounted component that has the resource as a field is removed: a response still on its way is dropped. A resource passed to a child loads once for both. A panic in a loader goes to the component's <a href="#error-boundaries">error boundary</a>.</li>
   </ul>
 </section>
 
@@ -1016,6 +1019,9 @@ struct Session:
 
 @component
 struct ThemeToggle:
+    pass
+
+impl ThemeToggle:
     def flip(self):
         s = use[Session]()
         s.theme = "dark" if s.theme == "light" else "light"
@@ -1027,7 +1033,8 @@ def main():
     session = Store(Session())
     mount("#app", provide(session, App()))</code></pre>
   <ul class="points">
-    <li><b><code>use[T]()</code></b> finds the nearest provided <code>Store[T]</code>. Using one that is not provided is a panic with the component path in the message.</li>
+    <li><b><code>use[T]()</code></b> finds the nearest provided <code>Store[T]</code>. It works in <code>render</code>, handlers, <code>mount</code>, loaders and tasks they spawn, including after a wait. Using one that is not provided is a panic with the component path in the message: <code>use[Session](): no `Store[Session]` is provided to App &gt; ThemeToggle</code>.</li>
+    <li><b><code>render</code> cannot write a store</b> (F0304), itself or through a function it calls.</li>
     <li><b>Store fields track like component fields.</b> Anything reading <code>theme</code> updates when it changes.</li>
   </ul>
 </section>

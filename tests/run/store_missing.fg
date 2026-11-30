@@ -1,0 +1,30 @@
+# expect: <p>dark</p>
+# expect-exit: 101
+# expect-stderr: panic: use[Session](): no `Store[Session]` is provided to Outer > Inner
+from fang import Store, provide, render, use
+
+struct Session:
+    theme: str = "light"
+
+struct Other:
+    n: int = 0
+
+@component
+struct Inner:
+    pass
+
+impl Inner:
+    def render(self) -> Html:
+        return f"<p>{use[Session]().theme}</p>"
+
+@component
+struct Outer:
+    pass
+
+impl Outer:
+    def render(self) -> Html:
+        return f"<Inner />"
+
+def main():
+    print(render(provide(Store(Session("dark")), Outer())))
+    print(render(provide(Store(Other()), Outer())))

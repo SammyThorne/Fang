@@ -1,0 +1,27 @@
+from fang import use
+
+struct Session:
+    visits: int = 0
+
+def visit():
+    use[Session]().visits += 1
+
+@component
+struct Direct:
+    pass
+
+impl Direct:
+    def render(self) -> Html:
+        use[Session]().visits += 1
+        return f"<p>x</p>"
+
+@component
+struct Helper:
+    pass
+
+impl Helper:
+    def render(self) -> Html:
+        return f"<p>{visit()}</p>"
+
+def main():
+    print(Direct(), Helper())

@@ -1,0 +1,31 @@
+# P4.3: a store nobody provided is a panic that names the component path. Another type's
+# provider does not count.
+# dom: errors
+# dom: expect #app => <p role="alert" class="fang-panic">Something went wrong.</p>
+
+from fang import Store, mount, provide, use
+
+struct Session:
+    theme: str = "light"
+
+struct Other:
+    n: int = 0
+
+@component
+struct Inner:
+    pass
+
+impl Inner:
+    def render(self) -> Html:
+        return f"<p>{use[Session]().theme}</p>"
+
+@component
+struct Outer:
+    pass
+
+impl Outer:
+    def render(self) -> Html:
+        return f"<section><Inner /></section>"
+
+def main():
+    mount("#app", provide(Store(Other()), Outer()))

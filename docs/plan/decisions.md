@@ -228,3 +228,11 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 ### F29: HTTP responses and transport errors (P4.1)
 - Match Viper's raw client. A completed response, including 404 or 500, is `Ok(http.ClientResponse)`. `?` propagates transport failures, not status codes. A caller can still read an unsuccessful response's headers and body. This supersedes P4.1's original non-2xx rule.
 - Status-to-error conversion belongs in higher-level API helpers (including the planned generated clients), not the transport. No change to native Viper.
+
+### F30: Resources and stores (P4.2, P4.3)
+- `Resource`, `ResourceState`, `Store`, `provide` and `use` are ordinary generic code in `stdlib/fang.lang`, imported from `fang`, over a few runtime externs. No front-end change.
+- **Loaders that read fields.** The spec wrote `Resource(lambda: api.note(self.id))` as a field default, but defaults cannot name `self` (Viper's rule). Such a resource is `Resource()` and gets its loader in `mount` with `start(load)`. Allowing `self` in component defaults would be an upstream change, left for the user to decide.
+- **Dependencies** are what the loader reads before it first waits. A resource is started by the first mounted component that has it as a field, and stopped when the last such component goes.
+- **One owner chain.** Components, providers and error boundaries form a single chain at run time (`RT_BOUNDARY`). In a program that calls `use`, waits restore the chain, so `use` means the same before and after one.
+- **`use` in the purity check.** What `use[T]()` gives is state, so writing it in `render` is F0304. Closures in markup have their own locals in the alias analysis; sharing them with `render` gave false F0304s.
+- A mock handler (`http.mock`) answers on a later microtask. Its panics are not turned into `ClientError`.

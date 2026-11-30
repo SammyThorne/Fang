@@ -1,0 +1,85 @@
+# P4.3: the spec's `ThemeToggle`, sibling subtrees with their own stores, and `use` in handlers
+# (also after a wait), `mount`, and tasks.
+# dom: expect #out => light
+# dom: click #a button
+# dom: expect #out => dark
+# dom: expect #a button => Theme: dark
+# dom: expect #b button => Theme: light
+# dom: click #b .late
+# dom: eval new Promise(r => setTimeout(r, 50)).then(() => 0) => 0
+# dom: expect #b button => Theme: late
+# dom: expect #a button => Theme: dark
+# dom: expect #b .task => task
+# dom: click #add
+# dom: eval texts("#b .more") => "late"
+# expect: mounted light
+# expect: mounted light
+
+from fang import Store, mount, provide, use
+import time
+
+struct Session:
+    theme: str = "light"
+    note: str = ""
+
+def set_note():
+    time.sleep(0.001)
+    use[Session]().note = "task"
+
+@component
+struct ThemeToggle:
+    pass
+
+impl ThemeToggle:
+    def flip(self):
+        s = use[Session]()
+        s.theme = "dark" if s.theme == "light" else "light"
+
+    def mount(self):
+        print(f"mounted {use[Session]().theme}")
+
+    def late(self):
+        t = spawn set_note()
+        time.sleep(0.005)
+        t.join()
+        use[Session]().theme = "late"
+
+    def render(self) -> Html:
+        return f"""
+        <div>
+            <button on:click={self.flip}>Theme: {use[Session]().theme}</button>
+            <button class="late" on:click={self.late}>later</button>
+            <span class="task">{use[Session]().note}</span>
+        </div>
+        """
+
+@component
+struct More:
+    pass
+
+impl More:
+    def render(self) -> Html:
+        return f"<i class=\"more\">{use[Session]().theme}</i>"
+
+@component
+struct App:
+    first: Store[Session]
+    second: Store[Session]
+    priv more: bool = False
+
+impl App:
+    def add(self): self.more = True
+
+    def render(self) -> Html:
+        extra: Html? = f"<More />" if self.more else None
+        return f"""
+        <main>
+            <div id="a">{provide(self.first, f"<ThemeToggle />")}</div>
+            <div id="b">{provide(self.second, f"<p><ThemeToggle />{extra}</p>")}</div>
+            <output id="out">{self.first.value.theme}</output>
+            <button id="add" on:click={self.add}>add</button>
+        </main>
+        """
+
+def main():
+    mount("#app", App(Store(Session()), Store(Session())))

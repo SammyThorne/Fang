@@ -1,0 +1,17 @@
+error[F0304]: `render` cannot change state: it sets `tmp1.visits`
+  --> tests/ui/render_writes_store.fg:15:9
+   |
+15 |         use[Session]().visits += 1
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ writes state
+   |
+   = help: make the change in a handler or in `mount`; `render` only describes the page
+
+error[F0304]: `render` cannot change state: it calls `visit`, which changes a store
+  --> tests/ui/render_writes_store.fg:24:22
+   |
+24 |         return f"<p>{visit()}</p>"
+   |                      ^^^^^^^ writes state
+   |
+   = help: make the change in a handler or in `mount`; `render` only describes the page
+
+error: could not compile `tests/ui/render_writes_store.fg` due to 2 errors
