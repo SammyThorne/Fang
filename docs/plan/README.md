@@ -20,7 +20,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | done (`79c1dff`) |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | done (`d198bcd`, upstream pin `a1eaa93`) |
 | [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | in progress (Delta, 2026-11-30) |
-| [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | in progress (Delta, 2026-11-30) |
+| [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | done (`f9f4937`; needs Viper `7cfdd28`, not pushed yet) |
 | [7](phase-7-tooling.md) | Dev server, LSP, formatter, test runner | 2 (parts need 3/4) | M | not started |
 | [8](phase-8-release.md) | Hardening and 1.0 | 4, 5, 6, 7 | M | not started |
 
@@ -53,6 +53,33 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 ## Handoff log
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
+
+### 2026-11-30: Phase 6 done (`f9f4937`), and P5.1's check
+
+**Build note.** Everything from `24c1d4b` on needs Viper `7cfdd28` on `fang-dialect`, which is committed but **not pushed**, waiting for the user. Until then Fang's pinned `rev` is the old one and **`main` builds only with the local override** (`.cargo/config.toml`). Once it is pushed: bump the three `rev`s in `Cargo.toml`, refresh `Cargo.lock`, and run the tests without the override. Do not push these Fang commits before that; CI would fail.
+
+**Done**
+- **P6.1** (Viper `7cfdd28`, `24c1d4b`): the declarations and F0307. Viper's full `make test` passes.
+- **P5.1's F0305** (`24c1d4b`), in the loader, with the import chain.
+- **P6.2** (`06ab98b`): conversion and checks (F35). Programs without declarations do not grow: TodoMVC's runtime stays 9,987 bytes gzipped, a counter's whole file 7,307.
+- **P6.3** (`8d1fb7e`): `[npm]` and Vite (F36).
+- **P6.4** (`f9f4937`): `fang bind` (F37). The drafts for canvas-confetti and dayjs compile with no edit.
+
+All tests pass in a clean copy with a fresh checkout of Viper `7cfdd28`.
+
+**Deviations**
+- The Playwright test is `tests/dom/npm/` in the existing Chromium runner (F36). It and `tests/bind.rs` need npm, and a network the first time.
+- The spec's chart.js example now names `chart.js/auto`: the plain module has no chart types registered.
+- HIR's `FieldDef` gained `json_named` besides `extern_js`, so that an explicit `@json(name="item_count")` is not camel-cased. Fang only.
+- A method's receiver had to be added to the parameters of body-less functions in HIR.
+
+**Not supported** (no syntax in the spec)
+- Functions that return promises: `bind` declares them without a result.
+- Browser globals that no module exports.
+
+**Next**
+- Phase 7's Vite plugin can take over `npm_bundle.mjs`.
+- As before: P5.5's examples need nothing from Viper, P5.4 goes with `fang dev`, and P5.6 and the nested f-string bug below need the user's approval.
 
 ### 2026-11-30: Phases 5 and 6 started — P5.2 and P5.3 done
 

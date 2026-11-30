@@ -45,8 +45,8 @@ Migration support for React or other frameworks is **not** part of this phase (F
 
 ## Exit criteria
 
-- [ ] Every task's acceptance line holds.
-- [ ] The spec's `#extern` section matches, and its "(planned)" marker is removed for `fang bind`.
+- [x] Every task's acceptance line holds.
+- [x] The spec's `#extern` section matches, and its "(planned)" marker is removed for `fang bind`.
 
 ## Out of scope
 
