@@ -1,0 +1,24 @@
+[
+  {
+    "label": "fang run $ZED_STEM",
+    "command": "fang",
+    "args": ["run", "$ZED_FILE"],
+    "tags": ["fang-main"]
+  },
+  {
+    "label": "fang test $ZED_SYMBOL",
+    "command": "fang",
+    "args": ["test", "$ZED_FILE", "--filter", "$ZED_SYMBOL"],
+    "tags": ["fang-test"]
+  },
+  {
+    "label": "fang test $ZED_STEM",
+    "command": "fang",
+    "args": ["test", "$ZED_FILE"]
+  },
+  {
+    "label": "fang check $ZED_STEM",
+    "command": "fang",
+    "args": ["check", "$ZED_FILE"]
+  }
+]

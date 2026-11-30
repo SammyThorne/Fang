@@ -1,0 +1,590 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Fang",
+  "scopeName": "source.fang",
+  "fileTypes": [
+    "fg"
+  ],
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#css"
+    },
+    {
+      "include": "#markup"
+    },
+    {
+      "include": "#fstring"
+    },
+    {
+      "include": "#docstring"
+    },
+    {
+      "include": "#rawstring"
+    },
+    {
+      "include": "#string"
+    },
+    {
+      "include": "#annotation"
+    },
+    {
+      "include": "#declaration"
+    },
+    {
+      "include": "#keyword"
+    },
+    {
+      "include": "#constant"
+    },
+    {
+      "include": "#number"
+    },
+    {
+      "include": "#type"
+    },
+    {
+      "include": "#call"
+    },
+    {
+      "include": "#operator"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "match": "#.*$",
+      "name": "comment.line.number-sign.fang"
+    },
+    "docstring": {
+      "begin": "(\"\"\"|''')",
+      "end": "\\1",
+      "name": "string.quoted.docstring.fang",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.fang"
+        }
+      ]
+    },
+    "fstring": {
+      "begin": "\\b[fF](\"\"\"|'''|\"|')",
+      "end": "\\1",
+      "name": "string.interpolated.fang",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.fang"
+        },
+        {
+          "match": "\\{\\{|\\}\\}",
+          "name": "constant.character.escape.fang"
+        },
+        {
+          "include": "#hole"
+        }
+      ]
+    },
+    "rawstring": {
+      "begin": "\\b[rR](\"|')",
+      "end": "\\1",
+      "name": "string.quoted.raw.fang",
+      "patterns": [
+        {
+          "match": "\\\\[\\\\\"']"
+        }
+      ]
+    },
+    "string": {
+      "begin": "(\"|')",
+      "end": "\\1",
+      "name": "string.quoted.fang",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.fang"
+        }
+      ]
+    },
+    "annotation": {
+      "match": "^\\s*(@[A-Za-z_][A-Za-z0-9_.]*)",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.decorator.fang"
+        }
+      }
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "match": "\\b(def)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.fang"
+            },
+            "2": {
+              "name": "entity.name.function.fang"
+            }
+          }
+        },
+        {
+          "match": "\\b(struct|enum|trait|type)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.fang"
+            },
+            "2": {
+              "name": "entity.name.type.fang"
+            }
+          }
+        },
+        {
+          "match": "\\b(impl)\\b",
+          "name": "storage.type.fang"
+        }
+      ]
+    },
+    "keyword": {
+      "patterns": [
+        {
+          "match": "\\b(if|elif|else|for|while|break|continue|return|match|case|with|pass|assert|spawn|lambda)\\b",
+          "name": "keyword.control.fang"
+        },
+        {
+          "match": "\\b(import|from|as)\\b",
+          "name": "keyword.control.import.fang"
+        },
+        {
+          "match": "\\b(and|or|not|in|is)\\b",
+          "name": "keyword.operator.logical.fang"
+        },
+        {
+          "match": "\\b(pub|priv|const)\\b",
+          "name": "storage.modifier.fang"
+        },
+        {
+          "match": "\\bself\\b",
+          "name": "variable.language.self.fang"
+        }
+      ]
+    },
+    "constant": {
+      "match": "\\b(True|False|None)\\b",
+      "name": "constant.language.fang"
+    },
+    "number": {
+      "match": "\\b(0[xX][0-9A-Fa-f_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(\\.[0-9_]+)?([eE][+-]?[0-9_]+)?)\\b",
+      "name": "constant.numeric.fang"
+    },
+    "type": {
+      "patterns": [
+        {
+          "match": "\\b(int|float|bool|str|bytes|list|dict|tuple|frozendict|Result|Task|Channel|Mutex|Atomic|i8|i16|i32|i64|u8|u16|u32|u64|f32|f64)\\b",
+          "name": "support.type.fang"
+        },
+        {
+          "match": "\\b(Some|Ok|Err)\\b",
+          "name": "support.function.builtin.fang"
+        },
+        {
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b",
+          "name": "entity.name.type.fang"
+        }
+      ]
+    },
+    "call": {
+      "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.call.fang"
+        }
+      }
+    },
+    "operator": {
+      "match": "->|\\*\\*|//|==|!=|<=|>=|<<|>>|[-+*/%&|^~<>=?]",
+      "name": "keyword.operator.fang"
+    },
+    "hole": {
+      "begin": "\\{",
+      "end": "\\}",
+      "name": "meta.embedded.line.fang",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.fang"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.end.fang"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "markup-content": {
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.fang"
+        },
+        {
+          "match": "\\{\\{|\\}\\}",
+          "name": "constant.character.escape.fang"
+        },
+        {
+          "include": "#tag-end"
+        },
+        {
+          "include": "#tag"
+        },
+        {
+          "include": "#hole"
+        },
+        {
+          "match": "&[A-Za-z0-9#]+;",
+          "name": "constant.character.entity.html"
+        },
+        {
+          "begin": "<!--",
+          "end": "-->",
+          "name": "comment.block.html"
+        }
+      ]
+    },
+    "tag-end": {
+      "match": "(</)([A-Z][\\w.]*|[a-z][\\w]*\\.[A-Z]\\w*)?([\\w:-]*)\\s*(>)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.html"
+        },
+        "2": {
+          "name": "support.class.component.fang"
+        },
+        "3": {
+          "name": "entity.name.tag.html"
+        },
+        "4": {
+          "name": "punctuation.definition.tag.html"
+        }
+      }
+    },
+    "tag": {
+      "begin": "(<)(?:([A-Z][\\w.]*|[a-z]\\w*\\.[A-Z]\\w*)|([a-z][\\w:-]*))",
+      "end": "(/?>)|(?=\"\"\"|''')",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.html"
+        },
+        "2": {
+          "name": "support.class.component.fang"
+        },
+        "3": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.html"
+        }
+      },
+      "name": "meta.tag.html",
+      "patterns": [
+        {
+          "match": "\\b(on|bind|class|style)(:)([\\w-]+)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.fang"
+            },
+            "2": {
+              "name": "punctuation.separator.directive.fang"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.html"
+            }
+          }
+        },
+        {
+          "match": "[A-Za-z_][\\w:.-]*",
+          "name": "entity.other.attribute-name.html"
+        },
+        {
+          "match": "=",
+          "name": "punctuation.separator.key-value.html"
+        },
+        {
+          "include": "#hole"
+        },
+        {
+          "begin": "\\\\?\"(?!\"\")",
+          "end": "\\\\?\"",
+          "name": "string.quoted.double.html"
+        },
+        {
+          "begin": "\\\\?'(?!'')",
+          "end": "\\\\?'",
+          "name": "string.quoted.single.html"
+        }
+      ]
+    },
+    "tag-dq": {
+      "begin": "(<)(?:([A-Z][\\w.]*|[a-z]\\w*\\.[A-Z]\\w*)|([a-z][\\w:-]*))",
+      "end": "(/?>)|(?=(?<!\\\\)\")",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.html"
+        },
+        "2": {
+          "name": "support.class.component.fang"
+        },
+        "3": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.html"
+        }
+      },
+      "name": "meta.tag.html",
+      "patterns": [
+        {
+          "match": "\\b(on|bind|class|style)(:)([\\w-]+)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.fang"
+            },
+            "2": {
+              "name": "punctuation.separator.directive.fang"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.html"
+            }
+          }
+        },
+        {
+          "match": "[A-Za-z_][\\w:.-]*",
+          "name": "entity.other.attribute-name.html"
+        },
+        {
+          "match": "=",
+          "name": "punctuation.separator.key-value.html"
+        },
+        {
+          "include": "#hole"
+        },
+        {
+          "begin": "\\\\\"",
+          "end": "\\\\\"",
+          "name": "string.quoted.html"
+        },
+        {
+          "begin": "\\\\?'(?!'')",
+          "end": "\\\\?'",
+          "name": "string.quoted.single.html"
+        }
+      ]
+    },
+    "tag-sq": {
+      "begin": "(<)(?:([A-Z][\\w.]*|[a-z]\\w*\\.[A-Z]\\w*)|([a-z][\\w:-]*))",
+      "end": "(/?>)|(?=(?<!\\\\)')",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.html"
+        },
+        "2": {
+          "name": "support.class.component.fang"
+        },
+        "3": {
+          "name": "entity.name.tag.html"
+        }
+      },
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.html"
+        }
+      },
+      "name": "meta.tag.html",
+      "patterns": [
+        {
+          "match": "\\b(on|bind|class|style)(:)([\\w-]+)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.fang"
+            },
+            "2": {
+              "name": "punctuation.separator.directive.fang"
+            },
+            "3": {
+              "name": "entity.other.attribute-name.html"
+            }
+          }
+        },
+        {
+          "match": "[A-Za-z_][\\w:.-]*",
+          "name": "entity.other.attribute-name.html"
+        },
+        {
+          "match": "=",
+          "name": "punctuation.separator.key-value.html"
+        },
+        {
+          "include": "#hole"
+        },
+        {
+          "begin": "\\\\?\"(?!\"\")",
+          "end": "\\\\?\"",
+          "name": "string.quoted.double.html"
+        },
+        {
+          "begin": "\\\\'",
+          "end": "\\\\'",
+          "name": "string.quoted.html"
+        }
+      ]
+    },
+    "markup": {
+      "patterns": [
+        {
+          "begin": "\\b([fF])(\"\"\")(?=\\s*(?:<|$))",
+          "end": "(?<!\\\\)\"\"\"",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.fang"
+            },
+            "2": {
+              "name": "punctuation.definition.string.begin.fang"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.fang"
+            }
+          },
+          "name": "meta.embedded.block.html.fang",
+          "patterns": [
+            {
+              "include": "#markup-content"
+            }
+          ]
+        },
+        {
+          "begin": "\\b([fF])(''')(?=\\s*(?:<|$))",
+          "end": "(?<!\\\\)'''",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.fang"
+            },
+            "2": {
+              "name": "punctuation.definition.string.begin.fang"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.fang"
+            }
+          },
+          "name": "meta.embedded.block.html.fang",
+          "patterns": [
+            {
+              "include": "#markup-content"
+            }
+          ]
+        },
+        {
+          "begin": "\\b([fF])(\")(?=<)",
+          "end": "(?<!\\\\)\"",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.fang"
+            },
+            "2": {
+              "name": "punctuation.definition.string.begin.fang"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.fang"
+            }
+          },
+          "name": "meta.embedded.block.html.fang",
+          "patterns": [
+            {
+              "include": "#tag-dq"
+            },
+            {
+              "include": "#markup-content"
+            }
+          ]
+        },
+        {
+          "begin": "\\b([fF])(')(?=<)",
+          "end": "(?<!\\\\)'",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.string.fang"
+            },
+            "2": {
+              "name": "punctuation.definition.string.begin.fang"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.fang"
+            }
+          },
+          "name": "meta.embedded.block.html.fang",
+          "patterns": [
+            {
+              "include": "#tag-sq"
+            },
+            {
+              "include": "#markup-content"
+            }
+          ]
+        }
+      ]
+    },
+    "css": {
+      "begin": "\\b(css)(\"\"\")",
+      "end": "\"\"\"",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.string.fang"
+        },
+        "2": {
+          "name": "punctuation.definition.string.begin.fang"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.fang"
+        }
+      },
+      "contentName": "source.css.embedded.fang",
+      "patterns": [
+        {
+          "include": "source.css"
+        }
+      ]
+    }
+  }
+}

@@ -336,3 +336,9 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **What the compiler checks after the types** (`render`'s rules, links, styles) is reported too, for a document that has `main`.
 - Places in markup are found in the text, not in the syntax tree (`lsp_markup.rs`): what is being typed seldom parses.
 - A method that is not called has no definition in the index. It is found by its receiver's type and name.
+
+### F43: editor support (P7.5)
+
+- **VS Code** has a TextMate grammar derived from Viper's, with markup's tags, directives and holes written out instead of including VS Code's HTML grammar: that grammar does not know where an f-string or a hole ends. The language client is `vscode-languageclient` 9.0.1.
+- **Zed** uses Viper's Tree-sitter grammar unchanged, with HTML and CSS injected by queries. So there is no upstream grammar change.
+- The Zed extension names its command after its language server's id in `extension.toml` (F1).

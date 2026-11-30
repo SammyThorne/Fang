@@ -1,0 +1,67 @@
+{
+  "name": "fang-language",
+  "displayName": "Fang",
+  "description": "Fang (.fg): highlighting, with HTML and CSS in strings, and the fang lsp language server",
+  "version": "0.1.0",
+  "publisher": "fang",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "fang",
+        "aliases": [
+          "Fang"
+        ],
+        "extensions": [
+          ".fg"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "fang",
+        "scopeName": "source.fang",
+        "path": "./syntaxes/fang.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.html.fang": "html",
+          "meta.embedded.line.fang": "fang",
+          "source.css.embedded.fang": "css"
+        }
+      }
+    ],
+    "configurationDefaults": {
+      "[fang]": {
+        "editor.wordBasedSuggestions": "off",
+        "editor.quickSuggestions": {
+          "other": true,
+          "strings": true,
+          "comments": false
+        }
+      }
+    },
+    "configuration": {
+      "title": "Fang",
+      "properties": {
+        "fang.path": {
+          "type": "string",
+          "default": "fang",
+          "scope": "machine",
+          "description": "The fang command, which the language server is started with."
+        }
+      }
+    }
+  }
+}

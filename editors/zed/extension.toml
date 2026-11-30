@@ -1,0 +1,19 @@
+id = "fang"
+name = "Fang"
+description = "Fang language support: syntax highlighting, outline, indentation, run buttons, and the `fang lsp` language server."
+version = "0.1.0"
+schema_version = 1
+authors = ["Fang contributors"]
+repository = "https://github.com/SammyThorne/Fang"
+
+# The grammar is Viper's, unchanged: the syntax is the same, and markup is in strings
+# (languages/fang/injections.scm). Zed clones the repository at this commit to build it. While it is
+# private, `./install-local.sh` makes a copy that points at your checkout of it instead.
+[grammars.viper]
+repository = "https://github.com/SammyThorne/new_language"
+rev = "e2213f6702783f320d51de4c7002a7234bfca6dd"
+path = "editors/tree-sitter-viper"
+
+[language_servers.fang]
+name = "Fang Language Server"
+languages = ["Fang"]
