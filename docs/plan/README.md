@@ -54,6 +54,27 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
+### 2026-11-30: Phase 4 paused — P4.1, P4.2, P4.3 and P4.6 done
+
+**Done:** the browser HTTP client, resources, stores and forms (F29, F30). The
+workspace tests, Clippy and 17 runtime tests pass, as do all 21 DOM cases with
+`FANG_RELEASE=1`. `signup_check.vi` prints the same on native Viper. A purity bug
+that confused closure locals with the enclosing function's, giving a false `F0304`,
+is fixed.
+
+**Budget:** TodoMVC's shipped runtime is 9,987 bytes gzipped, against the 10,000 limit
+(F28), up from 9,825. Router and style runtime code must be left out of programs that
+don't use it.
+
+**Waiting on the user:** three things don't parse or check at the pinned Viper revision,
+and F3 puts them in the shared front end:
+- `css"""` literals: `E0100`
+- `import "./x.css"`: `E0100`
+- `@route`: `E0330`
+
+The parser changes must be behind `Dialect::Fang`. `style:prop` and `style:--var` already
+compile. Until the change is approved, P4.4, P4.5, P4.7 and P4.8 can't be completed.
+
 ### 2026-11-30: Phase 4 started — HTTP client contract
 
 P4.1 has a waiting Fetch transport. It returns each exchange's status, headers

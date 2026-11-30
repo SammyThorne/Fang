@@ -23,7 +23,7 @@ Today Fang loads Viper's own `.lang` sources for these modules (through `lang_se
 | `metrics`, `trace` | server-only | Server observability |
 
 Fang's own modules live in `stdlib/` and are found before Viper's:
-- **`fang`** (Phase 2): `mount(selector, html)` and `render(html)`.
+- **`fang`:** `mount(selector, html)` and `render(html)` (Phase 2); `Resource[T, E]`, `Store[T]`, `provide` and `use` (Phase 4, F30).
 - **`fang.dom`:** generated element types and event types used in markup, bindings and refs.
 - **`http`:** browser client (F29); status codes do not discard response bodies.
 - **Still to come:** `fang.router` and `fang.testing`.
