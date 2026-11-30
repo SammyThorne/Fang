@@ -1,0 +1,55 @@
+# P3.4: switching branches patches the existing element, even when the two
+# branches use different attribute names, refs, binding targets or handlers.
+# dom: input #box first
+# dom: click #box
+# dom: expect output => first/b/1
+# dom: expect #refs => True/False
+# dom: eval (window.box = document.querySelector("#box"), box.focus(), true) => true
+# dom: click #switch
+# dom: eval [box === document.querySelector("#box"), box === document.activeElement, box.title, box.placeholder, box.value] => [true,true,"","b","b"]
+# dom: expect #refs => False/True
+# dom: eval document.querySelector("#other").value => "b"
+# dom: click #box
+# dom: input #box second
+# dom: expect output => first/second/1
+# dom: eval box.placeholder => "second"
+# dom: click #switch
+# dom: eval [box.title, box.placeholder, box.value, box.className] => ["first","","first","one"]
+
+from fang import mount
+from fang.dom import Input
+
+@component
+struct Form:
+    priv first: bool = True
+    priv a: str = "a"
+    priv b: str = "b"
+    priv hits: int = 0
+    priv a_ref: Input? = None
+    priv b_ref: Input? = None
+
+impl Form:
+    def hit(self):
+        self.hits += 1
+
+    def switch(self):
+        self.first = not self.first
+
+    def field(self) -> Html:
+        if self.first:
+            return f'<input id="box" title={self.a} class:one={self.first} bind:value={self.a} on:click={self.hit} ref={self.a_ref} />'
+        return f'<input id="box" placeholder={self.b} bind:value={self.b} ref={self.b_ref} />'
+
+    def other(self) -> Html:
+        if self.first:
+            return f'<input id="other" bind:value={self.a} />'
+        return f'<input id="other" bind:value={self.b} />'
+
+    def render(self) -> Html:
+        return f"""
+        <div>{self.field()}{self.other()}<button id="switch" on:click={self.switch}>switch</button>
+        <output>{self.a}/{self.b}/{self.hits}</output><span id="refs">{self.a_ref is not None}/{self.b_ref is not None}</span></div>
+        """
+
+def main():
+    mount("#app", Form())

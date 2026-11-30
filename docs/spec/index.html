@@ -274,7 +274,7 @@ def main():
     <tr><td>Error boundary class</td><td><code>&lt;ErrorBoundary&gt;</code></td><td>Catches panics in its subtree</td></tr>
     <tr><td>CSS modules</td><td><code>css"""..."""</code> in the file</td><td>Scoped to the file by default</td></tr>
   </tbody></table></div>
-  <div class="note"><b>Components run once</b><p>In React a component function runs on every render. In Fang <code>render</code> runs once to build the DOM. After that, only the expressions that read a changed field run again. Code in <code>render</code> must not have side effects, and the compiler enforces it (<a href="#compiler-errors">F0304</a>).</p></div>
+  <div class="note"><b>What runs again?</b><p>A field read by a markup hole updates that hole rather than rerunning the component. If <code>render</code> itself reads the field, it runs again and patches its subtree. See <a href="#state">State and updates</a> for the distinction.</p></div>
 </section>
 
 <section id="from-viper">
@@ -789,7 +789,7 @@ impl Cart:
         case Empty: f"&lt;p>No notes yet.&lt;/p>"
     return f"&lt;main>{banner}{body}&lt;/main>"</code></pre>
   <ul class="points">
-    <li><b>Locals in <code>render</code> are live.</b> <code>banner</code> and <code>body</code> depend on fields, so they update like any hole. Switching branches removes the old subtree and runs its <code>unmount</code>.</li>
+    <li><b>Locals in <code>render</code> are live.</b> <code>banner</code> and <code>body</code> depend on fields, so they update like any hole. Components leaving the branch run <code>unmount</code>. When both branches use the same element at the same position, it keeps its identity and focus, but its attributes, bindings, refs and handlers now belong to the new branch.</li>
     <li><b>Hide without removing</b> with the <code>hidden</code> attribute: <code>hidden={not self.open}</code>. State inside is kept.</li>
   </ul>
 </section>
@@ -1383,7 +1383,7 @@ Store(S()) / use[S]()                   # shared state
 
 <section id="status">
   <h2>Spec status</h2>
-  <p>This is draft v0 of the language. No compiler exists yet. The implementation plan, with one file per phase, is in <code>docs/plan/</code> in the Fang repository. Fang reuses Viper's parser and type checker, so syntax shared with Viper behaves exactly as Viper documents it.</p>
+  <p>This is draft v0. The compiler builds and runs core programs, typed markup and reactive components. Application-layer APIs, backend integrations, npm interop and developer tools described here are planned. See <code>docs/plan/README.md</code> for implementation and validation status.</p>
   <div class="tbl"><table><thead><tr><th>Phase</th><th>Covers sections</th></tr></thead><tbody>
     <tr><td>0. Foundations</td><td>Workspace, shared front end, test harnesses</td></tr>
     <tr><td>1. Language to JavaScript</td><td>The language, Modules, How Fang maps to JavaScript</td></tr>

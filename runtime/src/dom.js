@@ -279,6 +279,8 @@ function rt_b_dispose(b) {
   switch (b.k) {
     case "el":
       if (b.effs) for (const e of b.effs) rt_dispose(e);
+      b.inputEvents?.abort();
+      if (b.d.on) b.n.$on = null;
       if (b.ref) {
         RT_SETTING = null;
         b.ref();
@@ -462,6 +464,18 @@ function rt_b_el(d, parent, before, doc) {
   const el = /** @type {any} */ (svg ? doc.createElementNS(RT_SVG_NS, d.tag) : doc.createElement(d.tag));
   const b = { k: "el", n: el, d, kids: /** @type {any[]} */ ([]), effs: /** @type {any[] | null} */ (null), key: d.key };
   el.$bd = RT_BOUNDARY;
+  rt_b_wire_attrs(b, d);
+  for (const kid of d.kids) b.kids.push(rt_b_make(kid, el, null));
+  rt_b_wire_controls(b, d);
+  if (d.on) rt_b_events(el, d.on);
+  if (d.ref) rt_b_ref(b, el, d.ref);
+  parent.insertBefore(el, before);
+  return b;
+}
+
+/** @param {any} b @param {any} d */
+function rt_b_wire_attrs(b, d) {
+  const el = b.n;
   const attrs = d.attrs;
   let dyn = 0;
   for (let i = 0; i < attrs.length; i += 2) {
@@ -473,14 +487,14 @@ function rt_b_el(d, parent, before, doc) {
       el.setAttribute(attrs[i], value === "\0" ? "" : value);
     }
   }
-  for (const kid of d.kids) b.kids.push(rt_b_make(kid, el, null));
+}
+
+/** Bind a select after its options exist. @param {any} b @param {any} d */
+function rt_b_wire_controls(b, d) {
+  const el = b.n;
   if (d.bind) d.bind[4](b, el, d.bind);
   if (d.cls) for (const [name, fn] of d.cls) rt_b_class(b, el, name, fn);
   if (d.sty) for (const [prop, fn] of d.sty) rt_b_style(b, el, prop, fn);
-  if (d.on) rt_b_events(el, d.on);
-  if (d.ref) rt_b_ref(b, el, d.ref);
-  parent.insertBefore(el, before);
-  return b;
 }
 
 /** @param {any} b @param {any} effect */
@@ -523,7 +537,7 @@ function rt_b_style(b, el, prop, fn) {
 /** Handlers: kept on the element and found by one listener per event type on the root.
  * @param {any} el @param {any[]} handlers */
 function rt_b_events(el, handlers) {
-  const on = el.$on || (el.$on = {});
+  const on = (el.$on = {});
   for (const [type, fn, td] of handlers) {
     on[type] = [fn, td];
     if (RT_NO_BUBBLE.has(type)) {
@@ -663,7 +677,9 @@ function rt_b_bind(b, el, bind) {
   });
   show.cell = cell;
   rt_b_own(b, show);
-  b.bindCell = cell;
+  b.binding = show;
+  const controller = (b.inputEvents = new AbortController());
+  const options = { signal: controller.signal };
   if (prop === "value") {
     el.addEventListener(el.localName === "select" ? "change" : "input", () => {
       const text = el.value;
@@ -675,9 +691,9 @@ function rt_b_bind(b, el, bind) {
         if (text.trim() === "" || Number.isNaN(n)) return;
         set(n);
       } else set(text);
-    });
+    }, options);
   } else if (prop === "checked") {
-    el.addEventListener("change", () => set(el.checked));
+    el.addEventListener("change", () => set(el.checked), options);
   } else if (prop === "group") {
     el.addEventListener("change", () => {
       if (!el.checked) return;
@@ -685,9 +701,9 @@ function rt_b_bind(b, el, bind) {
       // An enum: the variant the radio's value names (a value naming none is ignored).
       const t = td.variants.findIndex((/** @type {any[]} */ v) => v[0] === el.value);
       if (t >= 0) set({ t, f: [] });
-    });
+    }, options);
   } else if (prop === "files") {
-    el.addEventListener("change", () => set(rt_dom_conv(el.files, td)));
+    el.addEventListener("change", () => set(rt_dom_conv(el.files, td)), options);
   }
 }
 
@@ -800,21 +816,51 @@ function rt_b_patch(b, d) {
   return b;
 }
 
+/** Corresponding effects must still target the same attribute, class or style.
+ * @param {any[][] | undefined} a @param {any[][] | undefined} z */
+function rt_b_same_slots(a, z) {
+  return a === z || (a && z && a.length === z.length && a.every((x, i) => x[0] === z[i][0]));
+}
+
 /** @param {any} b @param {any} d */
 function rt_b_patch_el(b, d) {
   const el = b.n;
   const old = b.d;
-  const sameShape =
-    (old.dyn ? old.dyn.length : 0) === (d.dyn ? d.dyn.length : 0) &&
-    (old.cls ? old.cls.length : 0) === (d.cls ? d.cls.length : 0) &&
-    (old.sty ? old.sty.length : 0) === (d.sty ? d.sty.length : 0) &&
-    !!old.bind === !!d.bind;
-  if (!sameShape) {
-    const first = el;
-    const nb = rt_b_make(d, /** @type {Node} */ (first.parentNode), first);
-    rt_b_remove(b);
-    return nb;
+  const attrs = d.attrs;
+  // A branch may change which properties this element controls. Rewire those
+  // effects, not the element (or its children, focus and component state).
+  const rewire = attrs.length !== old.attrs.length || attrs.some((x, i) => !(i % 2) && (x !== old.attrs[i] ||
+    (((x === "class" && d.cls) || (x === "style" && d.sty)) && attrs[i + 1] !== old.attrs[i + 1]))) ||
+    !rt_b_same_slots(old.dyn, d.dyn) || !rt_b_same_slots(old.cls, d.cls) || !rt_b_same_slots(old.sty, d.sty) ||
+    old.bind?.[0] !== d.bind?.[0] || old.bind?.[3] !== d.bind?.[3];
+  if (rewire) {
+    if (b.effs) for (const e of b.effs) rt_dispose(e);
+    b.effs = null;
+    b.inputEvents?.abort();
+    b.inputEvents = b.binding = null;
+    for (let i = 0; i < old.attrs.length; i += 2) el.removeAttribute(old.attrs[i]);
+    if (old.cls) el.removeAttribute("class");
+    if (old.sty) el.removeAttribute("style");
+    if (old.bind) el.removeAttribute(old.bind[0]);
+    rt_b_wire_attrs(b, d);
+  } else {
+    rt_b_update_attrs(b, d);
   }
+  b.kids = rt_b_reconcile(el, b.kids, d.kids, null);
+  if (rewire) rt_b_wire_controls(b, d);
+  if (d.on || old.on) rt_b_events(el, d.on || []);
+  if (!rt_fn_same(b.ref, d.ref)) {
+    if (b.ref) { RT_SETTING = null; b.ref(); b.ref = null; }
+    if (d.ref) rt_b_ref(b, el, d.ref);
+  }
+  b.d = d;
+  return b;
+}
+
+/** Same binding targets: retain the effects and update their inputs. @param {any} b @param {any} d */
+function rt_b_update_attrs(b, d) {
+  const el = b.n;
+  const old = b.d;
   // Fixed attributes.
   const attrs = d.attrs;
   for (let i = 0; i < attrs.length; i += 2) {
@@ -836,15 +882,13 @@ function rt_b_patch_el(b, d) {
       rt_rerun(effs[i]);
     }
   }
-  if (d.bind && b.bindCell) {
-    b.bindCell.read = d.bind[1];
-    b.bindCell.write = d.bind[2];
+  if (d.bind && b.binding) {
+    const cell = b.binding.cell;
+    const changed = !rt_fn_same(cell.read, d.bind[1]);
+    cell.read = d.bind[1];
+    cell.write = d.bind[2];
+    if (changed) rt_rerun(b.binding);
   }
-  if (d.on) rt_b_events(el, d.on);
-  if (d.ref && !rt_fn_same(b.ref, d.ref)) rt_b_ref(b, el, d.ref);
-  b.kids = rt_b_reconcile(el, b.kids, d.kids, null);
-  b.d = d;
-  return b;
 }
 
 /** A component given new props by its parent: write the ones whose value the parent changed.
