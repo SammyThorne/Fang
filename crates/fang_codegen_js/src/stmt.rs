@@ -17,6 +17,7 @@ impl Gen<'_> {
     }
 
     pub(crate) fn stmt(&mut self, stmt: &Stmt) {
+        self.mark(stmt);
         match stmt {
             Stmt::Assign { place, value } => {
                 let value = self.expr(value);

@@ -25,7 +25,7 @@ pub fn file_url(path: &Path) -> String {
 }
 
 /// The version that projects get, next to their own packages.
-const VITE: &str = "6.4.3";
+pub const VITE: &str = "6.4.3";
 /// The module with the element and event structs.
 pub const DOM: &str = include_str!("../../../stdlib/fang/dom.lang");
 const BUNDLE: &str = include_str!("npm_bundle.mjs");
@@ -128,6 +128,10 @@ fn package_json(old: &str, packages: &BTreeMap<String, String>) -> Result<String
 }
 
 impl Project {
+    pub fn has_packages(&self) -> bool {
+        !self.packages.is_empty()
+    }
+
     /// Whether the modules' packages are the project's own.
     fn check(&self, modules: &[String], package_json: &str) -> Result<(), Failure> {
         let json: Value = serde_json::from_str(package_json).unwrap_or_default();

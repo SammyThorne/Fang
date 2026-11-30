@@ -1,0 +1,9 @@
+{
+  "name": "vite-plugin-fang",
+  "version": "0.1.0",
+  "description": "Compiles Fang programs in Vite",
+  "type": "module",
+  "exports": "./index.js",
+  "files": ["index.js", "README.md"],
+  "peerDependencies": { "vite": "^6.0.0" }
+}

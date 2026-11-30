@@ -2,6 +2,8 @@
 
 mod api;
 mod bind;
+mod compile;
+mod dev;
 mod dist;
 mod explain;
 mod fmt;
@@ -45,6 +47,7 @@ usage:
   {CLI_NAME} build <file> -o out.js       compile a program to JavaScript and CSS files
   {CLI_NAME} build <file> --emit=<stage>  print a stage: tokens, ast, hir or js
   {CLI_NAME} run <file> [args...]         compile and run a program with Node.js
+  {CLI_NAME} dev [file] [--port number]    serve a program, and update the page as files change
   {CLI_NAME} test [paths] [--filter text] [--browser]
                                   run `@test` functions
   {CLI_NAME} fmt [--check] [paths]         format source files
@@ -71,6 +74,8 @@ fn main() -> ExitCode {
         Some("check") if args.len() == 2 => check(Path::new(&args[1])),
         Some("build") => build_command(&args[1..]),
         Some("run") if args.len() >= 2 => run(Path::new(&args[1]), &args[2..]),
+        Some("dev") => dev::dev(&args[1..]),
+        Some("compile") if args.len() >= 2 => compile::command(&args[1..]),
         Some("test") => test::test(&args[1..]),
         Some("fmt") => format_command(&args[1..]),
         Some("api") if args.len() >= 3 && args[1] == "import" => api::import(&args[2..]),
@@ -122,6 +127,19 @@ fn report(display: &str, sources: &SourceMap, diags: &Diagnostics, routes: &[Spa
     Ok(())
 }
 
+/// How the front end is run.
+#[derive(Default)]
+struct Front<'a> {
+    emit: Option<Emit>,
+    /// Tests to run instead of `main`.
+    tests: Option<&'a test::Tests>,
+    /// For the dev server.
+    hot: bool,
+}
+
+/// What gets the diagnostics, and whether it is an error that there are any.
+type Report<'a> = dyn FnMut(&SourceMap, &Diagnostics, &[Span]) -> Result<(), Failure> + 'a;
+
 /// A program without errors.
 struct Checked {
     program: hir::Program,
@@ -131,11 +149,24 @@ struct Checked {
 
 /// Lex, parse, load imports and type-check. `None` when an `--emit` stage was printed instead.
 fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<Checked>, Failure> {
-    frontend_with(file, emit, None)
+    frontend_with(file, Front { emit, ..Front::default() })
 }
 
-/// The same, with tests to run instead of `main`.
-fn frontend_with(file: &Path, emit: Option<Emit>, tests: Option<&test::Tests>) -> Result<Option<Checked>, Failure> {
+fn frontend_with(file: &Path, front: Front) -> Result<Option<Checked>, Failure> {
+    let display = file.display().to_string();
+    let mut sources = SourceMap::default();
+    let checked =
+        frontend_in(file, front, &mut sources, &mut |sources, diags, routes| report(&display, sources, diags, routes))?;
+    Ok(checked.map(|(program, styles)| Checked { program, sources, styles }))
+}
+
+/// The same, with the files in `sources` even if there are errors.
+fn frontend_in(
+    file: &Path,
+    Front { emit, tests, hot }: Front,
+    sources: &mut SourceMap,
+    report: &mut Report,
+) -> Result<Option<(hir::Program, fang_codegen_js::Styles)>, Failure> {
     let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
     if ext != SOURCE_EXTENSION && ext != SHARED_EXTENSION {
         eprintln!(
@@ -152,7 +183,6 @@ fn frontend_with(file: &Path, emit: Option<Emit>, tests: Option<&test::Tests>) -
         text += &tests.runner();
     }
     let display = file.display().to_string();
-    let mut sources = SourceMap::default();
     let mut diags = Diagnostics::default();
     let file_id = sources.add(display.clone(), text);
 
@@ -163,27 +193,27 @@ fn frontend_with(file: &Path, emit: Option<Emit>, tests: Option<&test::Tests>) -
             let (line, col) = source.line_col(token.span.lo as usize);
             println!("{line}:{col} {}", token.kind);
         }
-        report(&display, &sources, &diags, &[])?;
+        report(sources, &diags, &[])?;
         return Ok(None);
     }
     let mut module = loader::parse(&tokens, &mut diags);
     if tests.is_some() {
-        test::prepare(&mut module, &sources);
+        test::prepare(&mut module, sources);
     }
     if emit == Some(Emit::Ast) {
         println!("{module:#?}");
-        report(&display, &sources, &diags, &[])?;
+        report(sources, &diags, &[])?;
         return Ok(None);
     }
     if diags.has_errors() {
-        report(&display, &sources, &diags, &[])?;
+        report(sources, &diags, &[])?;
     }
     let module_name = file.file_stem().map_or("main".into(), |stem| stem.to_string_lossy().into_owned());
     let root = file.parent().map(Path::to_path_buf).unwrap_or_default();
     let loader::Loaded { modules, stylesheets, route_imports } =
-        loader::load(&root, module_name, module, &mut sources, &mut diags);
+        loader::load(&root, module_name, module, sources, &mut diags);
     if diags.has_errors() {
-        report(&display, &sources, &diags, &[])?;
+        report(sources, &diags, &[])?;
     }
     let inputs: Vec<lang_sema::ModuleInput> = modules
         .iter()
@@ -197,21 +227,21 @@ fn frontend_with(file: &Path, emit: Option<Emit>, tests: Option<&test::Tests>) -
     };
     let mut styles = fang_codegen_js::Styles::default();
     let entry = if tests.is_some() { test::ENTRY } else { "main" };
-    let program = lang_sema::check_program_in(&inputs, &mut sources, &mut diags, entry, dialect);
+    let program = lang_sema::check_program_in(&inputs, sources, &mut diags, entry, dialect);
     if let Some(program) = &program
         && !diags.has_errors()
     {
         fang_codegen_js::check_render(program, &mut diags);
-        fang_codegen_js::check_links(program, &sources, &mut diags);
-        styles = fang_codegen_js::styles(program, &sources, &stylesheets, &mut diags);
+        fang_codegen_js::check_links(program, sources, &mut diags);
+        styles = fang_codegen_js::styles(program, sources, &stylesheets, hot, &mut diags);
     }
-    report(&display, &sources, &diags, &route_imports)?;
+    report(sources, &diags, &route_imports)?;
     let program = program.expect("the checker returns a program when it reports no errors");
     if emit == Some(Emit::Hir) {
         println!("{program:#?}");
         return Ok(None);
     }
-    Ok(Some(Checked { program, sources, styles }))
+    Ok(Some((program, styles)))
 }
 
 fn check(file: &Path) -> Result<ExitCode, Failure> {
@@ -230,6 +260,8 @@ fn generate(checked: &Checked, chunks: Option<String>, release: bool) -> fang_co
         debug: !release && std::env::var_os(env_var("RELEASE")).is_none(),
         shake: std::env::var_os(env_var("NO_SHAKE")).is_none(),
         chunks,
+        hot: false,
+        map: false,
     };
     fang_codegen_js::generate(&checked.program, &checked.sources, &checked.styles, &options)
 }

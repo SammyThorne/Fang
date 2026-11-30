@@ -56,3 +56,16 @@ Chromium 156.0.8078.79, Node 22.23.5, AMD Ryzen 7 9800X3D):
 | Create 10k | 552.5 | 471.2 | 1.17 |
 | Append 1k | 57.7 | 46.1 | 1.25 |
 | Clear | 21.2 | 16.2 | 1.31 |
+
+## Dev server
+
+`node bench/dev.mjs COMPILER` starts `fang dev` on a copy of `examples/notes` with
+Vite's cache emptied, and edits the sign-in button's text. Release compiler,
+Node 22.23.5, Chromium 156, AMD Ryzen 7 9800X3D, medians of 5 starts and 25
+edits. Installing Vite, which happens once per machine, is not counted.
+
+| | Target | Median | Worst |
+|---|---:|---:|---:|
+| Cold start until `ready` | | 79 ms | 84 ms |
+| Cold start until the page shows its data | 2,000 ms | 206 ms | 213 ms |
+| Saved edit until the page shows it | 300 ms | 18 ms | 36 ms |

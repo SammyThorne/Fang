@@ -5,7 +5,7 @@
 //! prints a line per test, which is counted here.
 
 use crate::{
-    EXIT_COMPILE_ERROR, EXIT_USAGE, Failure, frontend_with, generate, loader, node, stage, tools, usage, write,
+    EXIT_COMPILE_ERROR, EXIT_USAGE, Failure, Front, frontend_with, generate, loader, node, stage, tools, usage, write,
 };
 use fang_names::{SHARED_EXTENSION, SOURCE_EXTENSION};
 use lang_diag::{Diagnostics, SourceMap};
@@ -226,7 +226,7 @@ pub fn test(args: &[String]) -> Result<ExitCode, Failure> {
         if count == 0 && Tests::find(file, None).is_some() {
             continue;
         }
-        let Ok(Some(checked)) = frontend_with(file, None, Some(&tests)) else {
+        let Ok(Some(checked)) = frontend_with(file, Front { tests: Some(&tests), ..Front::default() }) else {
             broken += 1;
             continue;
         };

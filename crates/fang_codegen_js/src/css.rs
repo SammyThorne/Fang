@@ -32,8 +32,15 @@ pub struct Styles {
     pub(crate) scopes: HashMap<FileId, String>,
 }
 
-/// Check and compile a program's styles. `imports` are the stylesheets it imports.
-pub fn styles(program: &Program, sources: &SourceMap, imports: &[FileId], diags: &mut Diagnostics) -> Styles {
+/// Check and compile a program's styles. `imports` are the stylesheets it imports. With `hot`, the
+/// scope classes stay when the styles change, so that the code does too (P7.3).
+pub fn styles(
+    program: &Program,
+    sources: &SourceMap,
+    imports: &[FileId],
+    hot: bool,
+    diags: &mut Diagnostics,
+) -> Styles {
     let mut out = Styles::default();
     for &file in imports {
         let text = &sources.get(file).text;
@@ -51,8 +58,9 @@ pub fn styles(program: &Program, sources: &SourceMap, imports: &[FileId], diags:
     for file in files {
         let literals: Vec<_> = program.stylesheets.iter().filter(|s| s.span.file == file).collect();
         let name = sources.get(file).name.replace('\\', "/");
-        let mut hash = fnv(name.rsplit('/').next().unwrap_or(&name), 0xcbf2_9ce4_8422_2325);
-        for s in &literals {
+        let part = if hot { &name } else { name.rsplit('/').next().unwrap_or(&name) };
+        let mut hash = fnv(part, 0xcbf2_9ce4_8422_2325);
+        for s in literals.iter().filter(|_| !hot) {
             hash = fnv(&s.text, hash);
         }
         let scope = format!("s-{:06x}", hash % (1 << 24));

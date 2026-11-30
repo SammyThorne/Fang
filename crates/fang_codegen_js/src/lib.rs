@@ -14,6 +14,8 @@ mod builtins;
 mod css;
 mod expr;
 mod externs;
+mod hot;
+mod map;
 mod purity;
 mod routes;
 mod shake;
@@ -49,6 +51,10 @@ pub struct Options {
     /// Make each `@route` a chunk of its own (decision F32). The text is the output's file name
     /// without `.js`, which the chunks are named after.
     pub chunks: Option<String>,
+    /// Code for the dev server, which is not shaken (P7.3).
+    pub hot: bool,
+    /// Make a source map. Only for debug builds: in release builds nothing is left to map.
+    pub map: bool,
 }
 
 /// A compiled program.
@@ -61,12 +67,19 @@ pub struct Output {
     /// The JavaScript modules that the program's declarations name. With any, the files are ES
     /// modules that import those they use.
     pub modules: Vec<String>,
+    /// Its source map, as JSON, when asked for.
+    pub map: Option<String>,
 }
 
 pub use css::{Styles, styles};
 pub use externs::with_import;
+pub use hot::{RUNTIME_MODULE, runtime as hot_runtime};
 pub use purity::check as check_render;
 pub use routes::check_links;
+
+fn strip(file: &'static str) -> &'static str {
+    file.split(EXPORTS_MARKER).next().unwrap_or(file)
+}
 
 /// The whole program as one JavaScript file, runtime included, with the routes' code in files of
 /// their own when asked. It runs inside a function, so it declares no globals on the page.
@@ -91,6 +104,9 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
         js_types: HashMap::new(),
         js_modules: Vec::new(),
         scopes: &styles.scopes,
+        hot: options.hot,
+        map: options.map && options.debug,
+        hot_keys: Default::default(),
         uses_stores: program.functions.iter().any(|f| !f.generic && f.extern_symbol.as_deref() == Some("lrt_use")),
     };
     g.reactive = is_reactive(program);
@@ -110,7 +126,9 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
     } else {
         format!("rt_main({entry});\n")
     };
-    let strip = |file: &'static str| file.split(EXPORTS_MARKER).next().unwrap_or(file);
+    if options.hot {
+        return g.hot_output(styles, &main_call);
+    }
     let runtime = strip(RUNTIME);
     let mut js = String::with_capacity(runtime.len() + REACTIVE.len() + DOM.len() + g.out.len() + 4096);
     js.push_str(runtime);
@@ -160,7 +178,9 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
         files.push((format!("{}.js", lazy.file), imports + &code));
     }
     let imports = externs::imports(&js, &g.js_modules);
-    Output { js: format!("{imports}(() => {{\n{js}}})();\n"), css, files, modules: g.js_modules }
+    let js = format!("{imports}(() => {{\n{js}}})();\n");
+    let (js, map) = if options.map { map::extract(&js, sources) } else { (js, String::new()) };
+    Output { js, css, files, modules: g.js_modules, map: options.map.then_some(map) }
 }
 
 pub(crate) struct Gen<'a> {
@@ -194,6 +214,9 @@ pub(crate) struct Gen<'a> {
     pub(crate) scopes: &'a HashMap<FileId, String>,
     /// The program calls `use[T]()`.
     pub(crate) uses_stores: bool,
+    hot: bool,
+    map: bool,
+    hot_keys: std::collections::HashSet<String>,
 }
 
 /// Whether a program has state that markup reads: a component of its own.
@@ -271,6 +294,23 @@ pub(crate) fn lit(text: &str) -> String {
 }
 
 impl<'a> Gen<'a> {
+    /// The program's own module for the dev server.
+    fn hot_output(self, styles: &Styles, main_call: &str) -> Output {
+        let types: Vec<String> = hot::types(self.p).iter().map(|(n, s)| format!("{}: {}", lit(n), lit(s))).collect();
+        let main = lit(&self.main_text(self.p.entry));
+        let mut js = String::from("rt_hot_begin();\n");
+        for part in [&self.td_decls, &self.vt_decls, &self.out, &self.td_fills, &self.vt_fills] {
+            js.push_str(part);
+        }
+        let main_call = main_call.trim_end().trim_end_matches(';');
+        let _ = writeln!(js, "rt_hot_main(() => {main_call}, {main}, {{ {} }});", types.join(", "));
+        let js = hot::imports(&js) + &externs::imports(&js, &self.js_modules) + &js;
+        let (js, map) = map::extract(&js, self.sources);
+        let mut css = styles.global.clone();
+        styles.scoped.iter().for_each(|(_, text)| css.push_str(text));
+        Output { js, css, files: Vec::new(), modules: self.js_modules, map: Some(map) }
+    }
+
     pub(crate) fn kind(&self, ty: Ty) -> &'a TyKind {
         self.p.types.kind(ty)
     }
@@ -349,68 +389,71 @@ impl<'a> Gen<'a> {
             if def.generic {
                 continue;
             }
-            let class = self.struct_class(lang_sema::types::StructId(index));
-            let params: Vec<String> = (0..def.fields.len()).map(|i| format!("a{i}")).collect();
-            if self.reactive && def.fields.len() > MANY_FIELDS {
-                // The same accessors as below, made by the runtime: written out, the `fang.dom`
-                // element structs would be most of a program's size.
-                let names: Vec<String> = def.fields.iter().map(|f| format!("\"{}\"", prop(&f.name))).collect();
-                let collections: Vec<String> = def
-                    .fields
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, f)| is_collection(self.kind(f.ty)))
-                    .map(|(i, _)| i.to_string())
-                    .collect();
-                let _ = writeln!(
-                    self.out,
-                    "class {class} {{\n  constructor(...a) {{ for (let i = 0; i < a.length; i++) this[\"$\" + i] = a[i]; }}\n  static {{ rt_fields(this, [{}], [{}]); }}\n}}",
-                    names.join(", "),
-                    collections.join(", ")
-                );
-                continue;
+            self.struct_(index, def);
+            if self.hot {
+                let class = self.struct_class(lang_sema::types::StructId(index));
+                let key = self.hot_key("class", &hot::signature(self.p, def.ty));
+                let _ = writeln!(self.out, "{class} = rt_hot_class({}, {class});", lit(&key));
             }
-            if self.reactive {
-                // Each field is kept in `$i`; reading it inside an effect records the dependency
-                // and writing a different value tells the readers (runtime/src/reactive.js).
-                let assigns: Vec<String> = (0..def.fields.len()).map(|i| format!("this.${i} = a{i};")).collect();
-                let _ = writeln!(
-                    self.out,
-                    "class {class} {{\n  constructor({}) {{ {} }}",
-                    params.join(", "),
-                    assigns.join(" ")
-                );
-                for (i, field) in def.fields.iter().enumerate() {
-                    let name = prop(&field.name);
-                    if is_collection(self.kind(field.ty)) {
-                        let _ = writeln!(
-                            self.out,
-                            "  get {name}() {{ const v = this.${i}; if (RT_OBS) {{ rt_track(this, {i}); rt_track_c(v); }} return v; }}"
-                        );
-                    } else {
-                        let _ = writeln!(
-                            self.out,
-                            "  get {name}() {{ if (RT_OBS) rt_track(this, {i}); return this.${i}; }}"
-                        );
-                    }
-                    let _ = writeln!(
-                        self.out,
-                        "  set {name}(v) {{ if (this.${i} !== v) {{ this.${i} = v; rt_wrote(this, {i}); }} }}"
-                    );
-                }
-                self.out.push_str("}\n");
-                continue;
-            }
-            let assigns: Vec<String> =
-                def.fields.iter().enumerate().map(|(i, f)| format!("this.{} = a{i};", prop(&f.name))).collect();
+        }
+        self.out.push('\n');
+    }
+
+    fn struct_(&mut self, index: usize, def: &hir::StructDef) {
+        let class = self.struct_class(lang_sema::types::StructId(index));
+        let params: Vec<String> = (0..def.fields.len()).map(|i| format!("a{i}")).collect();
+        if self.reactive && def.fields.len() > MANY_FIELDS {
+            // The same accessors as below, made by the runtime: written out, the `fang.dom`
+            // element structs would be most of a program's size.
+            let names: Vec<String> = def.fields.iter().map(|f| format!("\"{}\"", prop(&f.name))).collect();
+            let collections: Vec<String> = def
+                .fields
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| is_collection(self.kind(f.ty)))
+                .map(|(i, _)| i.to_string())
+                .collect();
             let _ = writeln!(
                 self.out,
-                "class {class} {{ constructor({}) {{ {} }} }}",
+                "class {class} {{\n  constructor(...a) {{ for (let i = 0; i < a.length; i++) this[\"$\" + i] = a[i]; }}\n  static {{ rt_fields(this, [{}], [{}]); }}\n}}",
+                names.join(", "),
+                collections.join(", ")
+            );
+            return;
+        }
+        if self.reactive {
+            // Each field is kept in `$i`; reading it inside an effect records the dependency
+            // and writing a different value tells the readers (runtime/src/reactive.js).
+            let assigns: Vec<String> = (0..def.fields.len()).map(|i| format!("this.${i} = a{i};")).collect();
+            let _ = writeln!(
+                self.out,
+                "class {class} {{\n  constructor({}) {{ {} }}",
                 params.join(", "),
                 assigns.join(" ")
             );
+            for (i, field) in def.fields.iter().enumerate() {
+                let name = prop(&field.name);
+                if is_collection(self.kind(field.ty)) {
+                    let _ = writeln!(
+                        self.out,
+                        "  get {name}() {{ const v = this.${i}; if (RT_OBS) {{ rt_track(this, {i}); rt_track_c(v); }} return v; }}"
+                    );
+                } else {
+                    let _ =
+                        writeln!(self.out, "  get {name}() {{ if (RT_OBS) rt_track(this, {i}); return this.${i}; }}");
+                }
+                let _ = writeln!(
+                    self.out,
+                    "  set {name}(v) {{ if (this.${i} !== v) {{ this.${i} = v; rt_wrote(this, {i}); }} }}"
+                );
+            }
+            self.out.push_str("}\n");
+            return;
         }
-        self.out.push('\n');
+        let assigns: Vec<String> =
+            def.fields.iter().enumerate().map(|(i, f)| format!("this.{} = a{i};", prop(&f.name))).collect();
+        let _ =
+            writeln!(self.out, "class {class} {{ constructor({}) {{ {} }} }}", params.join(", "), assigns.join(" "));
     }
 
     /* ---------------------------------------------------------------- functions */
@@ -512,7 +555,12 @@ impl<'a> Gen<'a> {
         }
         let name = format!("T{}", self.tds.len());
         self.tds.insert(ty, name.clone());
-        let _ = writeln!(self.td_decls, "const {name} = {{}};");
+        if self.hot {
+            let key = self.hot_key("type", &hot::signature(self.p, ty));
+            let _ = writeln!(self.td_decls, "const {name} = rt_hot_td({});", lit(&key));
+        } else {
+            let _ = writeln!(self.td_decls, "const {name} = {{}};");
+        }
         let body = match self.kind(ty).clone() {
             TyKind::List(e) => format!("k: \"list\", elem: {}", self.td(e)),
             TyKind::FrozenList(e) => format!("k: \"frozenlist\", elem: {}", self.td(e)),
@@ -645,7 +693,13 @@ impl<'a> Gen<'a> {
         }
         let name = format!("VT{}", self.vtables.len());
         self.vtables.insert((ty, trait_id), name.clone());
-        let _ = writeln!(self.vt_decls, "const {name} = [];");
+        if self.hot {
+            let key = format!("{} of {}", self.p.traits[trait_id.0].name, hot::signature(self.p, ty));
+            let key = self.hot_key("vtable", &key);
+            let _ = writeln!(self.vt_decls, "const {name} = rt_hot_vt({});", lit(&key));
+        } else {
+            let _ = writeln!(self.vt_decls, "const {name} = [];");
+        }
         let td = self.td(ty);
         let mut entries = vec![td.clone()];
         let def = &self.p.traits[trait_id.0];

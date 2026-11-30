@@ -1,0 +1,12 @@
+@component
+pub struct Greeting:
+    priv name: str = ""
+
+impl Greeting:
+    def render(self) -> Html:
+        return f"""
+            <div>
+                <input id="name" bind:value={self.name} />
+                <p id="greeting">Hello, {self.name}</p>
+            </div>
+            """

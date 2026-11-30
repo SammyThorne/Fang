@@ -1,9 +1,11 @@
 # Notes: several pages, data from an HTTP API, a session that the pages share, a checked form and
 # scoped styles. The API is `backend.fg`, in the browser.
 #
-#   fang build examples/notes/app.fg -o examples/notes/app.js
+#   cd examples/notes
+#   fang dev app.fg
 #
-# then serve examples/notes with any server that answers every unknown path with index.html.
+# or `fang build app.fg --dist dist`, then serve `dist/` with any server that answers every unknown
+# path with index.html.
 
 import "./reset.css"
 import http

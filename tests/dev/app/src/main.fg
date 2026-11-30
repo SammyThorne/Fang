@@ -1,0 +1,56 @@
+import "./page.css"
+from fang import mount, router
+from fang.router import Link
+from parts.greeting import Greeting
+
+const STYLES = css"""
+#add { color: rgb(1, 2, 3); }
+"""
+
+struct Note:
+    text: str
+
+@route("/")
+@component
+struct Home:
+    pass
+
+impl Home:
+    def render(self) -> Html:
+        return f"<p id='home'>Home</p>"
+
+@route("/about")
+@component
+struct About:
+    priv n: int = 0
+
+impl About:
+    def more(self):
+        self.n += 1
+
+    def render(self) -> Html:
+        return f"<button id='page' on:click={self.more}>About {self.n}</button>"
+
+@component
+struct App:
+    label: str
+    priv count: int = 0
+    priv notes: list[Note] = []
+
+impl App:
+    def add(self):
+        self.count += 1
+
+    def render(self) -> Html:
+        return f"""
+            <div>
+                <button id="add" on:click={self.add}>{self.label}: {self.count}</button>
+                <p id="extra" hidden>Extra</p>
+                <Greeting />
+                <Link to="/about" class_="about">About</Link>
+                {router.outlet()}
+            </div>
+            """
+
+def main():
+    mount("#app", App("Hits"))

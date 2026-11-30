@@ -1209,7 +1209,16 @@ proxy = { "/api" = "http://localhost:8000", "/ws" = "ws://localhost:8000" }</cod
     <tr><td>Go</td><td><code>http://localhost:8080</code></td></tr>
     <tr><td>Node.js</td><td><code>http://localhost:3000</code></td></tr>
   </tbody></table></div>
-  <p>Saving a <code>.fg</code> file swaps the changed components in place and keeps their field values. Changing a struct's fields reloads that component from scratch.</p>
+  <p>Both settings can be left out: the port is 5173 unless <code>--port</code> or <code>[dev]</code> says otherwise. A request whose path starts with one of the <code>proxy</code> entries goes to that address with its path, cookies and <code>Host</code> as the browser sent them. A <code>ws://</code> entry passes WebSockets on as well.</p>
+  <p>Saving a file updates the page without loading it again:</p>
+  <div class="tbl"><table><thead><tr><th>What changed</th><th>What happens</th></tr></thead><tbody>
+    <tr><td><code>render</code>, a method, or a function</td><td>The components on the page render with the new code and keep their field values</td></tr>
+    <tr><td>A component's fields</td><td>That component is made from scratch, and the others keep their values. A changed default counts only for components made later</td></tr>
+    <tr><td>A <code>css"""</code> literal or an imported style sheet</td><td>Only the styles are swapped; the program does not run again</td></tr>
+    <tr><td><code>main</code>, or the fields of a struct or enum that is not a component</td><td>The app is mounted again. The address stays</td></tr>
+    <tr><td>Something that does not compile</td><td>The error is shown over the page, which goes on with the old code until the error is fixed</td></tr>
+  </tbody></table></div>
+  <p>A <code>Resource</code> keeps the loader it was made with until its component is made again.</p>
 </section>
 
 <section id="csrf">
@@ -1291,7 +1300,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
   <h2>The fang command</h2>
   <div class="tbl"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody>
     <tr><td><code>fang new &lt;name&gt;</code></td><td>Create a project</td></tr>
-    <tr><td><code>fang dev</code></td><td>Dev server with proxy and hot reload</td></tr>
+    <tr><td><code>fang dev [file] [--port number]</code></td><td>Dev server with proxy and hot reload, for <code>src/main.fg</code> or the file. The page is the <code>index.html</code> next to <code>fang.toml</code>, or next to the file if there is none; the program is added to it</td></tr>
     <tr><td><code>fang build [file...] [--release] [--dist dir]</code></td><td>Write <code>dist/</code></td></tr>
     <tr><td><code>fang check</code></td><td>Type-check without building</td></tr>
     <tr><td><code>fang run file.fg</code></td><td>Run <code>main</code> in Node (for scripts and tests without a page)</td></tr>
@@ -1303,7 +1312,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
     <tr><td><code>fang lsp</code></td><td>Language server for editors</td></tr>
     <tr><td><code>fang build --emit=tokens|ast|hir|js</code></td><td>Show a compiler stage</td></tr>
   </tbody></table></div>
-  <p>A Vite plugin, <code>vite-plugin-fang</code>, runs the same compiler for teams that already build with Vite.</p>
+  <p>A Vite plugin, <code>vite-plugin-fang</code>, runs the same compiler for teams that already build with Vite: with <code>plugins: [fang()]</code> in the Vite settings, a module can <code>import "./src/main.fg"</code>. For other tools, <code>fang compile --json file.fg</code> prints the program's JavaScript, CSS, source map, the files it was read from, and the diagnostics.</p>
 </section>
 
 <section id="compiler-errors">

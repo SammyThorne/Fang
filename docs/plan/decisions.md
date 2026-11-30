@@ -312,3 +312,20 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - Types are not known when formatting, and the whitespace of a `str` is its value. So only an f-string in a place that takes markup is laid out: after `return` in a function whose result mentions `Html` or `StaticHtml`, and as the first argument of `mount` or `render`. Other f-strings are left as written, and so is code in holes, except for its indentation.
 - The line width for markup is 100. Code lines are not wrapped, as in Viper.
 - Besides Viper's check that the tokens are the same, the parsed markup of each f-string and its holes' code must be the same.
+
+### F40: `dev`, `compile --json` and `vite-plugin-fang` (P7.2, P5.4; refines F12 and F36)
+
+- `fang dev` is Vite 6.4.3 from the compiler's cache (F38) with the plugin in this repository, which is inside the compiler; on Unix, Node.js takes the place of the compiler's process. The user has no Vite settings, and a project without `[npm]` has no `node_modules/`.
+- **`fang build` stays as in F34 and F36:** it runs Vite only for programs that use JavaScript modules, and then without the plugin. Its splitting by route and its manifest are the compiler's own, so the plugin would add nothing but Node.js.
+- `fang compile --json` has `js`, `css`, `map`, `modules`, `dependencies` and `diagnostics`. It succeeds when there are errors in the program, and lists the dependencies then too, so that tools know what to watch. `--hot`, `--debug` and `--release` choose the code; `--runtime` prints the module that `--hot` code imports.
+- **Source maps** map lines: each generated line to the start of the statement it comes from. Statements carry their place in a comment line until after shaking. Only debug code has them, and the standard library and generated code are left unmapped.
+- The proxy does not change `Host`, so that a backend that compares it with `Origin` accepts the browser's requests.
+- In the JavaScript that the plugin compares, positions (`file:line:col`) do not count. After an edit that only moves code, a panic in the page may report the old line.
+
+### F41: hot replacement (P7.3)
+
+- **In dev the runtime is a module of its own** that stays loaded; the program's module accepts its own updates and runs again whole. There is no shaking and there are no chunks. `runtime/src/hot.js` is only in this runtime: builds do not grow.
+- **Identity is by key.** Type descriptors, vtables and struct classes are looked up by the type's name with its fields' names and types, recursively, and are filled again by the new code. The runtime already compares a component's vtable when it updates, so a component with the same fields gets the new methods, and one with other fields is a new type to its parent.
+- **`main` runs again** when its own code changed, when a struct or enum that is not a component changed (values of it may be anywhere), or when a boundary shows its fallback.
+- **Scope classes** are named after the file only, so that a changed style does not change the code.
+- Components are kept where they are in the tree, but whatever captured old functions keeps them: a `Resource`'s loader, and a callback that was stored in a field.
