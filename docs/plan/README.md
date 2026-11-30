@@ -20,7 +20,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | done (`79c1dff`) |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | done (`d198bcd`, upstream pin `a1eaa93`) |
 | [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | in progress (Delta, 2026-11-30) |
-| [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | done (`f9f4937`; needs Viper `7cfdd28`, not pushed yet) |
+| [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | done (`f9f4937`; upstream pin `7cfdd28`) |
 | [7](phase-7-tooling.md) | Dev server, LSP, formatter, test runner | 2 (parts need 3/4) | M | not started |
 | [8](phase-8-release.md) | Hardening and 1.0 | 4, 5, 6, 7 | M | not started |
 
@@ -56,7 +56,7 @@ Newest first. One entry per finished or paused phase: date, phase, final commit,
 
 ### 2026-11-30: Phase 6 done (`f9f4937`), and P5.1's check
 
-**Build note.** Everything from `24c1d4b` on needs Viper `7cfdd28` on `fang-dialect`, which is committed but **not pushed**, waiting for the user. Until then Fang's pinned `rev` is the old one and **`main` builds only with the local override** (`.cargo/config.toml`). Once it is pushed: bump the three `rev`s in `Cargo.toml`, refresh `Cargo.lock`, and run the tests without the override. Do not push these Fang commits before that; CI would fail.
+**Build note.** Viper `7cfdd28` (`fang-dialect`) is pushed and pinned. The commits `24c1d4b` to `fa5ce9c` came before the new pin, so they build only with the local override.
 
 **Done**
 - **P6.1** (Viper `7cfdd28`, `24c1d4b`): the declarations and F0307. Viper's full `make test` passes.
