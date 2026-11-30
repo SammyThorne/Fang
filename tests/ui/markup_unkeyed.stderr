@@ -1,0 +1,16 @@
+warning[W0902]: this list is filtered or reordered, but its items have no `key=`
+  --> tests/ui/markup_unkeyed.fg:13:14
+   |
+13 |         <ul>{[f"<li>{i.name}</li>" for i in self.items if i.shown]}</ul>
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ items are matched by position
+   |
+   = help: add `key={...}` with a unique id to the item's top element, so items keep their state when the list changes
+
+warning[W0902]: this list is filtered or reordered, but its items have no `key=`
+  --> tests/ui/markup_unkeyed.fg:14:14
+   |
+14 |         <ol>{[f"<li>{n}</li>" for n in sorted([i.name for i in self.items])]}</ol>
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ items are matched by position
+   |
+   = help: add `key={...}` with a unique id to the item's top element, so items keep their state when the list changes
+

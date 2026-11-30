@@ -1,0 +1,9 @@
+error[E0324]: component `Empty` has no `render` method
+ --> tests/ui/component_no_render.fg:2:8
+  |
+2 | struct Empty:
+  |        ^^^^^ needs `def render(self) -> Html`
+  |
+  = help: add `def render(self) -> Html:` to `impl Empty:`
+
+error: could not compile `tests/ui/component_no_render.fg` due to 1 error

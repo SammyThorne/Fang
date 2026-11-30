@@ -12,6 +12,7 @@
 
 mod builtins;
 mod expr;
+mod purity;
 mod stmt;
 mod suspend;
 
@@ -22,7 +23,13 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 const RUNTIME: &str = include_str!("../../../runtime/src/rt.js");
+const REACTIVE: &str = include_str!("../../../runtime/src/reactive.js");
+const DOM: &str = include_str!("../../../runtime/src/dom.js");
 const EXPORTS_MARKER: &str = "// --- exports";
+
+/// The externs that are also given the types of their parameters and result (type
+/// descriptors; for a function type, those of its parameters and result), as a last argument.
+const TYPED_EXTERNS: &[&str] = &["lrt_h_on1", "lrt_h_bind", "lrt_h_ref_value", "lrt_h_key"];
 
 pub struct Options {
     /// Debug builds check that `int` results stay exact (decision F7).
@@ -30,6 +37,8 @@ pub struct Options {
 }
 
 /// The whole program as one JavaScript module, runtime included.
+pub use purity::check as check_render;
+
 pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> String {
     let mut g = Gen {
         p: program,
@@ -47,7 +56,9 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
         tmp: 0,
         indent: 0,
         uses_try: false,
+        reactive: false,
     };
+    g.reactive = is_reactive(program);
     g.structs();
     for (index, function) in program.functions.iter().enumerate() {
         if !function.generic {
@@ -62,9 +73,12 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
     } else {
         format!("rt_main({entry});\n")
     };
-    let runtime = RUNTIME.split(EXPORTS_MARKER).next().unwrap_or(RUNTIME);
-    let mut js = String::with_capacity(runtime.len() + g.out.len() + 4096);
+    let strip = |file: &'static str| file.split(EXPORTS_MARKER).next().unwrap_or(file);
+    let runtime = strip(RUNTIME);
+    let mut js = String::with_capacity(runtime.len() + REACTIVE.len() + DOM.len() + g.out.len() + 4096);
     js.push_str(runtime);
+    js.push_str(strip(REACTIVE).trim_start_matches("// @ts-check\n"));
+    js.push_str(DOM);
     js.push_str("\n/* ------------------------------------------------------------------ program */\n\n");
     js.push_str(&g.td_decls);
     js.push_str(&g.vt_decls);
@@ -97,6 +111,25 @@ pub(crate) struct Gen<'a> {
     pub(crate) indent: usize,
     /// The function being generated contains `?`, so its body catches the early return.
     pub(crate) uses_try: bool,
+    /// The program has components, so struct fields and collections are signal-backed (P3.3).
+    pub(crate) reactive: bool,
+}
+
+/// Whether a program has state that markup reads: a component of its own.
+fn is_reactive(program: &Program) -> bool {
+    let Some(component) = program.traits.iter().position(|t| t.name == "Component") else { return false };
+    program.impls.iter().any(|imp| {
+        imp.trait_id.0 == component
+            && match program.types.kind(imp.ty) {
+                TyKind::Struct(id) => program.structs[id.0].name != "ErrorBoundary",
+                _ => true,
+            }
+    })
+}
+
+/// Whether values of a type are collections whose items are tracked.
+fn is_collection(kind: &TyKind) -> bool {
+    matches!(kind, TyKind::List(_) | TyKind::Dict(..))
 }
 
 /// A JS identifier from a source name: letters, digits and `_`, then `_<index>`.
@@ -231,6 +264,37 @@ impl<'a> Gen<'a> {
             }
             let class = self.struct_class(lang_sema::types::StructId(index));
             let params: Vec<String> = (0..def.fields.len()).map(|i| format!("a{i}")).collect();
+            if self.reactive {
+                // Each field is kept in `$i`; reading it inside an effect records the dependency
+                // and writing a different value tells the readers (runtime/src/reactive.js).
+                let assigns: Vec<String> = (0..def.fields.len()).map(|i| format!("this.${i} = a{i};")).collect();
+                let _ = writeln!(
+                    self.out,
+                    "class {class} {{\n  constructor({}) {{ {} }}",
+                    params.join(", "),
+                    assigns.join(" ")
+                );
+                for (i, field) in def.fields.iter().enumerate() {
+                    let name = prop(&field.name);
+                    if is_collection(self.kind(field.ty)) {
+                        let _ = writeln!(
+                            self.out,
+                            "  get {name}() {{ const v = this.${i}; if (RT_OBS) {{ rt_track(this, {i}); rt_track_c(v); }} return v; }}"
+                        );
+                    } else {
+                        let _ = writeln!(
+                            self.out,
+                            "  get {name}() {{ if (RT_OBS) rt_track(this, {i}); return this.${i}; }}"
+                        );
+                    }
+                    let _ = writeln!(
+                        self.out,
+                        "  set {name}(v) {{ if (this.${i} !== v) {{ this.${i} = v; rt_wrote(this, {i}); }} }}"
+                    );
+                }
+                self.out.push_str("}\n");
+                continue;
+            }
             let assigns: Vec<String> =
                 def.fields.iter().enumerate().map(|(i, f)| format!("this.{} = a{i};", prop(&f.name))).collect();
             let _ = writeln!(
@@ -260,7 +324,12 @@ impl<'a> Gen<'a> {
         let keyword = if self.is_async() { "async function" } else { "function" };
         let _ = writeln!(self.out, "{keyword} {name}({}) {{", params.join(", "));
         if let Some(symbol) = &def.extern_symbol {
-            let args: Vec<String> = def.params.iter().map(|p| ident(&def.locals[p.0].name, p.0)).collect();
+            let mut args: Vec<String> = def.params.iter().map(|p| ident(&def.locals[p.0].name, p.0)).collect();
+            if TYPED_EXTERNS.contains(&symbol.as_str()) {
+                let mut tys: Vec<String> = def.params.iter().map(|p| self.ty_info(def.locals[p.0].ty)).collect();
+                tys.push(self.ty_info(def.ret));
+                args.push(format!("[{}]", tys.join(", ")));
+            }
             let _ = writeln!(self.out, "  return rt_extern({}, [{}]);\n}}\n", lit(symbol), args.join(", "));
             self.f = None;
             return;
@@ -395,13 +464,27 @@ impl<'a> Gen<'a> {
         name
     }
 
+    /// What a typed extern is told about a type: its descriptor, or for a function type, the
+    /// descriptors of its parameters and result.
+    fn ty_info(&mut self, ty: Ty) -> String {
+        match self.kind(ty).clone() {
+            TyKind::Func(params, ret) => {
+                let mut parts: Vec<String> = params.iter().map(|p| self.td(*p)).collect();
+                parts.push(self.td(ret));
+                format!("[{}]", parts.join(", "))
+            }
+            _ => self.td(ty),
+        }
+    }
+
     /// A field default as a function that makes a fresh value each time it is called. Defaults
     /// are constant expressions, generated outside any function.
     fn thunk(&mut self, default: &hir::Expr) -> String {
         let saved = self.f.take();
         let value = self.expr(default);
         self.f = saved;
-        format!("() => {value}")
+        // An object literal (an enum value) needs parentheses to be the arrow's result.
+        if value.starts_with('{') { format!("() => ({value})") } else { format!("() => {value}") }
     }
 
     /// The user-written implementations of the built-in traits that the runtime's generic

@@ -1,0 +1,46 @@
+# Props flow (P3.5): a parent change writes the child's prop without re-creating the child, so
+# the child's own state survives; function components get live parameters.
+# dom: expect #app => <div><button class="p">parent 1</button><button class="c">Likes: 0</button><b>n=1</b></div>
+# dom: click .c
+# dom: click .c
+# dom: expect .c => Likes: 4
+# dom: click .p
+# dom: expect #app => <div><button class="p">parent 2</button><button class="c">Likes: 4</button><b>n=2</b></div>
+# dom: click .c
+# dom: expect .c => Likes: 8
+# expect: counter mounted
+
+from fang import mount
+
+def Badge(n: int) -> Html:
+    return f"<b>n={n}</b>"
+
+@component
+struct Counter:
+    label: str
+    step: int = 1
+    priv count: int = 0
+
+impl Counter:
+    def bump(self):
+        self.count += self.step
+
+    def mount(self):
+        print("counter mounted")
+
+    def render(self) -> Html:
+        return f"<button class=\"c\" on:click={self.bump}>{self.label}: {self.count}</button>"
+
+@component
+struct Parent:
+    priv n: int = 1
+
+impl Parent:
+    def render(self) -> Html:
+        return f"""<div><button class="p" on:click={lambda: self.inc()}>parent {self.n}</button><Counter label="Likes" step={self.n * 2} /><Badge n={self.n} /></div>"""
+
+    def inc(self):
+        self.n += 1
+
+def main():
+    mount("#app", Parent())

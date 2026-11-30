@@ -1,0 +1,9 @@
+error[F0303]: `render` cannot wait: it calls `Clock.label`, which waits
+  --> tests/ui/render_waits.fg:13:22
+   |
+13 |         return f"<p>{self.label()}</p>"
+   |                      ^^^^^^^^^^^^ waits here
+   |
+   = help: load data with a `Resource`, or wait in a handler or in `mount`
+
+error: could not compile `tests/ui/render_waits.fg` due to 1 error

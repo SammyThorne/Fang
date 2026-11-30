@@ -1,0 +1,33 @@
+error[F0300]: `Counter` has no prop `labl`
+  --> tests/ui/component_props.fg:12:12
+   |
+12 |     return f"""
+   |            ^^^^ unknown prop
+   |
+   = help: did you mean `label`? the props of `Counter` are `label`, `step`
+
+error[F0300]: `<Counter>` needs the prop `label`
+  --> tests/ui/component_props.fg:12:12
+   |
+12 |     return f"""
+   |            ^^^^ missing prop
+   |
+   = help: the props of `Counter` are `label`, `step`
+
+error[F0300]: `<Counter>` needs the prop `label`
+  --> tests/ui/component_props.fg:12:12
+   |
+12 |     return f"""
+   |            ^^^^ missing prop
+   |
+   = help: the props of `Counter` are `label`, `step`
+
+error[F0301]: `count` is `priv` state of `Counter`, so markup cannot set it
+  --> tests/ui/component_props.fg:14:35
+   |
+14 |         <Counter label="a" count={3} />
+   |                                   ^ a `priv` field
+   |
+   = help: the props of `Counter` are `label`, `step`
+
+error: could not compile `tests/ui/component_props.fg` due to 4 errors

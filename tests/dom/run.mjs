@@ -1,0 +1,215 @@
+// DOM tests (P2.5, P3.3-P3.8): each tests/dom/*.fg is compiled, loaded into headless Chromium
+// with a `<div id="app">`, and driven by its `# dom:` lines, in order:
+//
+//   # dom: expect SELECTOR => HTML    the element's innerHTML (after updates have settled)
+//   # dom: click SELECTOR             el.click()
+//   # dom: input SELECTOR TEXT        set .value, then an `input` event
+//   # dom: change SELECTOR TEXT       set .value, then a `change` event
+//   # dom: key SELECTOR KEY           `keydown` with that key
+//   # dom: submit SELECTOR            form.requestSubmit()
+//   # dom: eval JS => VALUE           JSON.stringify of the expression's value
+//   # dom: errors                     uncaught errors are expected (otherwise any fails the test)
+//
+// `# expect:` lines are the program's printed output, as in tests/run. Chromium is driven over the
+// DevTools protocol with Node's built-in WebSocket: no extra packages.
+//
+//   node tests/dom/run.mjs COMPILER [FILTER]      (CHROMIUM names the browser; default `chromium`)
+
+import { spawn, execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname, basename } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const [compiler, filter] = process.argv.slice(2);
+if (!compiler) {
+  console.error("usage: node tests/dom/run.mjs COMPILER [FILTER]");
+  process.exit(2);
+}
+const files = readdirSync(here)
+  .filter((f) => f.endsWith(".fg") && (!filter || f.includes(filter)))
+  .sort();
+const work = mkdtempSync(join(tmpdir(), "dom-tests-"));
+
+// ---- a page server: /NAME.html and /NAME.js from the work directory
+const server = createServer((req, res) => {
+  const name = basename(new URL(req.url ?? "/", "http://x").pathname);
+  try {
+    const body = readFileSync(join(work, name));
+    res.writeHead(200, { "content-type": name.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8" });
+    res.end(body);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", () => r(undefined)));
+const origin = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}`;
+
+// ---- the browser
+const browser = spawn(
+  process.env.CHROMIUM || "chromium",
+  ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${join(work, "profile")}`, "--no-first-run", "--no-default-browser-check", "about:blank"],
+  { stdio: ["ignore", "ignore", "pipe"] },
+);
+const wsUrl = await new Promise((resolve, reject) => {
+  let text = "";
+  browser.stderr.on("data", (chunk) => {
+    text += chunk;
+    const m = text.match(/DevTools listening on (ws:\/\/\S+)/);
+    if (m) resolve(m[1]);
+  });
+  browser.on("exit", (code) => reject(new Error(`chromium exited (${code}):\n${text}`)));
+});
+const ws = new WebSocket(wsUrl);
+await new Promise((r, j) => ((ws.onopen = r), (ws.onerror = j)));
+let nextId = 0;
+/** @type {Map<number, {resolve: Function, reject: Function}>} */
+const pending = new Map();
+/** @type {Map<string, (method: string, params: any) => void>} */
+const listeners = new Map();
+ws.onmessage = (event) => {
+  const msg = JSON.parse(String(event.data));
+  if (msg.id !== undefined) {
+    const p = pending.get(msg.id);
+    pending.delete(msg.id);
+    if (msg.error) p?.reject(new Error(msg.error.message));
+    else p?.resolve(msg.result);
+  } else if (msg.sessionId) listeners.get(msg.sessionId)?.(msg.method, msg.params);
+};
+/** @param {string} method @param {any} [params] @param {string} [sessionId] @returns {Promise<any>} */
+function send(method, params = {}, sessionId) {
+  const id = ++nextId;
+  ws.send(JSON.stringify({ id, method, params, sessionId }));
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+}
+
+/** @param {string} source */
+function steps(source) {
+  return source
+    .split("\n")
+    .filter((l) => l.startsWith("# dom:"))
+    .map((l) => l.slice("# dom:".length).replace(/^ /, ""));
+}
+
+/** @param {string} file */
+async function runTest(file) {
+  const source = readFileSync(join(here, file), "utf8");
+  const name = file.replace(/\.[^.]+$/, "");
+  try {
+    execFileSync(compiler, ["build", join(here, file), "-o", join(work, name + ".js")], { stdio: ["ignore", "ignore", "pipe"] });
+  } catch (e) {
+    return [`does not compile:\n${/** @type {any} */ (e).stderr}`];
+  }
+  writeFileSync(
+    join(work, name + ".html"),
+    `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="app"></div><script src="${name}.js"></script></body></html>`,
+  );
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  /** @type {string[]} */
+  const errors = [];
+  /** @type {string[]} */
+  const printed = [];
+  let loaded = () => {};
+  const load = new Promise((r) => (loaded = r));
+  listeners.set(sessionId, (method, params) => {
+    if (method === "Runtime.exceptionThrown") errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+    else if (method === "Runtime.consoleAPICalled") {
+      const text = params.args.map((/** @type {any} */ a) => a.value ?? a.description ?? "").join(" ");
+      if (params.type === "error") errors.push(text);
+      else printed.push(text);
+    } else if (method === "Page.loadEventFired") loaded();
+  });
+  await send("Runtime.enable", {}, sessionId);
+  await send("Page.enable", {}, sessionId);
+  await send("Page.navigate", { url: `${origin}/${name}.html` }, sessionId);
+  await load;
+
+  /** @param {string} expression */
+  const evaluate = async (expression) => {
+    const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  };
+  const settle = () => evaluate("new Promise((r) => setTimeout(() => setTimeout(r, 0), 0))");
+  /** @param {string} sel */
+  const el = (sel) => `(document.querySelector(${JSON.stringify(sel)}) ?? (() => { throw new Error("nothing matches " + ${JSON.stringify(sel)}) })())`;
+
+  /** @type {string[]} */
+  const failures = [];
+  let allowErrors = false;
+  await settle();
+  for (const step of steps(source)) {
+    const [verb, ...rest] = step.split(" ");
+    const arg = rest.join(" ");
+    try {
+      if (verb === "errors") {
+        allowErrors = true;
+        continue;
+      }
+      if (verb === "expect" || verb === "eval") {
+        const at = arg.indexOf(" =>");
+        const lhs = arg.slice(0, at);
+        const want = arg.slice(at + 3).replace(/^ /, "");
+        const got = verb === "expect" ? await evaluate(`${el(lhs)}.innerHTML`) : JSON.stringify(await evaluate(lhs));
+        if (got !== want) failures.push(`${step}\n    got: ${got}`);
+        continue;
+      }
+      const sel = rest[0];
+      const text = rest.slice(1).join(" ");
+      const actions = {
+        click: `${el(sel)}.click()`,
+        input: `(() => { const e = ${el(sel)}; e.value = ${JSON.stringify(text)}; e.dispatchEvent(new InputEvent("input", { bubbles: true })); })()`,
+        change: `(() => { const e = ${el(sel)}; e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event("change", { bubbles: true })); })()`,
+        key: `${el(sel)}.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(text)}, bubbles: true }))`,
+        submit: `${el(sel)}.requestSubmit()`,
+      };
+      const action = /** @type {Record<string, string>} */ (actions)[verb];
+      if (!action) {
+        failures.push(`unknown step \`${step}\``);
+        continue;
+      }
+      await evaluate(action);
+      await settle();
+    } catch (e) {
+      failures.push(`${step}\n    ${/** @type {Error} */ (e).message}`);
+    }
+  }
+  await settle();
+  const expected = source
+    .split("\n")
+    .filter((l) => l.startsWith("# expect:"))
+    .map((l) => l.slice("# expect:".length).trim());
+  const out = printed.join("\n").split("\n").filter((l) => l !== "");
+  if (JSON.stringify(out) !== JSON.stringify(expected)) failures.push(`printed:\n${out.join("\n")}\n  expected:\n${expected.join("\n")}`);
+  if (!allowErrors && errors.length) failures.push(`uncaught errors:\n${errors.join("\n")}`);
+  listeners.delete(sessionId);
+  await send("Target.closeTarget", { targetId });
+  return failures;
+}
+
+let failed = 0;
+try {
+  for (const file of files) {
+    const failures = await runTest(file);
+    if (failures.length) {
+      failed++;
+      console.log(`FAIL ${file}\n  ${failures.join("\n  ")}`);
+    } else console.log(`ok   ${file}`);
+  }
+} finally {
+  browser.kill();
+  server.close();
+  ws.close();
+  await new Promise((r) => browser.on("exit", r));
+  try {
+    rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Chromium's helper processes may still be writing its profile; the OS cleans tmp.
+  }
+}
+console.log(`${files.length - failed} of ${files.length} DOM tests passed`);
+process.exit(failed ? 1 : 0);

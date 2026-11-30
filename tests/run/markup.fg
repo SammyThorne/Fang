@@ -8,7 +8,7 @@
 # expect: <p>Point(x=1, y=2) 3.14 &amp; &lt;b&gt;</p>
 # expect: <div><b>raw</b> &lt;b&gt;escaped&lt;/b&gt;</div>
 # expect: <p>&lt;script&gt;alert(1)&lt;/script&gt;</p>
-# expect: <p title="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">x</p>
+# expect: <p title="&quot;><script>alert(1)</script>">x</p>
 # expect: <a href="about:blank">1</a><a href="about:blank">2</a><a href="about:blank">3</a><a href="data:image/png;base64,AAAA">4</a><a href="/ok?a=1&amp;b=2">5</a>
 # expect: <img src="/a.png" alt="">
 

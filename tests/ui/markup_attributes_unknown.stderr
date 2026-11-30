@@ -1,0 +1,25 @@
+error[F0200]: `<div>` has no attribute `clas`
+ --> tests/ui/markup_attributes_unknown.fg:2:12
+  |
+2 |     return f"""
+  |            ^^^^ unknown attribute
+  |
+  = help: did you mean `class`?
+
+error[F0200]: `<a>` has no attribute `hreff`
+ --> tests/ui/markup_attributes_unknown.fg:2:12
+  |
+2 |     return f"""
+  |            ^^^^ unknown attribute
+  |
+  = help: did you mean `href`?
+
+error[F0200]: `<input>` has no attribute `tpye`
+ --> tests/ui/markup_attributes_unknown.fg:2:12
+  |
+2 |     return f"""
+  |            ^^^^ unknown attribute
+  |
+  = help: did you mean `type`?
+
+error: could not compile `tests/ui/markup_attributes_unknown.fg` due to 3 errors

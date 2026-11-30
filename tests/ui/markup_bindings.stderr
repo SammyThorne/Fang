@@ -1,0 +1,19 @@
+error[F0306]: `bind:value` to a `int` needs `<input type="number">` or `type="range"`
+  --> tests/ui/markup_bindings.fg:11:32
+   |
+11 |             <input bind:value={self.age} />
+   |                                ^^^^^^^^ cannot bind this
+
+error[F0306]: `bind:checked` needs a `bool` field on a checkbox, found `str` on `<input>`
+  --> tests/ui/markup_bindings.fg:12:50
+   |
+12 |             <input type="checkbox" bind:checked={self.name} />
+   |                                                  ^^^^^^^^^ cannot bind this
+
+error[F0306]: `bind:value` works on `<input>`, `<textarea>` and `<select>`, not `<p>`
+  --> tests/ui/markup_bindings.fg:14:28
+   |
+14 |             <p bind:value={self.name}></p>
+   |                            ^^^^^^^^^ cannot bind this
+
+error: could not compile `tests/ui/markup_bindings.fg` due to 3 errors

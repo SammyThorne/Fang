@@ -1,0 +1,60 @@
+# The spec's tour app (#tour): a form with a binding, a keyed list, a derived count.
+# dom: expect ul => 
+# dom: expect p => 0 left
+# dom: input input Milk
+# dom: submit form
+# dom: expect ul => <li>Milk</li>
+# dom: eval document.querySelector("input").value => ""
+# dom: input input  Eggs 
+# dom: click button
+# dom: expect ul => <li>Milk</li><li>Eggs</li>
+# dom: expect p => 2 left
+# dom: click li
+# dom: expect ul => <li class="done">Milk</li><li>Eggs</li>
+# dom: expect p => 1 left
+# dom: eval location.pathname.endsWith(".html") => true
+
+from fang import mount
+
+struct Todo:
+    id: int
+    text: str
+    done: bool = False
+
+@component
+struct TodoApp:
+    priv todos: list[Todo] = []
+    priv draft: str = ""
+    priv next_id: int = 1
+
+impl TodoApp:
+    def add(self):
+        text = self.draft.strip()
+        if text == "": return
+        self.todos.append(Todo(self.next_id, text))
+        self.next_id += 1
+        self.draft = ""
+
+    def toggle(self, todo: Todo):
+        todo.done = not todo.done
+
+    def left(self) -> int:
+        return len([t for t in self.todos if not t.done])
+
+    def render(self) -> Html:
+        return f"""
+        <section class="todos">
+            <form on:submit={self.add}>
+                <input bind:value={self.draft} placeholder="What needs doing?" />
+                <button type="submit">Add</button>
+            </form>
+            <ul>
+                {[f"<li key={t.id} class:done={t.done} on:click={lambda: self.toggle(t)}>{t.text}</li>"
+                  for t in self.todos]}
+            </ul>
+            <p>{self.left()} left</p>
+        </section>
+        """
+
+def main():
+    mount("#app", TodoApp())

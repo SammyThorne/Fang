@@ -1,0 +1,39 @@
+error[F0200]: unknown event `clik`
+ --> tests/ui/markup_events.fg:8:12
+  |
+8 |     return f"""
+  |            ^^^^ not a DOM event
+  |
+  = help: did you mean `on:click`?
+
+error[F0200]: `<button>` has no attribute `onclick`
+ --> tests/ui/markup_events.fg:8:12
+  |
+8 |     return f"""
+  |            ^^^^ unknown attribute
+  |
+  = help: handlers are attached with `on:click={function}`
+
+error[F0200]: unknown event `picked`
+ --> tests/ui/markup_events.fg:8:12
+  |
+8 |     return f"""
+  |            ^^^^ not a DOM event
+  |
+  = help: custom events have a `-` in their name
+
+error[F0300]: a handler for `click` takes `MouseEvent` or `PointerEvent`, but this one takes `int`
+  --> tests/ui/markup_events.fg:12:27
+   |
+12 |         <button on:click={take}>c</button>
+   |                           ^^^^ wrong event type
+
+error[F0300]: `on:click` needs a function, found `int`
+  --> tests/ui/markup_events.fg:13:27
+   |
+13 |         <button on:click={3}>d</button>
+   |                           ^ not a function
+   |
+   = help: pass a method (`self.save`) or a lambda (`lambda: self.select(item)`)
+
+error: could not compile `tests/ui/markup_events.fg` due to 5 errors

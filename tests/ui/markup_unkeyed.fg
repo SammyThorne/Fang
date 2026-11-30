@@ -1,0 +1,20 @@
+struct Item:
+    id: int
+    name: str
+    shown: bool = True
+
+@component
+struct Items:
+    priv items: list[Item] = []
+
+impl Items:
+    def render(self) -> Html:
+        return f"""
+        <ul>{[f"<li>{i.name}</li>" for i in self.items if i.shown]}</ul>
+        <ol>{[f"<li>{n}</li>" for n in sorted([i.name for i in self.items])]}</ol>
+        <ul>{[f"<li key={i.id}>{i.name}</li>" for i in self.items if i.shown]}</ul>
+        <ul>{[f"<li>{i.name}</li>" for i in self.items]}</ul>
+        """
+
+def main():
+    print(Items())

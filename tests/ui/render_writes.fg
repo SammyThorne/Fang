@@ -1,0 +1,53 @@
+@component
+struct Counter:
+    priv count: int = 0
+    priv seen: list[int] = []
+
+impl Counter:
+    def bump(self):
+        self.count += 1
+
+    def render(self) -> Html:
+        self.bump()
+        return f"<p>{self.count}</p>"
+
+@component
+struct Log:
+    priv seen: list[int] = []
+
+impl Log:
+    def render(self) -> Html:
+        items = self.seen
+        items.append(1)
+        return f"<p>{len(self.seen)}</p>"
+
+@component
+struct Hole:
+    priv count: int = 0
+
+impl Hole:
+    def next(self) -> int:
+        self.count += 1
+        return self.count
+
+    def render(self) -> Html:
+        return f"<p>{self.next()}</p>"
+
+@component
+struct Fine:
+    priv count: int = 0
+
+impl Fine:
+    def render(self) -> Html:
+        local: list[int] = []
+        local.append(self.count)
+        return f"<button on:click={lambda: self.bump()}>{local[0]}</button>"
+
+    def bump(self):
+        self.count += 1
+
+def main():
+    print(Counter())
+    print(Log())
+    print(Hole())
+    print(Fine())

@@ -1,0 +1,6 @@
+@component
+struct Empty:
+    title: str
+
+def main():
+    print(Empty("x"))

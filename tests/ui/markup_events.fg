@@ -1,0 +1,19 @@
+def go():
+    pass
+
+def take(n: int):
+    pass
+
+def Page() -> Html:
+    return f"""
+    <div>
+        <button on:clik={go}>a</button>
+        <button onclick="go()">b</button>
+        <button on:click={take}>c</button>
+        <button on:click={3}>d</button>
+        <my-widget on:picked={go}></my-widget>
+    </div>
+    """
+
+def main():
+    print(Page())

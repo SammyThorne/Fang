@@ -95,7 +95,7 @@ fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<(hir::Program, Sou
     let mut diags = Diagnostics::default();
     let file_id = sources.add(display.clone(), text);
 
-    let tokens = lang_syntax::lex(file_id, &sources.get(file_id).text, &mut diags);
+    let tokens = lang_syntax::lex_with_lambda_holes(file_id, &sources.get(file_id).text, &mut diags);
     if emit == Some(Emit::Tokens) {
         let source = sources.get(file_id);
         for token in &tokens {
@@ -131,6 +131,11 @@ fn frontend(file: &Path, emit: Option<Emit>) -> Result<Option<(hir::Program, Sou
         _ => lang_sema::Dialect::Fang,
     };
     let program = lang_sema::check_program_in(&inputs, &mut sources, &mut diags, "main", dialect);
+    if let Some(program) = &program
+        && !diags.has_errors()
+    {
+        fang_codegen_js::check_render(program, &mut diags);
+    }
     report(&display, &sources, &diags)?;
     let program = program.expect("the checker returns a program when it reports no errors");
     if emit == Some(Emit::Hir) {

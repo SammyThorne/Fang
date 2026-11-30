@@ -1,0 +1,67 @@
+# Showing and hiding (#conditionals, P3.4): switching branches removes the old subtree and runs
+# its `unmount`; `hidden=` keeps state.
+# dom: expect main => <p class="warn">Unsaved changes</p><span>list</span>
+# dom: click #edit
+# dom: expect main => <p class="warn">Unsaved changes</p><span>editing 7</span>
+# dom: click #clean
+# dom: expect main => <span>editing 7</span>
+# dom: click #empty
+# dom: expect main => <p>No notes yet.</p>
+# expect: mount list
+# expect: unmount list
+# expect: mount editor 7
+# expect: unmount editor 7
+
+from fang import mount
+
+enum View:
+    List
+    Edit(id: int)
+    Empty
+
+@component
+struct Listing:
+    pass
+
+impl Listing:
+    def mount(self):
+        print("mount list")
+    def unmount(self):
+        print("unmount list")
+    def render(self) -> Html:
+        return f"<span>list</span>"
+
+@component
+struct Editor:
+    id: int
+
+impl Editor:
+    def mount(self):
+        print(f"mount editor {self.id}")
+    def unmount(self):
+        print(f"unmount editor {self.id}")
+    def render(self) -> Html:
+        return f"<span>editing {self.id}</span>"
+
+@component
+struct Notes:
+    priv view: View = View.List
+    priv dirty: bool = True
+
+impl Notes:
+    def go(self, v: View):
+        self.view = v
+
+    def clean(self):
+        self.dirty = False
+
+    def render(self) -> Html:
+        banner: Html? = f"<p class=\"warn\">Unsaved changes</p>" if self.dirty else None
+        body: Html = match self.view:
+            case List: f"<Listing />"
+            case Edit(id): f"<Editor id={id} />"
+            case Empty: f"<p>No notes yet.</p>"
+        return f"""<div><button id="edit" on:click={lambda: self.go(View.Edit(7))}>e</button><button id="clean" on:click={self.clean}>c</button><button id="empty" on:click={lambda: self.go(View.Empty)}>x</button><main>{banner}{body}</main></div>"""
+
+def main():
+    mount("#app", Notes())

@@ -585,6 +585,8 @@ def Header(title: str) -> StaticHtml:
     <li><b>Entities</b> such as <code>&amp;amp;</code>, <code>&amp;lt;</code> and <code>&amp;#39;</code> work in text and quoted attribute values.</li>
     <li><b>Attribute values</b> are quoted text, or one whole value in braces. For text mixed with values, use an f-string: <code>href={f"/u/{id}"}</code> (F0101 otherwise). A <code>bool</code> value makes an attribute present or absent.</li>
     <li><b>Holes can hold nested f-strings</b> using either quote style.</li>
+    <li><b>A lambda in a hole needs no parentheses:</b> <code>on:click={lambda: self.select(item)}</code>. Its colon does not start a format spec.</li>
+    <li><b>Output is escaped as browsers serialise HTML.</b> In text, <code>&amp;</code>, <code>&lt;</code>, <code>&gt;</code> and the no-break space become entities. In attribute values, which are always double-quoted, <code>&amp;</code>, <code>"</code> and the no-break space do. So rendering to a string and reading a mounted element's <code>innerHTML</code> give the same text.</li>
     <li><b>Raw HTML needs <code>unsafe_html(s)</code>.</b> Use it only for HTML you trust, such as your own sanitised Markdown output.</li>
     <li><b>Annotate locals that hold markup:</b> <code>row: Html = f"&lt;tr&gt;…&lt;/tr&gt;"</code>. Without the annotation the local is a <code>str</code>, and the compiler warns (W0901).</li>
   </ul>
@@ -667,7 +669,7 @@ def Menu2(links: list[tuple[str, str]]) -> Html:
   <ul class="points">
     <li><b>Attribute names follow HTML,</b> except names that are keywords get a trailing underscore in struct form: <code>class_</code>, <code>for_</code>.</li>
     <li><b>Element structs are what <code>ref</code> gives you</b> (<a href="#lifecycle">see</a>): <code>dom.Input</code> has <code>.value</code>, <code>.focus()</code> and so on.</li>
-    <li><b>At runtime, markup compiles to cloned templates,</b> not to struct allocations. The struct form is for code that builds trees from data.</li>
+    <li><b>At runtime, markup compiles to a light description</b> that the runtime turns into DOM nodes once, then updates in place. The struct form is for code that builds trees from data.</li>
   </ul>
 </section>
 
@@ -766,7 +768,11 @@ impl Cart:
     <li><b>Writes to structs held in state:</b> <code>self.items[0].qty += 1</code>. State is tracked all the way down.</li>
     <li><b>Methods are derived values.</b> <code>total()</code> reads <code>items</code> and <code>coupon</code>, so the text updates when either changes. Results are cached until an input changes.</li>
   </ul>
-  <div class="note"><b>render runs once</b><p>Statements in <code>render</code> run when the component first appears. After that the compiler re-runs only the expressions that depend on a changed field. That is why <code>render</code> cannot write fields or call the network (F0304, F0303). Put that work in handlers or <code>mount</code>.</p></div>
+  <div class="note"><b>render runs once</b><p>Statements in <code>render</code> run when the component first appears. After that each hole and attribute value that reads a field runs again on its own when that field changes, and only its text, attribute or subtree is updated. A field read directly by <code>render</code>'s statements (as in <code>banner</code> under <a href="#conditionals">Showing and hiding</a>) runs <code>render</code> again, and the new markup is compared with the page and patched: elements, focus and the state of child components are kept. That is why <code>render</code> cannot write fields or call the network (F0304, F0303). Put that work in handlers or <code>mount</code>.</p></div>
+  <ul class="points">
+    <li><b>What the rule covers:</b> <code>render</code>, the holes and attribute values in its markup, and every function they call. Event handlers and the setters of <code>bind:</code> and <code>ref=</code> run later and may write.</li>
+    <li><b>Writes are followed through values.</b> <code>xs = self.items</code> then <code>xs.append(x)</code> is a write to state; appending to a list made in <code>render</code> is not.</li>
+  </ul>
 </section>
 
 <section id="conditionals">
@@ -1219,7 +1225,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
   <h4>A handler in StaticHtml</h4>
   <pre><code class="fg">def Like() -> StaticHtml:
     return f"&lt;button on:click={like}>Like&lt;/button>"</code></pre>
-  <pre class="err"><span class="h">error[F0302]: `StaticHtml` cannot contain event handlers</span>
+  <pre class="err"><span class="h">error[F0302]: `StaticHtml` cannot contain event handlers (`on:click`)</span>
  --> like.fg:2:22
   |
 2 |     return f"&lt;button on:click={like}>Like&lt;/button>"
@@ -1227,13 +1233,13 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
   |
   <span class="help">= help: change the return type to `Html`</span></pre>
   <h4>Waiting in render</h4>
-  <pre class="err"><span class="h">error[F0303]: `render` cannot wait</span>
+  <pre class="err"><span class="h">error[F0303]: `render` cannot wait: it calls `api.list_notes`, which waits</span>
  --> notes.fg:14:16
    |
 14 |         ns = api.list_notes()
-   |              ^^^^^^^^^^^^^^^^ this calls the network
+   |              ^^^^^^^^^^^^^^^^ waits here
    |
-   <span class="help">= help: load it with `Resource(api.list_notes)` and `match` on its state</span></pre>
+   <span class="help">= help: load data with a `Resource`, or wait in a handler or in `mount`</span></pre>
   <h4>A condition that is not a bool</h4>
   <pre class="err"><span class="h">error[E0317]: condition must be `bool`, found `list[Note]`</span>
  --> list.fg:9:35

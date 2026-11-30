@@ -1,0 +1,11 @@
+def Page() -> StaticHtml:
+    return f"""
+    <div clas="x" data-id="1" aria-label="y">
+        <a hreff="/">home</a>
+        <input tpye="text" />
+        <svg viewBox="0 0 1 1"><path d="M0 0" /></svg>
+    </div>
+    """
+
+def main():
+    print(Page())

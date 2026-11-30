@@ -4,6 +4,6 @@ error[F0200]: unknown element `<blink>`
 2 |     return f"<blink>old</blink>"
   |            ^^^^^^^^^^^^^^^^^^^^^ not an HTML element
   |
-  = help: custom elements have a `-` in their name; components start with a capital letter
+  = help: did you mean `<link>`? Custom elements have a `-` in their name; components start with a capital letter
 
 error: could not compile `tests/ui/markup_unknown_element.fg` due to 1 error

@@ -1,0 +1,8 @@
+warning[W0901]: this f-string looks like markup, but it is a `str`
+ --> tests/ui/markup_as_str.fg:3:12
+  |
+3 |     page = f"<p>Hello, {name}</p>"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^ a `str`, so its holes are not escaped as markup
+  |
+  = help: give it a type to make it markup: `row: Html = f"..."`
+

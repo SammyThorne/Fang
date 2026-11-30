@@ -1,0 +1,21 @@
+@component
+struct Counter:
+    label: str
+    step: int = 1
+    priv count: int = 0
+
+impl Counter:
+    def render(self) -> Html:
+        return f"<button>{self.label}: {self.count}</button>"
+
+def Page() -> Html:
+    return f"""
+    <div>
+        <Counter label="a" count={3} />
+        <Counter labl="b" />
+        <Counter step={2} />
+    </div>
+    """
+
+def main():
+    print(Page())

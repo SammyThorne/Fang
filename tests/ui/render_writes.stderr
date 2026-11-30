@@ -1,0 +1,25 @@
+error[F0304]: `render` cannot change state: it calls `Counter.bump`, which changes the state it is given
+  --> tests/ui/render_writes.fg:11:9
+   |
+11 |         self.bump()
+   |         ^^^^^^^^^^^ writes state
+   |
+   = help: make the change in a handler or in `mount`; `render` only describes the page
+
+error[F0304]: `render` cannot change state: it changes a collection it reads
+  --> tests/ui/render_writes.fg:21:9
+   |
+21 |         items.append(1)
+   |         ^^^^^^^^^^^^^^^ writes state
+   |
+   = help: make the change in a handler or in `mount`; `render` only describes the page
+
+error[F0304]: `render` cannot change state: it calls `Hole.next`, which changes the state it is given
+  --> tests/ui/render_writes.fg:34:22
+   |
+34 |         return f"<p>{self.next()}</p>"
+   |                      ^^^^^^^^^^^ writes state
+   |
+   = help: make the change in a handler or in `mount`; `render` only describes the page
+
+error: could not compile `tests/ui/render_writes.fg` due to 3 errors

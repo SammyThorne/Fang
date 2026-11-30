@@ -32,6 +32,20 @@ impl Gen<'_> {
         }
     }
 
+    /// An argument of a markup builder: a closure captures copies of its cells, and remembers
+    /// its function and captures so the runtime can tell when one made again is the same.
+    fn markup_arg(&mut self, arg: &Expr) -> String {
+        match &arg.kind {
+            ExprKind::Closure { func, captures } => {
+                let f = self.fname(*func);
+                let cells: Vec<String> =
+                    captures.iter().map(|c| format!("{{ v: {}.v }}", self.local_cell(*c))).collect();
+                format!("rt_cl({f}, [{}])", cells.join(", "))
+            }
+            _ => self.expr(arg),
+        }
+    }
+
     fn args(&mut self, args: &[Expr]) -> String {
         let parts: Vec<String> = args.iter().map(|a| self.expr(a)).collect();
         parts.join(", ")
@@ -79,7 +93,15 @@ impl Gen<'_> {
             ExprKind::Local(id) => self.local(*id),
             ExprKind::Call { func, args } => {
                 let f = self.fname(*func);
-                let a = self.args(args);
+                // Functions passed to the markup builders (`__h_dyn`, `__h_on0`, ...) keep the
+                // values they close over as they were when the markup was made, so a handler
+                // made in a loop sees its own item (decision F23).
+                let a = if self.p.functions[func.0].name.starts_with("__h_") {
+                    let parts: Vec<String> = args.iter().map(|a| self.markup_arg(a)).collect();
+                    parts.join(", ")
+                } else {
+                    self.args(args)
+                };
                 self.call_of(*func, format!("{f}({a})"))
             }
             ExprKind::Builtin { op, args } => self.builtin(*op, args, e),

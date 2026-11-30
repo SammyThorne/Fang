@@ -1,0 +1,16 @@
+import time
+
+@component
+struct Clock:
+    priv now: int = 0
+
+impl Clock:
+    def label(self) -> str:
+        time.sleep(1.0)
+        return f"{self.now}"
+
+    def render(self) -> Html:
+        return f"<p>{self.label()}</p>"
+
+def main():
+    print(Clock())

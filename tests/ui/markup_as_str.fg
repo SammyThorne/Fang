@@ -1,0 +1,6 @@
+def main():
+    name = "Ada"
+    page = f"<p>Hello, {name}</p>"
+    print(page)
+    note = f"<{name}> said hi"
+    print(note)

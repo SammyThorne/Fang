@@ -1,7 +1,9 @@
-error[F0302]: `StaticHtml` cannot contain `on:click`: events and bindings need `Html`
+error[F0302]: `StaticHtml` cannot contain event handlers (`on:click`)
  --> tests/ui/markup_static_handler.fg:5:12
   |
 5 |     return f"<button on:click={go}>Like</button>"
-  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not available here
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not static
+  |
+  = help: change the return type to `Html`
 
 error: could not compile `tests/ui/markup_static_handler.fg` due to 1 error

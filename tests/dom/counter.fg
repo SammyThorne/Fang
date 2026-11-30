@@ -1,0 +1,28 @@
+# A component's state drives the DOM: only the text that changed is written.
+# dom: expect #app => <div class="counter"><button>+</button><span>0</span></div>
+# dom: eval document.querySelector("span").$mark = 1 => 1
+# dom: click button
+# dom: expect #app => <div class="counter"><button>+</button><span>1</span></div>
+# dom: click button
+# dom: expect span => 2
+# dom: eval document.querySelector("span").$mark => 1
+# expect: mounted
+
+from fang import mount
+
+@component
+struct Counter:
+    priv count: int = 0
+
+impl Counter:
+    def render(self) -> Html:
+        return f"""<div class="counter"><button on:click={lambda: self.inc()}>+</button><span>{self.count}</span></div>"""
+
+    def mount(self):
+        print("mounted")
+
+    def inc(self):
+        self.count += 1
+
+def main():
+    mount("#app", Counter())

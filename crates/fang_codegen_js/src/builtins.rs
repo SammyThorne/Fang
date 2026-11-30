@@ -64,6 +64,7 @@ impl Gen<'_> {
             StrStartsWith => format!("{}.startsWith({})", arg(0), arg(1)),
             StrEndsWith => format!("{}.endsWith({})", arg(0), arg(1)),
             StrContains => format!("{}.includes({})", arg(0), arg(1)),
+            ListAppend if self.reactive => format!("rt_lpush({}, {})", arg(0), arg(1)),
             ListAppend => format!("{}.push({})", arg(0), arg(1)),
             ListWithCapacity => "[]".into(),
             ListExtend => format!("rt_lextend({}, {})", arg(0), arg(1)),
@@ -74,6 +75,7 @@ impl Gen<'_> {
                 let td = self.td(self.elem_ty(args[0].ty));
                 format!("rt_lremove({}, {}, {td}, {at})", arg(0), arg(1))
             }
+            ListClear if self.reactive => format!("rt_lclear({})", arg(0)),
             ListClear => format!("({}.length = 0, undefined)", arg(0)),
             ListSort => {
                 let td = self.td(self.elem_ty(args[0].ty));
@@ -91,6 +93,7 @@ impl Gen<'_> {
                 let td = self.td(key_ty.unwrap_or_else(|| self.elem_ty(args[0].ty)));
                 format!("rt_sort_by({}, {}, {}, {td})", arg(0), arg(1), arg(2))
             }
+            ListReverse if self.reactive => format!("rt_lreverse({})", arg(0)),
             ListReverse => format!("({}.reverse(), undefined)", arg(0)),
             ListIndex => {
                 let td = self.td(self.elem_ty(args[0].ty));

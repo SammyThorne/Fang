@@ -151,7 +151,7 @@ impl Loader<'_> {
             return;
         };
         let file = self.sources.add(display, text);
-        let tokens = lang_syntax::lex(file, &self.sources.get(file).text, self.diags);
+        let tokens = lang_syntax::lex_with_lambda_holes(file, &self.sources.get(file).text, self.diags);
         let module = lang_syntax::parse(&tokens, self.diags);
         self.visit(name, module, stdlib);
     }

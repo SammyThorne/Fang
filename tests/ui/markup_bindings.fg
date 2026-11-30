@@ -1,0 +1,19 @@
+@component
+struct Form:
+    priv name: str = ""
+    priv age: int = 0
+    priv ok: bool = False
+
+impl Form:
+    def render(self) -> Html:
+        return f"""
+        <form>
+            <input bind:value={self.age} />
+            <input type="checkbox" bind:checked={self.name} />
+            <input type="number" bind:value={self.age} />
+            <p bind:value={self.name}></p>
+        </form>
+        """
+
+def main():
+    print(Form())
