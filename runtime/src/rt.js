@@ -59,14 +59,16 @@ function rt_ewrite(text) {
 
 /** Run `main`, which is `async` when it waits (P1.9). A panic prints its message and ends the
  * program with status 101; a main that is still waiting when nothing else can run is a deadlock.
- * @param {() => any} main @param {any} [resultTd] the type descriptor when main returns a Result */
-function rt_main(main, resultTd) {
+ * @param {() => any} main @param {any} [resultTd] the type descriptor when main returns a Result
+ * @param {(e: any, td: any) => string} [errorText] how its error prints (passed, so programs whose
+ * main cannot fail leave it out) */
+function rt_main(main, resultTd, errorText) {
   let finished = false;
   const done = (/** @type {any} */ result) => {
     finished = true;
     rt_flush();
     if (resultTd && result && result.ok === false) {
-      rt_ewrite("error: " + rt_error_text(result.e, resultTd.err) + "\n");
+      rt_ewrite("error: " + /** @type {Function} */ (errorText)(result.e, resultTd.err) + "\n");
       if (rt_node) process.exitCode = 1;
     }
   };

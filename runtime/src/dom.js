@@ -449,7 +449,8 @@ function rt_b_make(d, parent, before) {
     case "comp":
       return rt_b_comp(d, parent, before);
     case "boundary":
-      return rt_b_boundary(d, parent, before, doc);
+      // The descriptor brings its maker, so programs without boundaries leave it out.
+      return d.make(d, parent, before, doc);
     default:
       rt_panic("not markup: " + String(d));
   }
@@ -473,7 +474,7 @@ function rt_b_el(d, parent, before, doc) {
     }
   }
   for (const kid of d.kids) b.kids.push(rt_b_make(kid, el, null));
-  if (d.bind) rt_b_bind(b, el, d.bind);
+  if (d.bind) d.bind[4](b, el, d.bind);
   if (d.cls) for (const [name, fn] of d.cls) rt_b_class(b, el, name, fn);
   if (d.sty) for (const [prop, fn] of d.sty) rt_b_style(b, el, prop, fn);
   if (d.on) rt_b_events(el, d.on);
@@ -566,9 +567,9 @@ function rt_dispatch_direct(ev) {
 /** Run one handler, its writes batched. `submit` is prevented unless the handler takes the
  * event. @param {any} el @param {any[]} h @param {Event} ev */
 function rt_handle(el, h, ev) {
-  const [fn, td] = h;
-  if (ev.type === "submit" && !td) ev.preventDefault();
-  rt_b_call(el.$bd, () => rt_batch(() => (td ? fn(rt_dom_event(ev, td)) : fn())));
+  const [fn, takesEvent] = h;
+  if (ev.type === "submit" && !takesEvent) ev.preventDefault();
+  rt_b_call(el.$bd, () => rt_batch(() => (takesEvent ? fn(ev) : fn())));
 }
 
 /** A DOM event as the handler's event struct (`fang.dom`), field by field. @param {any} ev @param {any} td */
@@ -973,7 +974,7 @@ const RT_MARKUP_EXTERNS = {
   /** @param {any} c */
   lrt_h_comp: (c) => ({ h: "comp", c }),
   /** @param {any} fb @param {any[]} kids */
-  lrt_h_boundary: (fb, kids) => ({ h: "boundary", fb, kids: kids.map(rt_h_node) }),
+  lrt_h_boundary: (fb, kids) => ({ h: "boundary", fb, kids: kids.map(rt_h_node), make: rt_b_boundary }),
   /** @param {() => any} fn */
   lrt_h_dyn: (fn) => ({ h: "dyn", fn }),
   lrt_h_attr: rt_h_attr,
@@ -998,13 +999,15 @@ const RT_MARKUP_EXTERNS = {
   /** @param {any} node @param {string} event @param {(e: any) => any} fn @param {any[]} tys */
   lrt_h_on1: (node, event, fn, tys) => {
     node = rt_h_node(node);
-    (node.on || (node.on = [])).push([event, fn, tys[2][0]]);
+    const td = tys[2][0];
+    // The handler takes the event struct (built only for programs that take one).
+    (node.on || (node.on = [])).push([event, (/** @type {Event} */ ev) => fn(rt_dom_event(ev, td)), true]);
     return node;
   },
   /** @param {any} node @param {string} prop @param {() => any} read @param {() => void} write @param {any[]} tys */
   lrt_h_bind: (node, prop, read, write, tys) => {
     node = rt_h_node(node);
-    node.bind = [prop, read, write, tys[2][0]];
+    node.bind = [prop, read, write, tys[2][0], rt_b_bind];
     return node;
   },
   lrt_h_bind_value: () => RT_SETTING,

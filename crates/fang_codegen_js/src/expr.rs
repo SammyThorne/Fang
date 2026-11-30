@@ -275,7 +275,9 @@ impl Gen<'_> {
                 // are declared at the top of the enclosing function, so it can assign them.
                 let saved = std::mem::take(&mut self.out);
                 let saved_indent = self.indent;
-                self.indent = 1;
+                // Nested under the current line, so no line of it starts a column (the
+                // tree-shaker's rule) once the function body is re-indented.
+                self.indent = saved_indent.max(1) + 1;
                 self.block(stmts);
                 let v = self.expr(value);
                 self.line(&format!("return {v};"));

@@ -25,6 +25,8 @@ target/debug/fang build app.fg --emit=js  # print the JavaScript (also tokens, a
 
 Debug builds check `int` overflow (decision F7). Set `FANG_RELEASE=1` to build without those checks.
 
+The output keeps only the runtime functions the program reaches (`crates/fang_codegen_js/src/shake.rs`), and a release build also drops comments and indentation. Set `FANG_NO_SHAKE=1` to keep the whole runtime when debugging the runtime itself.
+
 ## Tests
 
 | Folder | Holds |

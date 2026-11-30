@@ -13,6 +13,7 @@
 mod builtins;
 mod expr;
 mod purity;
+mod shake;
 mod stmt;
 mod suspend;
 
@@ -34,6 +35,8 @@ const TYPED_EXTERNS: &[&str] = &["lrt_h_on1", "lrt_h_bind", "lrt_h_ref_value", "
 pub struct Options {
     /// Debug builds check that `int` results stay exact (decision F7).
     pub debug: bool,
+    /// Leave out what the entry cannot reach (on, but for debugging the compiler).
+    pub shake: bool,
 }
 
 /// The whole program as one JavaScript module, runtime included.
@@ -69,7 +72,8 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
     let entry_ret = program.functions[program.entry.0].ret;
     let main_call = if program.types.result_parts(entry_ret).is_some() {
         let td = g.td(entry_ret);
-        format!("rt_main({entry}, {td});\n")
+        // The error printer is passed, so programs whose `main` cannot fail leave it out.
+        format!("rt_main({entry}, {td}, rt_error_text);\n")
     } else {
         format!("rt_main({entry});\n")
     };
@@ -86,7 +90,8 @@ pub fn generate(program: &Program, sources: &SourceMap, options: &Options) -> St
     js.push_str(&g.td_fills);
     js.push_str(&g.vt_fills);
     js.push_str(&main_call);
-    js
+    // Keep only what the program reaches; release builds also drop comments and indentation.
+    if options.shake { shake::shake(&js, !options.debug) } else { js }
 }
 
 pub(crate) struct Gen<'a> {

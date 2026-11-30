@@ -152,7 +152,10 @@ fn check(file: &Path) -> Result<ExitCode, Failure> {
 
 fn compile(file: &Path) -> Result<Option<String>, Failure> {
     let Some((program, sources)) = frontend(file, None)? else { return Ok(None) };
-    let options = fang_codegen_js::Options { debug: std::env::var_os(env_var("RELEASE")).is_none() };
+    let options = fang_codegen_js::Options {
+        debug: std::env::var_os(env_var("RELEASE")).is_none(),
+        shake: std::env::var_os(env_var("NO_SHAKE")).is_none(),
+    };
     Ok(Some(fang_codegen_js::generate(&program, &sources, &options)))
 }
 
