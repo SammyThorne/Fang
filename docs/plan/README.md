@@ -19,8 +19,8 @@ Update this table when you start or finish a phase. A phase may start only when 
 | [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | done (`a21cd7e`, upstream pin `79c1dff`) |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | done (`79c1dff`) |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | done (`d198bcd`, upstream pin `a1eaa93`) |
-| [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | not started |
-| [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | not started |
+| [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | in progress (Delta, 2026-11-30) |
+| [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | in progress (Delta, 2026-11-30) |
 | [7](phase-7-tooling.md) | Dev server, LSP, formatter, test runner | 2 (parts need 3/4) | M | not started |
 | [8](phase-8-release.md) | Hardening and 1.0 | 4, 5, 6, 7 | M | not started |
 
