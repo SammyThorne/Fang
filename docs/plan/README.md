@@ -54,6 +54,30 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
+### 2026-11-30: Phases 5 and 6 started — P5.2 and P5.3 done
+
+**Done**
+- **P5.2** (`c8557b7`): `fang api import`, with seven real documents and a hand-written one as goldens (F33). Generated clients use `fang.api` and `http.Error`.
+- **P5.3** (`2801c76`): `fang build` writes `dist/` with a manifest (F34), and `integrations/` has the Flask, Django, Go and Express helpers with their tests. CI has a job for them; it has not run yet, as nothing is pushed.
+
+**Deviations**
+- A `oneOf` with a discriminator is an enum only if the member is `type` and its names match; otherwise it is a `json.Value` with conversions (F33).
+- Go's helper is `dist.Assets(entry)`, not a package function (F34).
+- A P4.7 bug was fixed on the way: a file's styles could go to a route's chunk although the main file used them, if every element of it there had other classes too.
+
+**Waiting for the user: changes to Viper's shared front end**
+- **P6.1**: `@extern(module=, name=, new=)` on functions, body-less methods in structs, and `F0307`. P6.2, P6.3 and what P6.4 generates cannot be accepted without it. Nothing of Phase 6 is implemented.
+- **P5.1**: the `F0305` code. The check itself goes in Fang's `loader.rs`, which has the import chain; codes are Viper's (F10).
+- **P5.6**, later: `prerender=True` on `@route`, and Viper's own dialect reading `StaticHtml` markup.
+
+**Next, without Viper changes**
+- P5.5: the five examples, with the notes frontend on the generated client, `fang build` and one shared browser test. `examples/notes/index.html` has its own tags, so it cannot be a page shell as it is.
+- P5.4 goes with Phase 7's `fang dev`.
+- P6.4's `.d.ts` reader can be written, but its output will not compile before P6.1.
+
+**Noticed**
+- `<Link to={f"..."}>` is refused (E0300, E0003): a nested f-string in a component's attribute is taken as markup. Bind the address to a name first. Probably a front-end bug; not touched.
+
 ### 2026-11-30: Phase 4 done
 
 **Done:** `@route` checking, the router and its chunks, styles and the notes example
