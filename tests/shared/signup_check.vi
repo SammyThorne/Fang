@@ -1,0 +1,18 @@
+# expect: Enter an email address
+# expect: You must be 13 or older
+# expect: ok ada@example.com 13
+# expect: ok é@例え.jp 99
+# expect: Enter an email address
+from forms.signup import SignUp
+
+def show(form: SignUp):
+    match form.check():
+        case Ok(f): print(f"ok {f.email} {f.age}")
+        case Err(e): print(e.message())
+
+def main():
+    show(SignUp())
+    show(SignUp("ada@example.com", 12))
+    show(SignUp("ada@example.com", 13, True))
+    show(SignUp("é@例え.jp", 99))
+    show(SignUp("ada.example.com", 12))

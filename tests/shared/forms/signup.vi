@@ -1,0 +1,20 @@
+# The validation of the spec's sign-up form, shared by a server and the browser (P4.6).
+
+@derive(Json)
+pub struct SignUp:
+    email: str = ""
+    age: int = 18
+    news: bool = False
+
+struct Invalid:
+    text: str
+
+impl Error for Invalid:
+    def message(self) -> str:
+        return self.text
+
+impl SignUp:
+    def check(self) -> Result[SignUp]:
+        if "@" not in self.email: return Err(Invalid("Enter an email address"))
+        if self.age < 13: return Err(Invalid("You must be 13 or older"))
+        return self
