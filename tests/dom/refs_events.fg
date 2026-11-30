@@ -1,0 +1,78 @@
+# P3.6, P3.8: refs give the element struct after mount; handlers take typed events.
+# dom: eval document.activeElement.id => "q"
+# dom: input #q hello
+# dom: expect #out => hello|hello
+# dom: key #q s
+# dom: key #q Enter
+# dom: expect #keys => s,Enter
+# dom: eval (() => { const e = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }); document.querySelector("#q").dispatchEvent(e); return e.defaultPrevented; })() => true
+# dom: expect #saved => 1
+# dom: submit #typed
+# dom: submit #plain
+# dom: eval location.pathname => "/refs_events.html"
+# dom: click #clear
+# dom: eval document.querySelector("#q").value => ""
+# dom: eval document.activeElement.id => "q"
+# expect: mount: q
+# expect: typed submit
+# expect: plain submit
+
+from fang import mount
+from fang.dom import Input, InputEvent, KeyboardEvent, SubmitEvent
+
+@component
+struct Search:
+    priv box: Input? = None
+    priv text: str = ""
+    priv seen: str = ""
+    priv keys: list[str] = []
+    priv saved: int = 0
+
+impl Search:
+    def mount(self):
+        box = self.box
+        if box is not None:
+            print(f"mount: {box.id}")
+            box.focus()
+
+    def on_input(self, e: InputEvent):
+        self.text = e.value
+        box = self.box
+        if box is not None:
+            self.seen = box.value.unwrap_or("?")
+
+    def on_key(self, e: KeyboardEvent):
+        if e.key == "s" and e.ctrl:
+            e.prevent_default()
+            self.saved += 1
+            return
+        self.keys.append(e.key)
+
+    def typed(self, e: SubmitEvent):
+        e.prevent_default()
+        print("typed submit")
+
+    def plain(self):
+        print("plain submit")
+
+    def clear(self):
+        box = self.box
+        if box is not None:
+            box.value = ""
+            box.focus()
+
+    def render(self) -> Html:
+        return f"""
+        <div>
+            <input id="q" ref={self.box} on:input={self.on_input} on:keydown={self.on_key} />
+            <p id="out">{self.text}|{self.seen}</p>
+            <p id="keys">{",".join(self.keys)}</p>
+            <p id="saved">{self.saved}</p>
+            <form id="typed" on:submit={self.typed}><button>a</button></form>
+            <form id="plain" on:submit={self.plain}><button>b</button></form>
+            <button id="clear" on:click={self.clear}>clear</button>
+        </div>
+        """
+
+def main():
+    mount("#app", Search())

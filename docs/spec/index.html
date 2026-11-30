@@ -667,7 +667,9 @@ def Menu(links: list[tuple[str, str]]) -> Html:
 def Menu2(links: list[tuple[str, str]]) -> Html:
     return f"&lt;ul class=\"menu\">{[f'&lt;li>&lt;a href={u}>{t}&lt;/a>&lt;/li>' for t, u in links]}&lt;/ul>"</code></pre>
   <ul class="points">
-    <li><b>Attribute names follow HTML,</b> except names that are keywords get a trailing underscore in struct form: <code>class_</code>, <code>for_</code>.</li>
+    <li><b>Attribute names follow HTML,</b> except names that are keywords get a trailing underscore in struct form: <code>class_</code>, <code>for_</code>, and <code>-</code> becomes <code>_</code> (<code>http_equiv</code>). Attributes are <code>str?</code>, boolean ones <code>bool</code>. <code>data-*</code> and <code>aria-*</code> need markup.</li>
+    <li><b>Struct names are the tag with a capital:</b> <code>Div</code>, <code>H1</code>, <code>Textarea</code>. The one exception is <code>&lt;html&gt;</code>, which is <code>HtmlElement</code>, since <code>Html</code> is the trait.</li>
+    <li><b>A <code>str</code> used as <code>Html</code> is text,</b> escaped as in a hole: <code>children=[text]</code>. URL attributes are checked the same way too.</li>
     <li><b>Element structs are what <code>ref</code> gives you</b> (<a href="#lifecycle">see</a>): <code>dom.Input</code> has <code>.value</code>, <code>.focus()</code> and so on.</li>
     <li><b>At runtime, markup compiles to a light description</b> that the runtime turns into DOM nodes once, then updates in place. The struct form is for code that builds trees from data.</li>
   </ul>
@@ -884,11 +886,13 @@ impl Search:
         self.now = time.now().format("%H:%M:%S")
 
     def mount(self):
-        if self.box is not None: self.box.focus()
+        box = self.box
+        if box is not None: box.focus()
         self.timer = time.every(1000, self.tick)
 
     def unmount(self):
-        if self.timer is not None: self.timer.stop()
+        timer = self.timer
+        if timer is not None: timer.stop()
 
     def render(self) -> Html:
         return f"&lt;input ref={self.box} placeholder=\"Search\" />&lt;small>{self.now}&lt;/small>"</code></pre>
@@ -897,7 +901,7 @@ impl Search:
     <tr><td><code>mount(self)</code></td><td>Once, after the DOM is in the page and refs are set</td></tr>
     <tr><td><code>unmount(self)</code></td><td>Once, before removal; stop timers and subscriptions here</td></tr>
   </tbody></table></div>
-  <p><code>ref={self.field}</code> needs a field of type <code>dom.X?</code> matching the element. It is <code>None</code> until <code>mount</code>.</p>
+  <p><code>ref={self.field}</code> needs a field of type <code>dom.X?</code> matching the element. It is <code>None</code> until <code>mount</code>. As with any optional field, copy it to a local to check it: <code>if self.box is not None</code> does not make <code>self.box</code> an <code>Input</code>, since other code could change the field (Viper's D37).</p>
 </section>
 
 <!-- ============ BUILDING APPS ============ -->

@@ -1,0 +1,30 @@
+# P2.6: the struct form of elements builds the same markup as an f-string (the spec's Menu).
+# expect: <ul class="menu"><li><a href="/">Home</a></li><li><a href="/a?b=1&amp;c=&quot;2&quot;">Tom &amp; Jerry</a></li></ul>
+# expect: <ul class="menu"><li><a href="/">Home</a></li><li><a href="/a?b=1&amp;c=&quot;2&quot;">Tom &amp; Jerry</a></li></ul>
+# expect: True
+# expect: <div><label for="q">Find</label><input id="q" disabled></div>
+# expect: True
+# expect: <a href="about:blank">x</a>
+from fang.dom import Ul, Li, A, Input, Label, Div
+
+def Menu(links: list[tuple[str, str]]) -> Html:
+    return Ul(class_="menu", children=[
+        Li(children=[A(href=url, children=[text])]) for text, url in links
+    ])
+
+def Menu2(links: list[tuple[str, str]]) -> Html:
+    return f"<ul class=\"menu\">{[f'<li><a href={u}>{t}</a></li>' for t, u in links]}</ul>"
+
+def Field() -> StaticHtml:
+    return f"<div><label for=\"q\">Find</label><input id=\"q\" disabled /></div>"
+
+def main():
+    links = [("Home", "/"), ("Tom & Jerry", "/a?b=1&c=\"2\"")]
+    print(Menu(links))
+    print(Menu2(links))
+    print(str(Menu(links)) == str(Menu2(links)))
+    built = Div(children=[Label(for_="q", children=["Find"]), Input(id="q", disabled=True)])
+    print(built)
+    print(str(built) == str(Field()))
+    print(A(href="javascript:alert(1)", children=["x"]))
+    Input().focus()

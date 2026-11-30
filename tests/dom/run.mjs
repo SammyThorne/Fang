@@ -7,7 +7,7 @@
 //   # dom: change SELECTOR TEXT       set .value, then a `change` event
 //   # dom: key SELECTOR KEY           `keydown` with that key
 //   # dom: submit SELECTOR            form.requestSubmit()
-//   # dom: eval JS => VALUE           JSON.stringify of the expression's value
+//   # dom: eval JS => VALUE           JSON.stringify of the expression's value (split at the last ` =>`)
 //   # dom: errors                     uncaught errors are expected (otherwise any fails the test)
 //
 // `# expect:` lines are the program's printed output, as in tests/run. Chromium is driven over the
@@ -151,7 +151,7 @@ async function runTest(file) {
         continue;
       }
       if (verb === "expect" || verb === "eval") {
-        const at = arg.indexOf(" =>");
+        const at = arg.lastIndexOf(" =>");
         const lhs = arg.slice(0, at);
         const want = arg.slice(at + 3).replace(/^ /, "");
         const got = verb === "expect" ? await evaluate(`${el(lhs)}.innerHTML`) : JSON.stringify(await evaluate(lhs));

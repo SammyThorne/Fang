@@ -47,7 +47,8 @@ const RT_DOM_PROPS = /** @type {Record<string, string>} */ ({
   minlength: "minLength", colspan: "colSpan", rowspan: "rowSpan", contenteditable: "contentEditable",
   accesskey: "accessKey", autocomplete: "autocomplete", novalidate: "noValidate", formnovalidate: "formNoValidate",
   usemap: "useMap", crossorigin: "crossOrigin", referrerpolicy: "referrerPolicy", srcset: "srcset",
-  inputmode: "inputMode", enterkeyhint: "enterKeyHint", spellcheck: "spellcheck",
+  inputmode: "inputMode", enterkeyhint: "enterKeyHint", spellcheck: "spellcheck", http_equiv: "httpEquiv",
+  accept_charset: "acceptCharset", is_: "is", as_: "as",
 });
 
 /** Event struct fields that have other names on DOM events. */
@@ -982,6 +983,11 @@ const RT_MARKUP_EXTERNS = {
     return node;
   },
   /** @param {any[]} tys */
+  /** An element or event method (`fang.dom`): nothing on a struct that is not in the page.
+   * @param {any} handle @param {string} method */
+  lrt_dom_call: (handle, method) => {
+    if (handle && typeof handle[method] === "function") handle[method]();
+  },
   lrt_h_ref_value: (tys) => {
     const td = tys[0];
     if (RT_SETTING === null) return null;
