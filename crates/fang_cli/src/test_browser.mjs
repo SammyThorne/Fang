@@ -38,6 +38,7 @@ let failed = false;
 page.on("console", (m) => (m.type() === "error" ? process.stderr : process.stdout).write(m.text() + "\n"));
 // A test that waits for what never happens must not hold everything up.
 let last = Date.now();
+let finished = () => {};
 const done = new Promise((r) => {
   page.on("console", () => (last = Date.now()));
   setInterval(() => {
@@ -51,8 +52,9 @@ const done = new Promise((r) => {
     console.error(e.message);
     r(undefined);
   });
-  page.exposeFunction("__tests_done", () => r(undefined));
+  finished = () => r(undefined);
 });
+await page.exposeFunction("__tests_done", finished);
 await page.goto(`http://127.0.0.1:${/** @type {any} */ (server.address()).port}/`);
 await page.addScriptTag({ type: "module", url: "/main.mjs" });
 await done;

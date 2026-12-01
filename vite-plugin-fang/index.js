@@ -7,7 +7,7 @@
 // Then `import "./src/main.fg"` in a module, or `fang({ entry: "src/main.fg" })`, which adds the
 // program to the page.
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 
 const RUNTIME = "virtual:fang-runtime";
@@ -17,6 +17,12 @@ const STYLE = /\.(fg|vi)\.css$/;
 
 /** @typedef {{ severity: string, code: string, message: string, help: string | null, file: string, line: number, column: number, rendered: string }} Diagnostic */
 /** @typedef {{ js?: string, css?: string, map?: any, modules?: string[], dependencies: string[], diagnostics: Diagnostic[] }} Compiled */
+
+/** What changes when a file is written. @param {string} file */
+const stampOf = (file) => {
+  const stat = statSync(file, { throwIfNoEntry: false });
+  return stat ? `${stat.mtimeMs} ${stat.size}` : "";
+};
 
 /** Paths are compared with `/`, as Vite's are. @param {string} path */
 const slashes = (path) => path.replace(/\\/g, "/");
@@ -162,6 +168,13 @@ export default function fang(options = {}) {
    * @param {string} file @param {any} server @param {boolean} failed only programs with errors */
   async function update(file, server, failed) {
     const changed = [];
+    // Saving empties a file and then writes it, and the watcher says nothing of a change within
+    // 50 ms of another. Wait for the text, and look again later: it may have been half of it.
+    for (let i = 0; i < 10 && stampOf(file).endsWith(" 0"); i++) await new Promise((r) => setTimeout(r, 10));
+    const stamp = stampOf(file);
+    setTimeout(() => {
+      if (stampOf(file) !== stamp) server.watcher.emit("change", file);
+    }, 100).unref();
     for (const [program, old] of [...programs]) {
       if (failed ? old.js !== undefined : !old.dependencies.includes(file)) continue;
       let out;
