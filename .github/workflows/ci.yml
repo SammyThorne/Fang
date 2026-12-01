@@ -91,6 +91,16 @@ jobs:
         with:
           go-version: "1.26"
           cache: false
+      # Downloaded before the test, and again if the proxy fails: `go` itself tries once.
+      - if: matrix.backend == 'go'
+        run: |
+          for attempt in 1 2 3 4; do
+            go mod download && exit 0
+            if [ "$attempt" -lt 4 ]; then sleep $((attempt * 10)); fi
+          done
+          echo "::error::could not download the Go modules"
+          exit 1
+        working-directory: examples/fullstack-go
       - if: matrix.backend == 'node'
         run: npm ci --ignore-scripts
         working-directory: examples/fullstack-node
