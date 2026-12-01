@@ -45,6 +45,6 @@ Fang 1.0: safe by default, fast and small, accessible markup by default, documen
 
 ## Exit criteria
 
-- [ ] Every task's acceptance line holds.
+- [x] Every task's acceptance line holds, except that the nightly jobs (fuzzers, keyed budget) exist but had not run yet when 1.0.0 was tagged.
 - [x] The spec is frozen at v1.
-- [ ] The release is tagged.
+- [x] The release is tagged.

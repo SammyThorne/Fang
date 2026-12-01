@@ -22,7 +22,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | done (`dd0bfa2`, CI fixed in `7117c91`; upstream pin `eed49bd`) |
 | [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | done (`f9f4937`; upstream pin `7cfdd28`) |
 | [7](phase-7-tooling.md) | Dev server, LSP, formatter, test runner | 2 (parts need 3/4) | M | done (`9316066`; upstream pin `e2213f6`) |
-| [8](phase-8-release.md) | Hardening and 1.0 | 4, 5, 6, 7 | M | in progress (2026-12-01) |
+| [8](phase-8-release.md) | Hardening and 1.0 | 4, 5, 6, 7 | M | done (`375f004`, tagged `v1.0.0`) |
 
 Status values: `not started`, `in progress (<agent/session>, <date>)`, `blocked (<reason>)`, `done (<commit>)`.
 
@@ -53,6 +53,23 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 ## Handoff log
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
+
+### 2026-12-01: Phase 8 done, and Fang 1.0.0 released
+
+**Done**
+- `v1.0.0` tags `375f004`. Its `ci` and `release` runs pass, and the release has the binary, its checksum and `install.sh`. The published installer was run on a development machine: `fang new`, `test` and `build --release`, and the build of `examples/notes`, pass with its binary.
+- **P8.5:** `viper-main` has run once, and passes.
+- `375f004` makes the release notes' links absolute, because they are also the text of GitHub's release page.
+
+**Open**
+- **`nightly.yml` had not run when 1.0.0 was tagged.** The fuzzers and the keyed budget have therefore not run in CI yet; read the result of its first run. The keyed comparison below is still incomplete. The user chose to leave it for later.
+- The release was made from a clone that was shallow at `e58a592`. In such a clone, `git pull --rebase` finds no common history and conflicts in whole files; run `git fetch --unshallow` first. (This one is fixed.)
+
+**Ideas for later**
+- A page that opens from disk. `dist/index.html` needs a server (`/assets/...` and a module). `fang build FILE -o out.js` with a hand-written page works from `file://`, but no document says so.
+- `fang --help`, which is an unknown option; only `fang` by itself prints the usage.
+
+There is no later phase. Work after 1.0 needs a plan, and spec v1 only takes additions and corrections.
 
 ### 2026-12-01: Phase 8, all but the tag
 
