@@ -21,7 +21,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | done (`d198bcd`, upstream pin `a1eaa93`) |
 | [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | in progress (Delta, 2026-11-30) |
 | [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | done (`f9f4937`; upstream pin `7cfdd28`) |
-| [7](phase-7-tooling.md) | Dev server, LSP, formatter, test runner | 2 (parts need 3/4) | M | in progress (Delta, 2026-11-30) |
+| [7](phase-7-tooling.md) | Dev server, LSP, formatter, test runner | 2 (parts need 3/4) | M | done (`9316066`; upstream pin `e2213f6`) |
 | [8](phase-8-release.md) | Hardening and 1.0 | 4, 5, 6, 7 | M | not started |
 
 Status values: `not started`, `in progress (<agent/session>, <date>)`, `blocked (<reason>)`, `done (<commit>)`.
@@ -54,16 +54,13 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
-### 2026-11-30: Phase 7 nearly done, and P5.4
+### 2026-11-30: Phase 7 done, and P5.4
 
 **Done**
 - **P7.1** (`3cca40f`), **P7.2, P7.3 and P5.4** (`26dbdab`, F40, F41), **P7.4** (`05b943c`, F42), **P7.6** (`7fc1e9d`, F39), **P7.7** (`d0ab279`, F38), **P7.8** (`5bfb74a`).
-- **P7.5** (`9316066`, F43): the extensions, without the screenshot. The TextMate grammar was checked with VS Code's tokenizer library on all 97 `.fg` files, the Zed queries with tree-sitter, and the Zed extension with `cargo check` (native). Neither extension has run in its editor.
+- **P7.5** (`9316066`, F43): the extensions. The VS Code one was run in openvscode-server 1.103.1 (`editors/vscode.png`). The TextMate grammar was checked with VS Code's tokenizer library on all 97 `.fg` files, the Zed queries with tree-sitter, and the Zed extension with `cargo check` (native). The Zed one has not been run in Zed.
 - Viper `e2213f6` (`fang-dialect`), pushed and pinned: `analyze_in` and `html_names` for `Dialect::Fang`, and the prop's type for f-strings in props (`<Link to={f"..."}>` works). Viper's `make test` passes.
 - The spec's sample diagnostics are the compiler's own now.
-
-**Left before Phase 7 is done**
-- The screenshot of highlighting and completion in VS Code, under `editors/README.md`. VS Code is not installed, and running a downloaded one needs the user's permission.
 
 **Approved by the user, not done:** the codes W0904 to W0908 in Viper's `lang_diag`, for Phase 8's lints.
 

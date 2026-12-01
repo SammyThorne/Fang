@@ -14,6 +14,8 @@ Then reload VS Code. The extension runs `fang` from `PATH`, or the command in th
 
 `syntaxes/fang.tmLanguage.json` starts from Viper's grammar. Markup is an f-string that starts with a tag; a triple-quoted one may start it on the next line.
 
+![VS Code on the notes example: CSS, HTML, components and holes are highlighted, an unfinished tag is reported, and an attribute of `button` is completed](vscode.png)
+
 ## Zed
 
 Run `editors/zed/install-local.sh [path to Viper's checkout]`, then in Zed run *zed: install dev extension* and choose the directory it printed. Building the extension needs Rust from `rustup`. Zed uses `fang` from `PATH`, or the one in its settings:

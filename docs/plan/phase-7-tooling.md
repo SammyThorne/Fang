@@ -65,7 +65,7 @@ The everyday loop is comfortable:
 
 ## Exit criteria
 
-- [ ] Every task's acceptance line holds.
+- [x] Every task's acceptance line holds.
 - [x] The spec's `#install`, `#cli`, `#compiler-errors` and `#testing` sections match the tools.
 - [x] The timing numbers from P7.2 are recorded in `docs/performance.md`.
 
