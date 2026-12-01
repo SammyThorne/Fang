@@ -69,6 +69,18 @@ async function ready() {
   assert.fail("the backend does not answer");
 }
 
+/** The strictest policy a site can have. Every page is used under it, and breaking it fails the test. */
+const policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'";
+
+async function underPolicy(page, errors) {
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "document") return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": policy } });
+  });
+  page.on("console", (m) => m.type() === "error" && m.text().includes("Content Security Policy") && errors.push(m.text()));
+}
+
 /** The client's code, without the comment that says where it came from. */
 const code = (file) => readFileSync(file, "utf8").replace(/^(#.*\n)+/, "");
 
@@ -117,6 +129,7 @@ async function rendered(browser) {
     const errors = [];
     page.on("console", (m) => m.type() === "warning" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(e.message));
+    await underPolicy(page, errors);
     await page.route("**/*.js", async (route) => {
       await page.evaluate(() => (window.first = [...document.querySelectorAll("#app *")]));
       await route.continue();
@@ -203,8 +216,12 @@ try {
     page.setDefaultTimeout(10_000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    await underPolicy(page, errors);
     await use(page);
     assert.deepEqual(errors, []);
+    // The policy is in force: an inline script does not run.
+    await page.evaluate(() => document.body.append(Object.assign(document.createElement("script"), { text: "window.ran = 1" })));
+    assert.equal(await page.evaluate(() => window.ran), undefined, "the policy is not in force");
     console.log(`ok ${name}`);
   }
 } catch (e) {

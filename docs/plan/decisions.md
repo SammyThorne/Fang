@@ -353,3 +353,13 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **Attaching replaces what makes nodes** (`rt_b_make`) while the first render walks the nodes that are there. `hydrate.js` is only in builds with `--ssr` or a prerendered route: other builds do not grow. A mismatch is not repaired; the page is made again.
 - **`--emit-viper` needs no change to Viper.** Functions are copied as source text, and markup f-strings are rewritten as string concatenation with the hole types that the checker found. Each module carries its own `StaticHtml` and escaping. It handles one file: other `.fg` modules, generic markup and `Html` are refused (F0302).
 - **An f-string that is an attribute's value is text in the emitted code**, with the URL filter. The shared checker takes it as markup; see the handoff log.
+
+### F45: safety and accessibility lints (P8.1, P8.3)
+
+- **W0904–W0908 are Fang's own code** (`fang_codegen_js::check_markup`), over the checked program. The codes are reserved in the shared registry; nothing else upstream knows of them.
+- **W0904 covers more than `unsafe_html`:** every place where escaping does not make text safe. They are warnings because writing them is sometimes meant.
+- **The address filter is the code generator's**, so that it does not depend on the type that the checker gave a hole. The front end's own filter stays, and is not applied twice.
+- **Lints see one function's markup**, with the lambdas and nested functions in it. A control given to a component is not checked for a label, because the component may be one.
+- **No way to switch a lint off.** `role="presentation"` and `alt=""` say what is meant in the markup itself.
+- **The compiler runs in a thread with a 512 MiB stack** (address space, not memory), and CSS nests at most 100 deep.
+- **`fuzz/` is a workspace of its own**, with `libfuzzer-sys` 0.4.13, because it needs a nightly compiler.

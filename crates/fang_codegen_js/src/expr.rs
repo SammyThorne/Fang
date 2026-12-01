@@ -1,9 +1,10 @@
 //! Expressions and patterns. Every compound expression is parenthesised, so JS precedence never
 //! matters.
 
+use crate::markup::{is_address, text};
 use crate::{Gen, lit, prop};
 use lang_diag::FileId;
-use lang_sema::hir::{BinaryOp, Conversion, Expr, ExprKind, FPart, Pattern, PatternKind, UnaryOp};
+use lang_sema::hir::{BinaryOp, Conversion, Expr, ExprKind, FPart, Pattern, PatternKind, Stmt, UnaryOp};
 use lang_sema::types::{Ty, TyKind};
 
 impl Gen<'_> {
@@ -49,20 +50,25 @@ impl Gen<'_> {
 
     /// In a file with `css` literals, the elements that markup makes have the file's scope class
     /// (P4.7): in the `class` attribute written there, or in one added for it.
-    fn scoped_markup(&mut self, builder: &str, args: &[Expr], file: FileId, parts: &mut [String]) {
-        let Some(scope) = self.scopes.get(&file) else { return };
-        let scope = scope.as_str();
-        // In a list of `str?`, a name or value is `Some` of the text.
-        fn text(e: &Expr) -> &Expr {
-            if let ExprKind::Some(inner) = &e.kind { inner } else { e }
-        }
+    ///
+    /// An address from a hole goes through the URL filter here whatever type the hole has: the
+    /// front end filters the ones that are plain `str` (P8.1).
+    fn finish_markup(&mut self, builder: &str, args: &[Expr], file: FileId, parts: &mut [String]) {
+        let scope = self.scopes.get(&file).map(String::as_str);
+        let is_url = |e: &Expr| matches!(&text(e).kind, ExprKind::Str(name) if is_address(name));
         let is_class = |e: &Expr| matches!(&text(e).kind, ExprKind::Str(name) if name == "class");
         match (builder, args) {
             ("__h_el", [_, Expr { kind: ExprKind::List(attrs), .. }, _]) => {
                 let mut texts: Vec<String> = attrs.iter().map(|a| self.expr(a)).collect();
-                match (0..attrs.len()).step_by(2).find(|i| is_class(&attrs[*i])) {
-                    None => texts.extend([lit("class"), lit(scope)]),
-                    Some(i) => {
+                for i in (0..attrs.len()).step_by(2).filter(|i| is_url(&attrs[*i])) {
+                    if !self.filtered(text(&attrs[i + 1])) {
+                        texts[i + 1] = format!("rt_h_url({})", texts[i + 1]);
+                    }
+                }
+                match ((0..attrs.len()).step_by(2).find(|i| is_class(&attrs[*i])), scope) {
+                    (_, None) => {}
+                    (None, Some(scope)) => texts.extend([lit("class"), lit(scope)]),
+                    (Some(i), Some(scope)) => {
                         match &text(&attrs[i + 1]).kind {
                             ExprKind::Str(s) if s.trim_matches('\0').is_empty() => texts[i + 1] = lit(scope),
                             ExprKind::Str(s) => texts[i + 1] = lit(&format!("{s} {scope}")),
@@ -75,9 +81,27 @@ impl Gen<'_> {
                 parts[1] = format!("[{}]", texts.join(", "));
             }
             ("__h_attr", [_, name, _]) if is_class(name) => {
-                parts[2] = format!("rt_scoped({}, {})", parts[2], lit(scope));
+                if let Some(scope) = scope {
+                    parts[2] = format!("rt_scoped({}, {})", parts[2], lit(scope));
+                }
+            }
+            ("__h_attr", [_, name, value]) if is_url(name) && !self.filtered(value) => {
+                parts[2] = format!("rt_url_of({})", parts[2]);
             }
             _ => {}
+        }
+    }
+
+    /// Whether an attribute's value, or what a function for it returns, is written in the program
+    /// or is already filtered.
+    fn filtered(&self, value: &Expr) -> bool {
+        match &text(value).kind {
+            ExprKind::Str(_) | ExprKind::None => true,
+            ExprKind::Call { func, .. } => self.p.functions[func.0].name == "__h_url",
+            ExprKind::Closure { func, .. } | ExprKind::FuncRef(func) => {
+                matches!(&self.p.functions[func.0].body[..], [Stmt::Return(Some(e))] if self.filtered(e))
+            }
+            _ => false,
         }
     }
 
@@ -148,7 +172,7 @@ impl Gen<'_> {
                 // made in a loop sees its own item (decision F23).
                 let a = if self.p.functions[func.0].name.starts_with("__h_") {
                     let mut parts: Vec<String> = args.iter().map(|a| self.markup_arg(a)).collect();
-                    self.scoped_markup(&self.p.functions[func.0].name, args, e.span.file, &mut parts);
+                    self.finish_markup(&self.p.functions[func.0].name, args, e.span.file, &mut parts);
                     parts.join(", ")
                 } else {
                     self.args(args)

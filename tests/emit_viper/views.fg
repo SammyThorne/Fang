@@ -51,7 +51,7 @@ impl Point:
                 {self} {note} {n} {(self.x
                     + 1)} {sep} {rows} {'<b>'} {"a\tb\u{a0}"}{unsafe_html('<b>raw</b>')}
                 <a href={f"/notes/{self.x}"} class="k" class:on={on} style="top:0" style:left={2}>&amp; é &nbsp;</a>
-                <input type="checkbox" checked disabled={on} />
+                <input type="checkbox" aria-label="On" checked disabled={on} />
                 <p class:on={on}>x</p><p class:on={on} class:off={on}></p>
             </div>
             """

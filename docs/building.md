@@ -45,6 +45,16 @@ The output keeps only the runtime functions the program reaches (`crates/fang_co
 | `examples/fullstack-*/` | The notes app on five backends. `examples/fullstack-web/test.mjs COMPILER NAME` runs one (it needs the backend's tools); CI runs each in a job of its own |
 | `runtime/test/*.test.js` | Runtime unit tests |
 
+## Fuzzing
+
+`fuzz/` has targets for the markup parser (`markup`) and the CSS scoper (`css`), which must never panic. They need `cargo install cargo-fuzz@0.13.1 --locked` and a nightly compiler, and CI runs each for ten minutes every night (`.github/workflows/nightly.yml`):
+
+```bash
+cargo +nightly fuzz run markup fuzz/corpus/markup tests/run tests/dom tests/ui -- -max_total_time=600 -max_len=16384
+```
+
+A crash is written to `fuzz/artifacts`. Add its input to a test when fixing it.
+
 ## The Viper dependency
 
 The front-end crates come from [SammyThorne/new_language](https://github.com/SammyThorne/new_language), pinned by `rev` in the root `Cargo.toml`.

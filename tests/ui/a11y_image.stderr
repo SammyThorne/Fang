@@ -1,0 +1,16 @@
+warning[W0905]: `<img>` has no `alt`
+ --> tests/ui/a11y_image.fg:9:12
+  |
+9 |     return f"<img src={src} />"
+  |            ^^^^^^^^^^^^^^^^^^^^ people who cannot see the image get nothing
+  |
+  = help: describe the image in `alt="..."`, or write `alt=""` for one that is only decoration
+
+warning[W0905]: `<img>` has no `alt`
+  --> tests/ui/a11y_image.fg:12:20
+   |
+12 |     return f"<ul>{[f'<li><img src={src} /></li>' for src in all]}</ul>"
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ people who cannot see the image get nothing
+   |
+   = help: describe the image in `alt="..."`, or write `alt=""` for one that is only decoration
+

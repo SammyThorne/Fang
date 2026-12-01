@@ -1,0 +1,56 @@
+warning[W0904]: `unsafe_html` puts this text in the page as HTML, without escaping it
+ --> tests/ui/unsafe_markup.fg:8:18
+  |
+8 |     return f"<p>{unsafe_html(text)}{unsafe_html('<b>written here</b>')}</p>"
+  |                  ^^^^^^^^^^^^^^^^^ is this text trusted?
+  |
+  = help: put markup or plain text in the hole instead; if the text must be HTML, sanitise it first
+
+warning[W0904]: what is in `<script>` is code, and escaping does not make text safe there
+  --> tests/ui/unsafe_markup.fg:11:12
+   |
+11 |     return f"<script>let user = '{text}';</script>"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is this text trusted?
+   |
+   = help: pass values in `data-` attributes; use a `css` literal or `style:property={...}` for styles
+
+warning[W0904]: what is in `<style>` is code, and escaping does not make text safe there
+  --> tests/ui/unsafe_markup.fg:14:12
+   |
+14 |     return f"<div><style>.a {text}</style><style>.b</style></div>"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is this text trusted?
+   |
+   = help: pass values in `data-` attributes; use a `css` literal or `style:property={...}` for styles
+
+warning[W0904]: the browser may run what is in `srcdoc` of `<iframe>`, and escaping does not stop it
+  --> tests/ui/unsafe_markup.fg:17:12
+   |
+17 |     return f"<iframe srcdoc={text.strip()} title='preview'></iframe>"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is this text trusted?
+   |
+   = help: write the value in the markup; for an event, use `on:event={handler}`
+
+warning[W0904]: the browser may run what is in `onclick` of `<circle>`, and escaping does not stop it
+  --> tests/ui/unsafe_markup.fg:20:12
+   |
+20 |     return f"<svg><circle onclick={text} /><animate attributeName='href' values={text} /></svg>"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is this text trusted?
+   |
+   = help: write the value in the markup; for an event, use `on:event={handler}`
+
+warning[W0904]: the browser may run what is in `values` of `<animate>`, and escaping does not stop it
+  --> tests/ui/unsafe_markup.fg:20:12
+   |
+20 |     return f"<svg><circle onclick={text} /><animate attributeName='href' values={text} /></svg>"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is this text trusted?
+   |
+   = help: write the value in the markup; for an event, use `on:event={handler}`
+
+warning[W0904]: the browser may run what is in `content` of `<meta>`, and escaping does not stop it
+  --> tests/ui/unsafe_markup.fg:23:12
+   |
+23 |     return f"<div><meta http-equiv='refresh' content={text} /><meta name='author' content={text} /></div>"
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is this text trusted?
+   |
+   = help: write the value in the markup; for an event, use `on:event={handler}`
+

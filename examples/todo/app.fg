@@ -31,11 +31,11 @@ impl TodoApp:
         return f"""
         <section class="todos">
             <form on:submit={self.add}>
-                <input bind:value={self.draft} placeholder="What needs doing?" />
+                <input aria-label="New todo" bind:value={self.draft} placeholder="What needs doing?" />
                 <button type="submit">Add</button>
             </form>
             <ul>
-                {[f"<li key={t.id} class:done={t.done} on:click={lambda: self.toggle(t)}>{t.text}</li>"
+                {[f"<li key={t.id} class:done={t.done}><button type='button' on:click={lambda: self.toggle(t)}>{t.text}</button></li>"
                   for t in self.todos]}
             </ul>
             <p>{self.left()} left</p>

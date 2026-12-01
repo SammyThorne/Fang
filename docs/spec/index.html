@@ -225,11 +225,11 @@ impl TodoApp:
         return f"""
         &lt;section class="todos">
             &lt;form on:submit={self.add}>
-                &lt;input bind:value={self.draft} placeholder="What needs doing?" />
+                &lt;input aria-label="New todo" bind:value={self.draft} placeholder="What needs doing?" />
                 &lt;button type="submit">Add&lt;/button>
             &lt;/form>
             &lt;ul>
-                {[f"&lt;li key={t.id} class:done={t.done} on:click={lambda: self.toggle(t)}>{t.text}&lt;/li>"
+                {[f"&lt;li key={t.id} class:done={t.done}>&lt;button type='button' on:click={lambda: self.toggle(t)}>{t.text}&lt;/button>&lt;/li>"
                   for t in self.todos]}
             &lt;/ul>
             &lt;p>{self.left()} left&lt;/p>
@@ -592,6 +592,7 @@ def Header(title: str) -> StaticHtml:
     <li><b>A lambda in a hole needs no parentheses:</b> <code>on:click={lambda: self.select(item)}</code>. Its colon does not start a format spec.</li>
     <li><b>String output matches the mounted element's <code>innerHTML</code> byte for byte.</b> Text escapes <code>&amp;</code>, <code>&lt;</code>, <code>&gt;</code> and the no-break space. Double-quoted attribute values escape those characters and <code>"</code>. A present boolean attribute has an empty quoted value (for example <code>checked=""</code>); a false one is omitted.</li>
     <li><b>Raw HTML needs <code>unsafe_html(s)</code>.</b> Use it only for HTML you trust, such as your own sanitised Markdown output.</li>
+    <li><b>A strict content security policy works.</b> Built pages need no <code>eval</code>, inline scripts or inline <code>&lt;style&gt;</code>: <code>default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'</code> is enough. <code>style="..."</code> written in markup also needs <code>style-src-attr 'unsafe-inline'</code>; <code>style:property</code> does not.</li>
     <li><b>Annotate locals that hold markup:</b> <code>row: Html = f"&lt;tr&gt;…&lt;/tr&gt;"</code>. Without the annotation the local is a <code>str</code>, and the compiler warns (W0901).</li>
   </ul>
 </section>
@@ -710,7 +711,16 @@ def Menu2(links: list[tuple[str, str]]) -> Html:
   </tbody></table></div>
   <ul class="points">
     <li><b>Unknown attributes are errors</b> (F0200), with a "did you mean" hint.</li>
-    <li><b>URL attributes are checked.</b> A <code>javascript:</code> URL in <code>href</code> or <code>src</code> from a hole is replaced with <code>about:blank</code> and logged in debug builds.</li>
+    <li><b>URL attributes are checked.</b> A <code>javascript:</code>, <code>vbscript:</code> or non-image <code>data:</code> URL from a hole becomes <code>about:blank</code>, whatever the type of the hole. That covers <code>href</code>, <code>src</code>, <code>action</code>, <code>formaction</code>, <code>data</code>, <code>poster</code>, <code>ping</code>, <code>cite</code>, <code>xlink:href</code>, and the <code>from</code>, <code>to</code> and <code>by</code> of SVG animations.</li>
+    <li><b>Text that the browser would run is a warning</b> (W0904): a hole in <code>&lt;script&gt;</code> or <code>&lt;style&gt;</code>, or as the value of <code>srcdoc</code>, of an SVG element's <code>onclick</code> and the like, of <code>values</code> in an SVG animation, or of <code>content</code> in <code>&lt;meta http-equiv&gt;</code>. Escaping does not make text safe there. <code>unsafe_html</code> of anything but a literal is warned about too.</li>
+    <li><b>Accessibility mistakes are warnings:</b>
+      <ul>
+        <li>W0905: an <code>&lt;img&gt;</code> without <code>alt</code>.</li>
+        <li>W0906: an <code>&lt;input&gt;</code>, <code>&lt;select&gt;</code> or <code>&lt;textarea&gt;</code> that is not in a <code>&lt;label&gt;</code>, that no <code>&lt;label for&gt;</code> names, and that has no <code>aria-label</code>, <code>aria-labelledby</code> or <code>title</code>. Hidden inputs and buttons need none, and controls passed to a component are not checked, since it may label them.</li>
+        <li>W0907: a <code>&lt;button&gt;</code> without <code>type</code> in a <code>&lt;form&gt;</code> of the same markup.</li>
+        <li>W0908: <code>on:click</code>, <code>on:dblclick</code>, <code>on:mousedown</code> or <code>on:mouseup</code> on an element that is not a control and does not have both a <code>role</code> and a key handler. <code>role="presentation"</code> says that the element only listens for the controls inside it.</li>
+      </ul>
+    </li>
   </ul>
 </section>
 
@@ -1423,6 +1433,11 @@ impl Clock:
     <tr><td><code>W0901</code></td><td>F-string looks like markup but is typed <code>str</code></td></tr>
     <tr><td><code>W0902</code></td><td>Reordered list without <code>key=</code></td></tr>
     <tr><td><code>W0903</code></td><td>Link to an address that no route matches</td></tr>
+    <tr><td><code>W0904</code></td><td><code>unsafe_html</code>, or text where the browser runs it</td></tr>
+    <tr><td><code>W0905</code></td><td><code>&lt;img&gt;</code> without <code>alt</code></td></tr>
+    <tr><td><code>W0906</code></td><td>Form control without a label</td></tr>
+    <tr><td><code>W0907</code></td><td><code>&lt;button&gt;</code> without <code>type</code> in a form</td></tr>
+    <tr><td><code>W0908</code></td><td>Mouse handler on an element that is not a control</td></tr>
     <tr><td><code>E0100</code></td><td><code>class</code> is not a keyword</td></tr>
     <tr><td><code>E0317</code>, <code>E0321</code>, <code>E0322</code>, <code>E0326</code></td><td>Truthiness, numeric conversion, ignored <code>Result</code>, missing <code>match</code> case (as in Viper)</td></tr>
   </tbody></table></div>

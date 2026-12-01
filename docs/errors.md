@@ -281,3 +281,93 @@ warning[W0903]: no route matches the link to `/notes/abc`
 ```
 
 **What to do.** Correct the address, or add a route for it.
+
+## W0904: text the browser runs
+
+Escaping keeps text from adding elements, but it cannot make text safe in these places, because the browser runs or parses what it finds there: `unsafe_html`, the inside of `<script>` and `<style>`, `srcdoc`, the `on...` attributes of SVG elements, `values` of an SVG animation, and `content` of `<meta http-equiv>`. Literals are fine.
+
+From `tests/ui/unsafe_markup.fg`:
+
+```text
+warning[W0904]: `unsafe_html` puts this text in the page as HTML, without escaping it
+ --> tests/ui/unsafe_markup.fg:8:18
+  |
+8 |     return f"<p>{unsafe_html(text)}{unsafe_html('<b>written here</b>')}</p>"
+  |                  ^^^^^^^^^^^^^^^^^ is this text trusted?
+  |
+  = help: put markup or plain text in the hole instead; if the text must be HTML, sanitise it first
+```
+
+**What to do.** Use markup or plain text in a hole. Where HTML is needed, pass only text that your code has sanitised; the warning stays, to mark the place for whoever reviews the code.
+
+## W0905: image without `alt`
+
+A screen reader has nothing to say for an image without `alt`, and may read the file's name.
+
+From `tests/ui/a11y_image.fg`:
+
+```text
+warning[W0905]: `<img>` has no `alt`
+ --> tests/ui/a11y_image.fg:9:12
+  |
+9 |     return f"<img src={src} />"
+  |            ^^^^^^^^^^^^^^^^^^^^ people who cannot see the image get nothing
+  |
+  = help: describe the image in `alt="..."`, or write `alt=""` for one that is only decoration
+```
+
+**What to do.** Describe the image in `alt`, or write `alt=""` when it is only decoration.
+
+## W0906: form control without a label
+
+Nothing says what the control is for. A `placeholder` is not a label: it goes away once something is typed.
+
+From `tests/ui/a11y_label.fg`:
+
+```text
+warning[W0906]: `<input>` has no label
+  --> tests/ui/a11y_label.fg:39:16
+   |
+39 |         return f"""
+   |                ^^^^ a screen reader cannot say what this is for
+   |
+   = help: put it in a `<label>`, name its `id` in a `<label for="...">`, or add `aria-label="..."`
+```
+
+**What to do.** Put the control in a `<label>`, name its `id` in a `<label for="...">`, or add `aria-label="..."`.
+
+## W0907: button in a form without `type`
+
+A `<button>` in a form sends the form unless its `type` says otherwise, which is rarely meant for a Cancel button.
+
+From `tests/ui/a11y_button.fg`:
+
+```text
+warning[W0907]: `<button>` in a form has no `type`
+  --> tests/ui/a11y_button.fg:20:25
+   |
+20 |                     <p>{f"<button on:click={self.save}>Cancel</button>" if self.on else None}</p>
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this button sends the form
+   |
+   = help: write `type="submit"` if that is what it is for, or `type="button"`
+```
+
+**What to do.** Write `type="submit"` or `type="button"`.
+
+## W0908: handler that needs a mouse
+
+An element that is not a control cannot get the keyboard's focus, so people who use a keyboard or a screen reader cannot do what it does.
+
+From `tests/ui/a11y_mouse.fg`:
+
+```text
+warning[W0908]: `on:click` on `<div>` cannot be used without a mouse
+  --> tests/ui/a11y_mouse.fg:19:16
+   |
+19 |         return f"""
+   |                ^^^^ this element is not a control
+   |
+   = help: use a `<button>`, or add a `role`, `tabindex="0"` and an `on:keydown` handler; if the handler only adds to the controls inside, add `role="presentation"`
+```
+
+**What to do.** Use a `<button>`. Otherwise add a `role`, `tabindex="0"` and an `on:keydown` handler. If the handler only listens for the controls inside the element, add `role="presentation"`.

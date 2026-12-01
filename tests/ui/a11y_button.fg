@@ -1,0 +1,26 @@
+# expect-exit: 0
+# W0907: a button in a form sends it unless its type says otherwise.
+from fang import mount
+
+@component
+struct Form:
+    priv on: bool = False
+
+impl Form:
+    def save(self):
+        self.on = True
+
+    def render(self) -> Html:
+        return f"""
+            <div>
+                <button on:click={self.save}>Not in a form</button>
+                <form on:submit={self.save}>
+                    <button type="submit">Save</button>
+                    <button type="button" on:click={self.save}>Check</button>
+                    <p>{f"<button on:click={self.save}>Cancel</button>" if self.on else None}</p>
+                </form>
+            </div>
+            """
+
+def main():
+    mount("#app", Form())

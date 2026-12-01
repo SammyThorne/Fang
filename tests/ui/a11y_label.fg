@@ -1,0 +1,50 @@
+# expect-exit: 0
+# W0906: form controls without labels.
+from fang import mount
+
+@component
+struct Field:
+    label: str
+    children: list[Html] = []
+
+impl Field:
+    def render(self) -> Html:
+        return f"<label>{self.label}{self.children}</label>"
+
+@component
+struct Form:
+    priv name: str = ""
+    priv size: str = "s"
+    priv on: bool = False
+
+impl Form:
+    def good(self, ident: str) -> Html:
+        return f"""
+            <div>
+                <label>Name <span><input bind:value={self.name} /></span></label>
+                <label>{f"<input bind:value={self.name} />" if self.on else None}</label>
+                <label for="size">Size</label>
+                <select id="size" bind:value={self.size}><option value="s">small</option></select>
+                <input aria-label="Name" bind:value={self.name} />
+                <input title={self.size} bind:value={self.name} />
+                <textarea aria-labelledby="heading" bind:value={self.name}></textarea>
+                <input type="hidden" name="a" value="b" />
+                <input type="submit" />
+                <input id={ident} bind:value={self.name} />
+                <Field label="Name"><input bind:value={self.name} /></Field>
+            </div>
+            """
+
+    def render(self) -> Html:
+        return f"""
+            <div>
+                {self.good("x")}
+                <input placeholder="Name" bind:value={self.name} />
+                {f"<textarea bind:value={self.name}></textarea>" if self.on else None}
+                <label for="other">Not this one</label>
+                <select id="colour" bind:value={self.size}><option value="s">small</option></select>
+            </div>
+            """
+
+def main():
+    mount("#app", Form())

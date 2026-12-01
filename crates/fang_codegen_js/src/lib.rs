@@ -16,6 +16,7 @@ mod expr;
 mod externs;
 mod hot;
 mod map;
+mod markup;
 mod purity;
 mod routes;
 mod shake;
@@ -87,9 +88,10 @@ pub struct Output {
     pub map: Option<String>,
 }
 
-pub use css::{Styles, styles};
+pub use css::{Styles, scoped, styles};
 pub use externs::with_import;
 pub use hot::{RUNTIME_MODULE, runtime as hot_runtime};
+pub use markup::{check_markup, is_address};
 pub use purity::check as check_render;
 pub use routes::check_links;
 pub use walk::each_expr;

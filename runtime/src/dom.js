@@ -228,12 +228,17 @@ function rt_owned(owner, fn) {
 const RT_VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 
 /** A URL from a hole: `javascript:` and `vbscript:` URLs, and `data:` URLs other than images,
- * become `about:blank`. @param {string} url */
+ * become `about:blank`. @param {string | null} url */
 function rt_h_url(url) {
-  const compact = url.replace(/[\u0000- ]/g, "").toLowerCase();
+  const compact = (url || "").replace(/[\u0000- ]/g, "").toLowerCase();
   if (/^(javascript|vbscript):/.test(compact)) return "about:blank";
   if (compact.startsWith("data:") && !/^data:image\/(png|gif|jpeg|webp|avif|bmp)[;,]/.test(compact)) return "about:blank";
   return url;
+}
+
+/** The same for a URL that changes. @param {any} f */
+function rt_url_of(f) {
+  return Object.assign(() => rt_h_url(f()), { $f: f.$f, $c: f.$c });
 }
 
 /* ------------------------------------------------------------------ blocks */

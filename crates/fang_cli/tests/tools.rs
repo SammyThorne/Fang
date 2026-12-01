@@ -48,16 +48,9 @@ fn new_projects_build() {
 #[test]
 fn error_reference() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut later = 0;
     for code in lang_diag::codes::FANG_ONLY {
         let output = tool(&root, &["explain", code]);
         let entry = text(&output.stdout);
-        // Phase 8's lints, which `programs.rs` lists until they are written.
-        if ["W0904", "W0905", "W0906", "W0907", "W0908"].contains(code) {
-            assert!(entry.is_empty(), "{code} has an entry: it is not later any more");
-            later += 1;
-            continue;
-        }
         assert!(output.status.success() && entry.starts_with(&format!("{code}: ")), "{code}: {entry}");
         let (_, rest) = entry.split_once("\nFrom `").unwrap_or_else(|| panic!("{code} names no example"));
         let (file, rest) = rest.split_once("`:\n\n```text\n").unwrap();
@@ -72,7 +65,7 @@ fn error_reference() {
     assert!(text(&tool(&root, &["explain", "e0317"]).stderr).contains("Viper"));
     assert_eq!(tool(&root, &["explain", "F9999"]).status.code(), Some(2));
     let listed = fs::read_to_string(root.join("docs/errors.md")).unwrap().matches("\n## ").count();
-    assert_eq!(listed, lang_diag::codes::FANG_ONLY.len() - later);
+    assert_eq!(listed, lang_diag::codes::FANG_ONLY.len());
 }
 
 /// P7.7. Needs npm, and a network or a warm cache.

@@ -50,7 +50,7 @@ impl EditField:
             self.on_cancel()
 
     def render(self) -> Html:
-        return f'<input class="edit" ref={self.box} bind:value={self.draft} on:keydown={self.key} on:blur={self.save} />'
+        return f'<input class="edit" aria-label="Title" ref={self.box} bind:value={self.draft} on:keydown={self.key} on:blur={self.save} />'
 
 @component
 struct TodoMVC:
@@ -125,7 +125,7 @@ impl TodoMVC:
     def item(self, t: Todo) -> Html:
         return f"""
         <div class="view">
-            <input class="toggle" type="checkbox" checked={t.completed} on:change={lambda: self.toggle(t)} />
+            <input class="toggle" type="checkbox" aria-label="Completed" checked={t.completed} on:change={lambda: self.toggle(t)} />
             <label on:dblclick={lambda: self.edit(t)}>{t.title}</label>
             <button class="destroy" aria-label="Delete" on:click={lambda: self.destroy(t)}></button>
         </div>
@@ -165,7 +165,7 @@ impl TodoMVC:
         <section class="todoapp">
             <header class="header">
                 <h1>todos</h1>
-                <input class="new-todo" placeholder="What needs to be done?" ref={self.new_todo}
+                <input class="new-todo" aria-label="New todo" placeholder="What needs to be done?" ref={self.new_todo}
                        bind:value={self.draft} on:keydown={self.add} />
             </header>
             {self.main_section() if len(self.todos) > 0 else None}

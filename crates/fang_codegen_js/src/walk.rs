@@ -6,11 +6,17 @@ use lang_sema::hir::{Block, Expr, ExprKind, FPart, LoopSource, Pattern, PatternK
 /// out: their instances are functions too.
 pub fn each_expr<'p>(p: &'p Program, f: &mut dyn FnMut(&'p Expr)) {
     for function in p.functions.iter().filter(|function| !function.generic) {
-        block(&function.body, f);
+        block(&function.body, &mut |e| expr(e, f));
     }
 }
 
-fn block<'p>(b: &'p Block, f: &mut dyn FnMut(&'p Expr)) {
+fn expr<'p>(e: &'p Expr, f: &mut dyn FnMut(&'p Expr)) {
+    f(e);
+    each_child(e, &mut |child| expr(child, f));
+}
+
+/// Call `f` with the outermost expressions of a block.
+pub(crate) fn block<'p>(b: &'p Block, f: &mut dyn FnMut(&'p Expr)) {
     for st in b {
         stmt(st, f);
     }
@@ -21,48 +27,48 @@ fn stmt<'p>(st: &'p Stmt, f: &mut dyn FnMut(&'p Expr)) {
         Stmt::Assign { place, value } => {
             match place {
                 Place::Local(_) => {}
-                Place::Field { object, .. } => expr(object, f),
+                Place::Field { object, .. } => f(object),
                 Place::Index { container, index, .. } => {
-                    expr(container, f);
-                    expr(index, f);
+                    f(container);
+                    f(index);
                 }
             }
-            expr(value, f);
+            f(value);
         }
-        Stmt::Expr(e) | Stmt::Return(Some(e)) => expr(e, f),
+        Stmt::Expr(e) | Stmt::Return(Some(e)) => f(e),
         Stmt::Return(None) | Stmt::Break | Stmt::Continue => {}
         Stmt::If { cond, then, otherwise } => {
-            expr(cond, f);
+            f(cond);
             block(then, f);
             block(otherwise, f);
         }
         Stmt::While { cond, body } => {
-            expr(cond, f);
+            f(cond);
             block(body, f);
         }
         Stmt::For { source, body, .. } => {
             match source {
                 LoopSource::Range { start, stop, step } => {
-                    expr(start, f);
-                    expr(stop, f);
-                    expr(step, f);
+                    f(start);
+                    f(stop);
+                    f(step);
                 }
                 LoopSource::List(e)
                 | LoopSource::Str(e)
                 | LoopSource::DictKeys(e)
                 | LoopSource::DictValues(e)
                 | LoopSource::DictItems(e)
-                | LoopSource::Channel(e) => expr(e, f),
-                LoopSource::Iterator { iterator, .. } => expr(iterator, f),
+                | LoopSource::Channel(e) => f(e),
+                LoopSource::Iterator { iterator, .. } => f(iterator),
             }
             block(body, f);
         }
         Stmt::Match { subject, cases } => {
-            expr(subject, f);
+            f(subject);
             for case in cases {
                 pattern(&case.pattern, f);
                 if let Some(guard) = &case.guard {
-                    expr(guard, f);
+                    f(guard);
                 }
                 block(&case.body, f);
             }
@@ -73,7 +79,7 @@ fn stmt<'p>(st: &'p Stmt, f: &mut dyn FnMut(&'p Expr)) {
 
 fn pattern<'p>(p: &'p Pattern, f: &mut dyn FnMut(&'p Expr)) {
     match &p.kind {
-        PatternKind::Literal(e) => expr(e, f),
+        PatternKind::Literal(e) => f(e),
         PatternKind::Variant { fields: items, .. } | PatternKind::Tuple(items) | PatternKind::Or(items) => {
             items.iter().for_each(|i| pattern(i, f));
         }
@@ -83,9 +89,9 @@ fn pattern<'p>(p: &'p Pattern, f: &mut dyn FnMut(&'p Expr)) {
     }
 }
 
-fn expr<'p>(e: &'p Expr, f: &mut dyn FnMut(&'p Expr)) {
-    f(e);
-    let mut all = |es: &'p [Expr]| es.iter().for_each(|e| expr(e, f));
+/// Call `f` with the expressions directly inside `e`.
+pub(crate) fn each_child<'p>(e: &'p Expr, f: &mut dyn FnMut(&'p Expr)) {
+    let mut all = |es: &'p [Expr]| es.iter().for_each(&mut *f);
     match &e.kind {
         ExprKind::Int(_)
         | ExprKind::Float(_)
@@ -104,57 +110,57 @@ fn expr<'p>(e: &'p Expr, f: &mut dyn FnMut(&'p Expr)) {
         | ExprKind::ToDyn { value: x, .. }
         | ExprKind::Upcast { value: x, .. }
         | ExprKind::BoundMethod { receiver: x, .. }
-        | ExprKind::Try { value: x, .. } => expr(x, f),
+        | ExprKind::Try { value: x, .. } => f(x),
         ExprKind::Call { args, .. } | ExprKind::Builtin { args, .. } => all(args),
         ExprKind::StructNew { fields: es, .. }
         | ExprKind::List(es)
         | ExprKind::Tuple(es)
         | ExprKind::Variant { fields: es, .. } => all(es),
         ExprKind::Binary { lhs, rhs, .. } | ExprKind::And(lhs, rhs) | ExprKind::Or(lhs, rhs) => {
-            expr(lhs, f);
-            expr(rhs, f);
+            f(lhs);
+            f(rhs);
         }
         ExprKind::IfElse { cond, then, otherwise } => {
-            expr(cond, f);
-            expr(then, f);
-            expr(otherwise, f);
+            f(cond);
+            f(then);
+            f(otherwise);
         }
         ExprKind::Dict(entries) => {
             for (k, v) in entries {
-                expr(k, f);
-                expr(v, f);
+                f(k);
+                f(v);
             }
         }
         ExprKind::Index { container, index } => {
-            expr(container, f);
-            expr(index, f);
+            f(container);
+            f(index);
         }
         ExprKind::Slice { container, start, stop } => {
-            expr(container, f);
-            start.iter().chain(stop).for_each(|e| expr(e, f));
+            f(container);
+            start.iter().chain(stop).for_each(|e| f(e));
         }
         ExprKind::FString(parts) => {
             for part in parts {
                 if let FPart::Value { expr: x, .. } = part {
-                    expr(x, f);
+                    f(x);
                 }
             }
         }
         ExprKind::DynCall { receiver, args, .. } => {
-            expr(receiver, f);
-            args.iter().for_each(|e| expr(e, f));
+            f(receiver);
+            args.iter().for_each(&mut *f);
         }
         ExprKind::CallValue { callee, args } => {
-            expr(callee, f);
-            args.iter().for_each(|e| expr(e, f));
+            f(callee);
+            args.iter().for_each(&mut *f);
         }
         ExprKind::Spawn { callee, args, .. } => {
-            callee.iter().for_each(|e| expr(e, f));
-            args.iter().for_each(|e| expr(e, f));
+            callee.iter().for_each(|e| f(e));
+            args.iter().for_each(&mut *f);
         }
         ExprKind::Block { stmts, value } => {
             block(stmts, f);
-            expr(value, f);
+            f(value);
         }
     }
 }

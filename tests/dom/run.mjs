@@ -81,6 +81,11 @@ const work = mkdtempSync(join(tmpdir(), "dom-tests-"));
 /** The program being tested: its page answers every address that is not a file. */
 let current = "";
 const types = /** @type {Record<string, string>} */ ({ js: "text/javascript", css: "text/css" });
+// Pages must work under this policy (P8.1): no inline script and no `eval`. Only `style="..."` that a
+// program writes needs a permission.
+const policy = "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'";
+/** What a package that a program uses needs besides. @type {Record<string, string>} */
+const extra = { npm: "; worker-src blob:" };
 /** The paths asked for, for `requests`. @type {string[]} */
 let requests = [];
 /** What renders the page of the program being tested. @type {null | ((url: string, api: string) => Promise<any>)} */
@@ -102,7 +107,7 @@ const server = createServer(async (req, res) => {
   if (render && name === current + ".html") {
     try {
       const { html, status } = await render(req.url ?? "/", origin);
-      res.writeHead(status === 404 ? 200 : status, { "content-type": "text/html; charset=utf-8" });
+      res.writeHead(status === 404 ? 200 : status, { "content-type": "text/html; charset=utf-8", "content-security-policy": policy + (extra[current] ?? "") });
       res.end(html);
     } catch (e) {
       res.writeHead(500);
@@ -112,7 +117,7 @@ const server = createServer(async (req, res) => {
   }
   try {
     const body = readFileSync(join(work, name));
-    res.writeHead(200, { "content-type": types[name.split(".").pop() ?? ""] ?? "text/html; charset=utf-8" });
+    res.writeHead(200, { "content-type": types[name.split(".").pop() ?? ""] ?? "text/html; charset=utf-8", "content-security-policy": policy + (extra[current] ?? "") });
     res.end(body);
   } catch {
     res.writeHead(404);
@@ -237,6 +242,7 @@ async function runTest({ name, program, script, project }) {
         window.texts = (sel) => [...document.querySelectorAll(sel)].map((e) => e.textContent.trim()).join();
         window.focused = () => document.activeElement?.closest("[data-id]")?.dataset.id ?? null;
         window.$listeners = []; const add = EventTarget.prototype.addEventListener;
+        add.call(document, "securitypolicyviolation", (e) => console.error("blocked by the content security policy: " + e.violatedDirective + " " + e.blockedURI + " " + e.sourceFile + ":" + e.lineNumber));
         EventTarget.prototype.addEventListener = function (type, ...rest) {
           window.$listeners.push([type, this.tagName || String(this)]);
           return add.call(this, type, ...rest);
@@ -265,6 +271,12 @@ async function runTest({ name, program, script, project }) {
     return r.result.value;
   };
   const settle = () => evaluate("new Promise((r) => setTimeout(() => setTimeout(r, 0), 0))");
+  /** Let the program attach to what the server wrote, so that a click is not lost: a route's code
+   * may arrive after the page has loaded. A page that listens to nothing is not waited for long. */
+  const attached = async () => {
+    for (let i = 0; ssr && i < 50 && !(await evaluate("window.$listeners.some((l) => /^[A-Z]/.test(l[1]))")); i++) await new Promise((r) => setTimeout(r, 10));
+    await settle();
+  };
   /** @param {string} sel */
   const el = (sel) => `(document.querySelector(${JSON.stringify(sel)}) ?? (() => { throw new Error("nothing matches " + ${JSON.stringify(sel)}) })())`;
 
@@ -287,12 +299,12 @@ async function runTest({ name, program, script, project }) {
       if (verb === "start") continue;
       if (verb === "goto") {
         await load(() => send("Page.navigate", { url: origin + arg }, sessionId));
-        await settle();
+        await attached();
         continue;
       }
       if (verb === "reload") {
         await load(() => send("Page.reload", {}, sessionId));
-        await settle();
+        await attached();
         continue;
       }
       if (verb === "back" || verb === "forward") {

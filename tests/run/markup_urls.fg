@@ -1,0 +1,57 @@
+# P8.1: an address from a hole is filtered whatever its type.
+# expect: <a href="about:blank">str</a>
+# expect: <a href="about:blank">str?</a>
+# expect: <a>none</a>
+# expect: <a href="about:blank">f-string</a>
+# expect: <a href="about:blank">Display</a>
+# expect: <a href="about:blank">conditional</a>
+# expect: <a href="about:blank">in Html</a>
+# expect: <a href="about:blank">str? in Html</a>
+# expect: <svg><set to="about:blank"></set><use HREF="about:blank"></use></svg>
+# expect: <a href="javascript:void">written in the program</a>
+# expect: <a href="https://example.com/?q=javascript:1">fine</a>
+# expect: <a href="about:blank">struct form</a>
+# expect: <a href="about:blank">tab</a>
+from fang import render
+from fang.dom import A
+
+struct Address:
+    text: str
+
+impl Display for Address:
+    def to_str(self) -> str:
+        return self.text
+
+struct Page:
+    url: str
+    maybe: str?
+
+impl Page:
+    def show(self) -> Html:
+        return f"<a href={f'{self.url.strip()}'}>in Html</a>"
+
+    def show_maybe(self) -> Html:
+        return f"<a href={self.maybe}>str? in Html</a>"
+
+def lines(url: str, maybe: str?, nothing: str?, address: Address, on: bool) -> list[StaticHtml]:
+    return [
+        f"<a href={url}>str</a>",
+        f"<a href={maybe}>str?</a>",
+        f"<a href={nothing}>none</a>",
+        f"<a href={f'{url}'}>f-string</a>",
+        f"<a href={address}>Display</a>",
+        f"<a href={url if on else 'x'}>conditional</a>",
+    ]
+
+def main():
+    url = "javascript:alert(1)"
+    for line in lines(url, Some(url), None, Address(url), True):
+        print(line)
+    page = Page(url, Some(url))
+    print(render(page.show()))
+    print(render(page.show_maybe()))
+    print(render(f"<svg><set to={url} /><use HREF={url} /></svg>"))
+    print(render(f"<a href=\"javascript:void\">written in the program</a>"))
+    print(render(f"<a href={'https://example.com/?q=javascript:1'}>fine</a>"))
+    print(render(A(href=url, children=["struct form"])))
+    print(render(f"<a href={'java\tscript:alert(1)'}>tab</a>"))

@@ -71,36 +71,45 @@ pub fn styles(
             hash = fnv(&s.text, hash);
         }
         let scope = format!("s-{:06x}", hash % (1 << 24));
-        let mut sheets = Vec::new();
-        let mut keyframes = Keyframes(HashSet::new());
-        for s in &literals {
-            let options = ParserOptions {
-                filename: String::new(),
-                // Only for `:global(...)`: nothing is renamed by CSS modules.
-                css_modules: Some(css_modules::Config {
-                    pattern: css_modules::Pattern::parse("[local]").expect("a valid pattern"),
-                    animation: false,
-                    grid: false,
-                    container: false,
-                    custom_idents: false,
-                    ..css_modules::Config::default()
-                }),
-                ..ParserOptions::default()
-            };
-            if let Some(mut sheet) = parse(&s.text, options, file, s.span.lo, diags) {
-                let Ok(()) = sheet.visit(&mut keyframes);
-                sheets.push((sheet, s.span.lo));
-            }
-        }
-        let mut css = String::new();
-        for (mut sheet, at) in sheets {
-            let Ok(()) = sheet.visit(&mut Scoper { scope: &scope, keyframes: &keyframes.0 });
-            css.push_str(&print(sheet, file, at, diags));
-        }
+        let literals: Vec<_> = literals.iter().map(|s| (s.text.as_str(), s.span.lo)).collect();
+        let css = scoped(&literals, &scope, file, diags);
         out.scoped.push((scope.clone(), css));
         out.scopes.insert(file, scope);
     }
     out
+}
+
+/// The `css` literals of a file, each with where its text is, checked and scoped. The fuzzers call
+/// this (`fuzz/`).
+#[doc(hidden)]
+pub fn scoped(literals: &[(&str, u32)], scope: &str, file: FileId, diags: &mut Diagnostics) -> String {
+    let mut sheets = Vec::new();
+    let mut keyframes = Keyframes(HashSet::new());
+    for &(text, at) in literals {
+        let options = ParserOptions {
+            filename: String::new(),
+            // Only for `:global(...)`: nothing is renamed by CSS modules.
+            css_modules: Some(css_modules::Config {
+                pattern: css_modules::Pattern::parse("[local]").expect("a valid pattern"),
+                animation: false,
+                grid: false,
+                container: false,
+                custom_idents: false,
+                ..css_modules::Config::default()
+            }),
+            ..ParserOptions::default()
+        };
+        if let Some(mut sheet) = parse(text, options, file, at, diags) {
+            let Ok(()) = sheet.visit(&mut keyframes);
+            sheets.push((sheet, at));
+        }
+    }
+    let mut css = String::new();
+    for (mut sheet, at) in sheets {
+        let Ok(()) = sheet.visit(&mut Scoper { scope, keyframes: &keyframes.0 });
+        css.push_str(&print(sheet, file, at, diags));
+    }
+    css
 }
 
 /// FNV-1a: a hash that is the same in every build.
@@ -191,7 +200,7 @@ fn offset_of(text: &str, line: u32, column: u32) -> usize {
     text.len()
 }
 
-/// A bracket, comment or string that is not closed. CSS closes them at the end of the file, which
+/// A bracket, comment or string that is not closed, or brackets inside too many others. CSS closes them at the end of the file, which
 /// hides the mistake.
 fn unbalanced(text: &str) -> Option<(usize, String)> {
     let b = text.as_bytes();
@@ -223,6 +232,8 @@ fn unbalanced(text: &str) -> Option<(usize, String)> {
                     None => return Some((i, "this `(` is not closed".into())),
                 }
             }
+            // Reading CSS recurses into brackets, and the stack has an end.
+            b'{' | b'(' | b'[' if open.len() == 100 => return Some((i, "this is nested too deeply".into())),
             c @ (b'{' | b'(' | b'[') => open.push((c, i)),
             c @ (b'}' | b')' | b']') => {
                 let want = match c {

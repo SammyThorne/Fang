@@ -1,0 +1,15 @@
+# expect-exit: 0
+# W0905: an image without a text for people who cannot see it.
+from fang import mount
+
+def Photo(src: str, alt: str) -> StaticHtml:
+    return f"<p><img src={src} alt={alt} /><img src='/line.png' alt='' /></p>"
+
+def Bad(src: str) -> StaticHtml:
+    return f"<img src={src} />"
+
+def Several(all: list[str]) -> Html:
+    return f"<ul>{[f'<li><img src={src} /></li>' for src in all]}</ul>"
+
+def main():
+    mount("#app", f"{Photo('/a.png', 'A')}{Bad('/b.png')}{Several([])}")

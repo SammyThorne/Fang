@@ -1,0 +1,24 @@
+warning[W0906]: `<input>` has no label
+  --> tests/ui/a11y_label.fg:39:16
+   |
+39 |         return f"""
+   |                ^^^^ a screen reader cannot say what this is for
+   |
+   = help: put it in a `<label>`, name its `id` in a `<label for="...">`, or add `aria-label="..."`
+
+warning[W0906]: `<select>` has no label
+  --> tests/ui/a11y_label.fg:39:16
+   |
+39 |         return f"""
+   |                ^^^^ a screen reader cannot say what this is for
+   |
+   = help: put it in a `<label>`, name its `id` in a `<label for="...">`, or add `aria-label="..."`
+
+warning[W0906]: `<textarea>` has no label
+  --> tests/ui/a11y_label.fg:43:18
+   |
+43 |                 {f"<textarea bind:value={self.name}></textarea>" if self.on else None}
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a screen reader cannot say what this is for
+   |
+   = help: put it in a `<label>`, name its `id` in a `<label for="...">`, or add `aria-label="..."`
+

@@ -3,14 +3,14 @@
 # dom: expect p => 0 left
 # dom: input input Milk
 # dom: submit form
-# dom: expect ul => <li>Milk</li>
+# dom: expect ul => <li><button type="button">Milk</button></li>
 # dom: eval document.querySelector("input").value => ""
 # dom: input input  Eggs 
-# dom: click button
-# dom: expect ul => <li>Milk</li><li>Eggs</li>
+# dom: click form button
+# dom: expect ul => <li><button type="button">Milk</button></li><li><button type="button">Eggs</button></li>
 # dom: expect p => 2 left
-# dom: click li
-# dom: expect ul => <li class="done">Milk</li><li>Eggs</li>
+# dom: click li button
+# dom: expect ul => <li class="done"><button type="button">Milk</button></li><li><button type="button">Eggs</button></li>
 # dom: expect p => 1 left
 # dom: eval location.pathname.endsWith(".html") => true
 
@@ -45,11 +45,11 @@ impl TodoApp:
         return f"""
         <section class="todos">
             <form on:submit={self.add}>
-                <input bind:value={self.draft} placeholder="What needs doing?" />
+                <input aria-label="New todo" bind:value={self.draft} placeholder="What needs doing?" />
                 <button type="submit">Add</button>
             </form>
             <ul>
-                {[f"<li key={t.id} class:done={t.done} on:click={lambda: self.toggle(t)}>{t.text}</li>"
+                {[f"<li key={t.id} class:done={t.done}><button type='button' on:click={lambda: self.toggle(t)}>{t.text}</button></li>"
                   for t in self.todos]}
             </ul>
             <p>{self.left()} left</p>

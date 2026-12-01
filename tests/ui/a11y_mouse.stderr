@@ -1,0 +1,24 @@
+warning[W0908]: `on:click` on `<div>` cannot be used without a mouse
+  --> tests/ui/a11y_mouse.fg:19:16
+   |
+19 |         return f"""
+   |                ^^^^ this element is not a control
+   |
+   = help: use a `<button>`, or add a `role`, `tabindex="0"` and an `on:keydown` handler; if the handler only adds to the controls inside, add `role="presentation"`
+
+warning[W0908]: `on:mousedown` on `<span>` cannot be used without a mouse
+  --> tests/ui/a11y_mouse.fg:19:16
+   |
+19 |         return f"""
+   |                ^^^^ this element is not a control
+   |
+   = help: use a `<button>`, or add a `role`, `tabindex="0"` and an `on:keydown` handler; if the handler only adds to the controls inside, add `role="presentation"`
+
+warning[W0908]: `on:click` on `<li>` cannot be used without a mouse
+  --> tests/ui/a11y_mouse.fg:19:16
+   |
+19 |         return f"""
+   |                ^^^^ this element is not a control
+   |
+   = help: use a `<button>`, or add a `role`, `tabindex="0"` and an `on:keydown` handler; if the handler only adds to the controls inside, add `role="presentation"`
+

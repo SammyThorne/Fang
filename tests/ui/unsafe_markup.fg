@@ -1,0 +1,32 @@
+# expect-exit: 0
+# W0904: text that the browser runs, where escaping does not help.
+from fang import mount
+
+const LOGO = "<svg></svg>"
+
+def Raw(text: str) -> StaticHtml:
+    return f"<p>{unsafe_html(text)}{unsafe_html('<b>written here</b>')}</p>"
+
+def Script(text: str) -> StaticHtml:
+    return f"<script>let user = '{text}';</script>"
+
+def Style(text: str) -> StaticHtml:
+    return f"<div><style>.a {text}</style><style>.b</style></div>"
+
+def Frame(text: str) -> Html:
+    return f"<iframe srcdoc={text.strip()} title='preview'></iframe>"
+
+def Drawing(text: str) -> StaticHtml:
+    return f"<svg><circle onclick={text} /><animate attributeName='href' values={text} /></svg>"
+
+def Refresh(text: str) -> StaticHtml:
+    return f"<div><meta http-equiv='refresh' content={text} /><meta name='author' content={text} /></div>"
+
+def Custom(text: str) -> StaticHtml:
+    return f"<my-el once={text}></my-el>"
+
+def main():
+    mount("#app", Raw(LOGO))
+    for markup in [Script(""), Style(""), Drawing(""), Refresh(""), Custom("")]:
+        print(markup)
+    print(Frame(""))

@@ -113,9 +113,6 @@ fn shared_programs() {
     run_all(programs("tests/shared", SHARED_EXTENSION));
 }
 
-/// Codes of lints that are not written yet.
-const PHASE_8: &[&str] = &["W0904", "W0905", "W0906", "W0907", "W0908"];
-
 #[test]
 fn ui_diagnostics() {
     let bless = std::env::var_os(env_var("BLESS")).is_some();
@@ -148,8 +145,7 @@ fn ui_diagnostics() {
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
     for &code in lang_diag::codes::FANG_ONLY {
-        let later = PHASE_8.contains(&code);
-        assert!(seen.contains(code) != later, "{code}: a UI fixture must produce it, or PHASE_8 must list it");
+        assert!(seen.contains(code), "{code}: a UI fixture must produce it");
     }
 }
 
@@ -187,4 +183,30 @@ fn no_eval_in_output() {
         let js = program_js(&program);
         assert!(!js.contains("eval(") && !js.contains("new Function"), "{program} uses eval or new Function");
     }
+}
+
+/// P8.1: what is nested deeply is compiled, or refused with a message. The compiler does not die.
+#[test]
+fn deep_nesting() {
+    let dir = std::env::temp_dir().join(format!("deep-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let nested = |open: &str, inner: &str, close: &str| open.repeat(3000) + inner + &close.repeat(3000);
+    let markup = nested("<b>", "x", "</b>");
+    let programs = [
+        (format!("def main():\n    x: StaticHtml = f\"{markup}\"\n    print(x)\n"), None),
+        (format!("const S = css\"\"\"{}\"\"\"\ndef main():\n    pass\n", nested(".a {", "", "}")), Some("too deeply")),
+        (
+            format!("const S = css\"\"\"{} {{}}\"\"\"\ndef main():\n    pass\n", nested(":is(", "a", ")")),
+            Some("too deeply"),
+        ),
+    ];
+    for (i, (text, error)) in programs.iter().enumerate() {
+        let file = dir.join(format!("deep{i}.{SOURCE_EXTENSION}"));
+        fs::write(&file, text).unwrap();
+        let output = Command::new(compiler()).arg("check").arg(&file).output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(i32::from(error.is_some())), "{i}: {}", &stderr[..stderr.len().min(300)]);
+        assert!(error.is_none_or(|e| stderr.contains(e)), "{i}");
+    }
+    fs::remove_dir_all(&dir).unwrap();
 }

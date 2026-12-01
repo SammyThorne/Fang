@@ -1,0 +1,31 @@
+# The fuzzers (P8.1, docs/building.md): `cargo +nightly fuzz run markup`.
+[package]
+name = "fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+fang_codegen_js = { path = "../crates/fang_codegen_js" }
+lang_diag = { git = "https://github.com/SammyThorne/new_language", rev = "eed49bd90a42d3df1f4891576c9b58fbe9d377d8" }
+lang_syntax = { git = "https://github.com/SammyThorne/new_language", rev = "eed49bd90a42d3df1f4891576c9b58fbe9d377d8" }
+libfuzzer-sys = "=0.4.13"
+
+[[bin]]
+name = "markup"
+path = "fuzz_targets/markup.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "css"
+path = "fuzz_targets/css.rs"
+test = false
+doc = false
+bench = false

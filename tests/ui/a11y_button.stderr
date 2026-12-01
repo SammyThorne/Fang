@@ -1,0 +1,8 @@
+warning[W0907]: `<button>` in a form has no `type`
+  --> tests/ui/a11y_button.fg:20:25
+   |
+20 |                     <p>{f"<button on:click={self.save}>Cancel</button>" if self.on else None}</p>
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this button sends the form
+   |
+   = help: write `type="submit"` if that is what it is for, or `type="button"`
+

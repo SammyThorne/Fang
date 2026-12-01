@@ -72,6 +72,12 @@ Source files end in `.{SOURCE_EXTENSION}`; `.{SHARED_EXTENSION}` files are compi
 }
 
 fn main() -> ExitCode {
+    // Reading and checking recurse into what is nested, deeper than a program's usual stack lets them.
+    let compiler = std::thread::Builder::new().stack_size(512 << 20).spawn(start).expect("a thread");
+    compiler.join().unwrap_or(ExitCode::from(101))
+}
+
+fn start() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("--version") => {
@@ -243,6 +249,7 @@ fn frontend_in(
     {
         fang_codegen_js::check_render(program, &mut diags);
         fang_codegen_js::check_links(program, sources, &mut diags);
+        fang_codegen_js::check_markup(program, sources, &mut diags);
         styles = fang_codegen_js::styles(program, sources, &stylesheets, hot, &mut diags);
     }
     report(sources, &diags, &route_imports)?;

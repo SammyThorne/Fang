@@ -1,0 +1,34 @@
+# expect-exit: 0
+# W0908: handlers that need a mouse.
+from fang import mount
+from fang.dom import KeyboardEvent
+
+@component
+struct Panel:
+    priv open: bool = False
+
+impl Panel:
+    def toggle(self):
+        self.open = not self.open
+
+    def key(self, e: KeyboardEvent):
+        if e.key == "Enter":
+            self.toggle()
+
+    def render(self) -> Html:
+        return f"""
+            <section>
+                <button on:click={self.toggle}>Open</button>
+                <label on:dblclick={self.toggle}>Open</label>
+                <div role="button" tabindex="0" on:click={self.toggle} on:keydown={self.key}>Open</div>
+                <ul role="presentation" on:click={self.toggle}><li><a href="/">Home</a></li></ul>
+                <p on:mouseenter={self.toggle}>Hover</p>
+                <my-button on:click={self.toggle}></my-button>
+                <div on:click={self.toggle}>Open</div>
+                <span role="button" on:mousedown={self.toggle}>Open</span>
+                <li on:click={self.toggle} on:keydown={self.key}>Open</li>
+            </section>
+            """
+
+def main():
+    mount("#app", Panel())

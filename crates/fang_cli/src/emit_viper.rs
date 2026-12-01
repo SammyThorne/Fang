@@ -16,10 +16,6 @@ use std::path::Path;
 
 const HELPERS: &str = include_str!("emit_viper.vi");
 
-/// Attributes that hold an address: the `url` line of the front end's `html_data.txt`.
-const URLS: &[&str] =
-    &["action", "cite", "data", "formaction", "href", "itemid", "manifest", "ping", "poster", "src", "xlink:href"];
-
 /// The value of an attribute that is present, as the checker writes it.
 const PRESENT: &str = "\u{0}";
 
@@ -788,7 +784,7 @@ impl<'a> Emitter<'a> {
         };
         let (ty, code) = self.attr_code(&parts[index]);
         let optional = matches!(self.p.types.kind(ty), TyKind::Option(_));
-        let url = URLS.contains(&name);
+        let url = fang_codegen_js::is_address(name);
         if !more.is_empty() {
             let base = match ty {
                 _ if optional => code,
