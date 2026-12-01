@@ -1,0 +1,5 @@
+# Flask-WTF. `server.py` sets the cookie.
+import http
+
+pub def configure():
+    http.configure(csrf_cookie="csrf_token", csrf_header="X-CSRFToken")

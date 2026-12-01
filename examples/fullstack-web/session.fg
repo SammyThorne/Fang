@@ -1,0 +1,7 @@
+# Who is signed in: state that every page shares.
+pub struct Session:
+    name: str = ""
+
+impl Session:
+    def signed_in(self) -> bool:
+        return self.name != ""

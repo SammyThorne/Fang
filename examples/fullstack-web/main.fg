@@ -1,0 +1,60 @@
+# The notes app of the full-stack examples. `api.fg` is generated from the backend's OpenAPI document,
+# and `config.fg` says how the backend guards against cross-site requests.
+
+import "./reset.css"
+import config
+import pages.detail as detail
+import pages.edit as edit
+import pages.list as list_page
+from fang import Store, mount, provide, router, use
+from fang.router import Link
+from session import Session
+
+const STYLES = css"""
+header { display: flex; justify-content: space-between; align-items: baseline; }
+h1 { font-size: 1.25rem; }
+#who { color: #666; }
+"""
+
+@component
+struct SignIn:
+    pass
+
+impl SignIn:
+    def sign_in(self):
+        use[Session]().name = "Ada"
+
+    def sign_out(self):
+        use[Session]().name = ""
+
+    def render(self) -> Html:
+        session = use[Session]()
+        if session.signed_in():
+            return f"<span id='who'>{session.name} <button on:click={self.sign_out}>Sign out</button></span>"
+        return f"<button id='sign-in' on:click={self.sign_in}>Sign in</button>"
+
+@route("*")
+@component
+struct NotFound:
+    pass
+
+impl NotFound:
+    def render(self) -> Html:
+        return f"<p id='missing'>There is no such page.</p>"
+
+@component
+struct App:
+    session: Store[Session]
+
+impl App:
+    def render(self) -> Html:
+        return provide(self.session, f"""
+            <div>
+                <header><h1><Link to="/">Notes</Link></h1><SignIn /></header>
+                <main>{router.outlet()}</main>
+            </div>
+            """)
+
+def main():
+    config.configure()
+    mount("#app", App(Store(Session())))

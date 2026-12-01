@@ -1,0 +1,15 @@
+# The rules for a note. The web app checks its form with them, and a Viper server what it is sent.
+
+pub def check_title(text: str) -> Result[str, str]:
+    """The title as it is saved, or what is wrong with it."""
+    title = text.strip()
+    if title == "":
+        return Err("Give the note a title")
+    if len(title) > 60:
+        return Err("Keep the title under 60 characters")
+    return Ok(title)
+
+pub def check_body(text: str) -> Result[str, str]:
+    if len(text) > 10000:
+        return Err("Keep the text under 10,000 characters")
+    return Ok(text.strip())

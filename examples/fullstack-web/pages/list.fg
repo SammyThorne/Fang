@@ -1,0 +1,41 @@
+# `/`: every note.
+import api
+import http
+from fang import Resource, use
+from fang.router import Link
+from session import Session
+
+const STYLES = css"""
+ul { list-style: none; margin: 0; padding: 0; }
+li { border-bottom: 1px solid #e4e4e0; padding: .75rem 0; }
+.none { color: #666; }
+"""
+
+@route("/")
+@component
+pub struct ListPage:
+    priv notes: Resource[list[api.Note], http.Error] = Resource(api.list_notes)
+
+impl ListPage:
+    def item(self, note: api.Note) -> Html:
+        address = f"/notes/{note.id}"
+        return f"<li key={note.id}><Link to={address}>{note.title}</Link></li>"
+
+    def items(self, notes: list[api.Note]) -> Html:
+        if len(notes) == 0:
+            return f"<p class='none'>No notes yet.</p>"
+        return f"<ul>{[self.item(n) for n in notes]}</ul>"
+
+    def render(self) -> Html:
+        content: Html = match self.notes.state():
+            case Loading: f"<p class='none'>Loading</p>"
+            case Ready(notes): self.items(notes)
+            case Failed(e): f"<p role='alert'>{e.message()}</p>"
+        new: Html? = f"<Link to='/notes/new' class_='button'>New note</Link>" if use[Session]().signed_in() else None
+        return f"""
+            <section id="list">
+                <h2>All notes</h2>
+                {content}
+                {new}
+            </section>
+            """

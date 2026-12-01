@@ -1166,9 +1166,12 @@ def spa(_):
   <pre><code class="py"># urls.py
 urlpatterns = [
     path("api/", include("notes.urls")),
-    re_path(r"^(?!api/).*$", TemplateView.as_view(template_name="index.html")),
+    re_path(r"^(?!api/|assets/).*$", TemplateView.as_view(template_name="index.html")),
 ]
-# settings.py: add BASE_DIR / "web/dist" to TEMPLATES DIRS and STATICFILES_DIRS</code></pre>
+# settings.py: index.html asks for /assets/...
+TEMPLATES[0]["DIRS"] = [BASE_DIR / "web/dist"]
+STATIC_URL = "/assets/"
+STATICFILES_DIRS = [BASE_DIR / "web/dist/assets"]</code></pre>
   <h4>Go</h4>
   <pre><code class="go">//go:embed all:dist
 var dist embed.FS
@@ -1231,9 +1234,12 @@ proxy = { "/api" = "http://localhost:8000", "/ws" = "ws://localhost:8000" }</cod
   <div class="tbl"><table><thead><tr><th>Backend</th><th>Cookie</th><th>Header</th></tr></thead><tbody>
     <tr><td>Django</td><td><code>csrftoken</code></td><td><code>X-CSRFToken</code></td></tr>
     <tr><td>Flask-WTF</td><td>set your own from <code>generate_csrf()</code></td><td><code>X-CSRFToken</code></td></tr>
-    <tr><td>Viper <code>http.csrf()</code></td><td>see the Viper docs</td><td>see the Viper docs</td></tr>
-    <tr><td>Express (csrf-csrf)</td><td>configured name</td><td>configured name</td></tr>
+    <tr><td>Viper <code>http.csrf()</code></td><td colspan="2">not needed: it goes by headers that the browser sets</td></tr>
+    <tr><td>Viper <code>http.csrf(tokens=True)</code></td><td>set your own from <code>http.csrf_token(req)</code>, with <code>http_only=False</code></td><td><code>X-CSRF-Token</code></td></tr>
+    <tr><td>Go <code>http.CrossOriginProtection</code></td><td colspan="2">not needed: it goes by headers that the browser sets</td></tr>
+    <tr><td>Express (csrf-csrf)</td><td>configured name, with <code>httpOnly: false</code></td><td>configured name</td></tr>
   </tbody></table></div>
+  <p>The same notes app on each of these backends, with CSRF protection and a generated client, is in <code>examples/fullstack-viper</code>, <code>-flask</code>, <code>-django</code>, <code>-go</code> and <code>-node</code>.</p>
   <p>Sign-in stays on the server. Send the user to the backend's login route (for Viper, its <code>auth</code> module) and read the signed-in user from an API call such as <code>/api/me</code> into a <code>Store[Session]</code>.</p>
 </section>
 

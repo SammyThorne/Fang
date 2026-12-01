@@ -49,3 +49,51 @@ jobs:
         working-directory: integrations/fang-go
       - run: npm ci --ignore-scripts && npm test
         working-directory: integrations/express
+
+  # One job per backend: build the compiler and the frontend, run the backend, use the app in Chrome.
+  fullstack:
+    name: fullstack-${{ matrix.backend }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [viper, flask, django, go, node]
+    env:
+      LLVM_SYS_191_PREFIX: /usr/lib/llvm-19
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo build --locked -p fang_cli
+      - if: matrix.backend == 'flask' || matrix.backend == 'django'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - if: matrix.backend == 'flask' || matrix.backend == 'django'
+        run: pip install -r examples/fullstack-${{ matrix.backend }}/requirements.txt
+      - if: matrix.backend == 'go'
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false
+      - if: matrix.backend == 'node'
+        run: npm ci --ignore-scripts
+        working-directory: examples/fullstack-node
+      # The Viper compiler of the revision whose front end Fang uses.
+      - if: matrix.backend == 'viper'
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main" | sudo tee /etc/apt/sources.list.d/llvm19.list
+          sudo apt-get update
+          sudo apt-get install -y build-essential llvm-19-dev libgc1 libpolly-19-dev libzstd-dev binutils
+          rev=$(sed -n 's/^lang_syntax = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+          git clone --filter=blob:none https://github.com/SammyThorne/new_language "$RUNNER_TEMP/viper"
+          git -C "$RUNNER_TEMP/viper" checkout --detach "$rev"
+          make -C "$RUNNER_TEMP/viper" debug
+          echo "VIPER=$RUNNER_TEMP/viper/target/debug/viper" >> "$GITHUB_ENV"
+      - run: node examples/fullstack-web/test.mjs target/debug/fang ${{ matrix.backend }}
+        env:
+          CHROMIUM: google-chrome

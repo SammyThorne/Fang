@@ -1,0 +1,5 @@
+# The names that `server.js` gives csrf-csrf.
+import http
+
+pub def configure():
+    http.configure(csrf_cookie="csrf", csrf_header="X-CSRF-Token")

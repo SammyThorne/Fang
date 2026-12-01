@@ -1,0 +1,48 @@
+# A client for Notes. Generated: change the API, then run
+#   fang api import http://127.0.0.1:8080/api/openapi.json --module api
+
+import fang.api as client
+import http
+import json
+
+@derive(Json)
+pub struct Note:
+    id: int
+    title: str
+    body: str
+
+@derive(Json)
+pub struct NoteDraft:
+    title: str
+    body: str
+
+pub def list_notes() -> Result[list[Note], http.Error]:
+    """List Notes"""
+    call = client.request("GET", "/api/notes")
+    return client.decode[list[Note]](call.send()?)
+
+pub def create_note(body: NoteDraft) -> Result[Note, http.Error]:
+    """Create Note"""
+    call = client.request("POST", "/api/notes")
+    call.json(json.encode(body))
+    return client.decode[Note](call.send()?)
+
+pub def get_note(id: int) -> Result[Note, http.Error]:
+    """Get Note"""
+    call = client.request("GET", "/api/notes/")
+    call.segment(str(id))
+    return client.decode[Note](call.send()?)
+
+pub def update_note(id: int, body: NoteDraft) -> Result[Note, http.Error]:
+    """Update Note"""
+    call = client.request("PUT", "/api/notes/")
+    call.segment(str(id))
+    call.json(json.encode(body))
+    return client.decode[Note](call.send()?)
+
+pub def delete_note(id: int) -> Result[None, http.Error]:
+    """Delete Note"""
+    call = client.request("DELETE", "/api/notes/")
+    call.segment(str(id))
+    _ = call.send()?
+    return Ok(None)

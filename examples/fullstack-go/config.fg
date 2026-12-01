@@ -1,0 +1,5 @@
+# Go's `http.CrossOriginProtection` goes by headers that the browser sets, so there is no token to
+# send.
+
+pub def configure():
+    pass

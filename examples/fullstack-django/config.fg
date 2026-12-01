@@ -1,0 +1,5 @@
+# Django's names.
+import http
+
+pub def configure():
+    http.configure(csrf_cookie="csrftoken", csrf_header="X-CSRFToken")

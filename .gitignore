@@ -6,3 +6,5 @@ node_modules/
 /examples/*/app.css
 /examples/*/app.*.js
 /examples/*/app.*.css
+/examples/*/dist/
+__pycache__/

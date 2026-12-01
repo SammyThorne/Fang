@@ -1,0 +1,89 @@
+# The notes API and the built web app.
+import http
+import os
+from shared.models import check_body, check_title
+
+@derive(Json)
+@frozen
+struct Note:
+    id: int
+    title: str
+    body: str
+
+@derive(Json)
+@frozen
+struct NoteDraft:
+    title: str
+    body: str
+
+@frozen
+struct App:
+    notes: Mutex[dict[int, Note]]
+    last: Atomic[int]
+
+def checked(id: int, draft: NoteDraft) -> Result[Note]:
+    match (check_title(draft.title), check_body(draft.body)):
+        case (Ok(title), Ok(body)): return Note(id, title, body)
+        case (Err(message), _): return Err(http.Error(422, message))
+        case (_, Err(message)): return Err(http.Error(422, message))
+
+impl App:
+    @http.get("/notes")
+    def list_notes(self) -> list[Note]:
+        with self.notes.lock() as notes:
+            return notes.values()
+
+    @http.post("/notes", status=201, errors=[422])
+    def create_note(self, body: NoteDraft) -> Result[Note]:
+        note = checked(self.last.increment(), body)?
+        with self.notes.lock() as notes:
+            notes[note.id] = note
+        return note
+
+    @http.get("/notes/{id}", errors=[404])
+    def get_note(self, id: int) -> Result[Note]:
+        with self.notes.lock() as notes:
+            match notes.get(id):
+                case Some(note): return note
+                case None: return Err(http.Error(404, "no such note"))
+
+    @http.put("/notes/{id}", errors=[404, 422])
+    def update_note(self, id: int, body: NoteDraft) -> Result[Note]:
+        note = checked(id, body)?
+        with self.notes.lock() as notes:
+            if id not in notes:
+                return Err(http.Error(404, "no such note"))
+            notes[id] = note
+        return note
+
+    @http.delete("/notes/{id}", errors=[404])
+    def delete_note(self, id: int) -> Result[None]:
+        with self.notes.lock() as notes:
+            if id not in notes:
+                return Err(http.Error(404, "no such note"))
+            _ = notes.pop(id)
+        return Ok(None)
+
+def script_token(req: http.Request, next: http.Handler) -> Result[http.Response]:
+    """The token in a cookie that the page's script can read: the one of `http.csrf` is HttpOnly."""
+    response = next(req)?
+    if req.method == "GET":
+        response.set_cookie("csrf_token", http.csrf_token(req), http_only=False)
+    return Ok(response)
+
+def first_notes() -> dict[int, Note]:
+    return {
+        1: Note(1, "Shopping", "Bread, tea, oranges"),
+        2: Note(2, "Ideas", "A language for the browser"),
+    }
+
+def main():
+    server = http.Server()
+    server.use(http.csrf(tokens=True))
+    server.use(script_token)
+    server.mount(App(Mutex(first_notes()), Atomic(2)), "/api")
+    server.docs("/docs", title="Notes", version="1.0.0")
+    server.static("/", "dist", fallback="index.html")
+    port = os.getenv("PORT").unwrap_or("8080")
+    print(f"http://localhost:{port}")
+    server.listen(f"127.0.0.1:{port}").unwrap()

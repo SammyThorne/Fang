@@ -1,0 +1,5 @@
+# Viper's `http.csrf(tokens=True)`. `server.vi` sets the cookie.
+import http
+
+pub def configure():
+    http.configure(csrf_cookie="csrf_token", csrf_header="X-CSRF-Token")
