@@ -48,6 +48,7 @@ usage:
   {CLI_NAME} check [file]                 type-check a program
   {CLI_NAME} build [file...] [--release] [--dist dir]
                                   write `dist/` for a server: pages' files and a manifest
+    --static                      write a page that opens from disk, and from any folder of a site
     --ssr                         also write `dist-server/`, which renders pages in Node.js
     --api <url>                   where prerendered pages get their data while building
   {CLI_NAME} build <file> -o out.js       compile a program to JavaScript and CSS files
@@ -314,6 +315,7 @@ fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
         match arg.as_str() {
             "--release" => release = true,
             "--dist" if !rest.as_slice().is_empty() => dist = rest.next().map(PathBuf::from),
+            "--static" => rendering.from_disk = true,
             "--ssr" => rendering.module = true,
             "--api" if !rest.as_slice().is_empty() => rendering.api = rest.next().cloned().unwrap_or_default(),
             "-o" if !rest.as_slice().is_empty() => output = rest.next().map(PathBuf::from),
@@ -328,6 +330,19 @@ fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
                 return Err(Failure(EXIT_USAGE));
             }
         }
+    }
+    if rendering.from_disk {
+        let other = [
+            ("--ssr", rendering.module),
+            ("-o", output.is_some()),
+            ("--emit-viper", viper),
+            ("--emit", emit.is_some()),
+        ];
+        if let Some((other, _)) = other.iter().find(|(_, given)| *given) {
+            eprintln!("error: `--static` cannot be used with `{other}`\n\n{}", usage());
+            return Err(Failure(EXIT_USAGE));
+        }
+        dist = dist.or_else(|| Some(PathBuf::from("dist")));
     }
     if viper {
         let [file] = &files[..] else {

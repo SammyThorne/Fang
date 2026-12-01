@@ -374,3 +374,11 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **Spec v1 is frozen** for 1.x: it changes only where it is wrong, and releases may add to it.
 - **The weekly Viper job** (`viper-main.yml`) merges Viper's `main` into the pinned revision rather than building `main` itself, which lacks the Fang dialect.
 
+### F47: `build --static`, a page without a server
+
+Asked for by the user after 1.0. The spec's "Serving the build" has the behaviour. It is an addition, which spec v1 allows.
+
+- **One ordinary script**, because browsers load modules only from a server: `<script defer>`, with addresses relative to the page. A module is strict and UTF-8 whatever the page says, so the script says `"use strict"`, its tag has `charset`, and a style sheet that is not ASCII starts with `@charset`.
+- **Release or debug**, as without `--static`. The code is the same; Vite bundles packages as one `iife`.
+- **Routes are an error** rather than hash addresses or a script with every page in it. A router without a server would be a second way for addresses to work, and the routes' chunks and prerendered pages are what `--static` cannot have.
+- **Tested in Chromium from `file://`**: `STATIC=debug` and `STATIC=release` run the browser tests that way, on a page that names no encoding, in a folder with a space in its name.

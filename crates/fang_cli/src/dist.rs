@@ -1,5 +1,5 @@
 //! `build` without `-o`: `dist/`, with hashed files and a manifest that backends read (P5.3,
-//! decision F34).
+//! decision F34), or with `--static`, a page that needs no server (F47).
 
 use crate::{EXIT_COMPILE_ERROR, Failure, frontend, generate, node, write};
 use fang_codegen_js::{Output, Server};
@@ -65,12 +65,16 @@ fn is_page(path: &str) -> bool {
 }
 
 /// The tags of an entry, for a page's head: its styles, and its script.
-fn tags(entry: &Value) -> (String, String) {
+///
+/// For a page that is opened from disk, the addresses are relative to it, and the script is not a
+/// module, which browsers only load from a server. Its encoding is said, as a module's is known.
+fn tags(entry: &Value, from_disk: bool) -> (String, String) {
+    let (root, kind) = if from_disk { ("", "defer charset=\"utf-8\"") } else { ("/", "type=\"module\"") };
     let mut styles = String::new();
     for css in entry["css"].as_array().into_iter().flatten() {
-        styles += &format!("<link rel=\"stylesheet\" href=\"/{}\">\n", css.as_str().unwrap_or(""));
+        styles += &format!("<link rel=\"stylesheet\" href=\"{root}{}\">\n", css.as_str().unwrap_or(""));
     }
-    let script = format!("<script type=\"module\" src=\"/{}\"></script>\n", entry["js"].as_str().unwrap_or(""));
+    let script = format!("<script {kind} src=\"{root}{}\"></script>\n", entry["js"].as_str().unwrap_or(""));
     (styles, script)
 }
 
@@ -81,6 +85,8 @@ pub struct Rendering {
     pub module: bool,
     /// Where prerendered pages get their data.
     pub api: String,
+    /// Write a page that needs no server: one script, which is not a module.
+    pub from_disk: bool,
 }
 
 /// Where a prerendered page goes: `/about` is `about/index.html`.
@@ -104,7 +110,7 @@ fn import_path(from: &Path, to: &Path) -> String {
 
 /// The text of the module that renders an entry's pages.
 fn module(built: &Output, entry: &Value, shell: Option<&str>, source: &Path, folder: &Path) -> String {
-    let (mut styles, script) = tags(entry);
+    let (mut styles, script) = tags(entry, false);
     // A chunk's styles come with its code, which the page may have none of.
     for css in entry["preload"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         if css.ends_with(".css") {
@@ -160,9 +166,9 @@ fn prerender_in(folder: &Path, module: &str, paths: &[&str], api: &str) -> Resul
 }
 
 /// Put an entry's tags in the page shell, at the end of its head.
-fn page(shell: &str, entry: &Value) -> Result<String, String> {
+fn page(shell: &str, entry: &Value, from_disk: bool) -> Result<String, String> {
     let at = shell.to_ascii_lowercase().find("</head>").ok_or("`index.html` has no `</head>`")?;
-    let (styles, script) = tags(entry);
+    let (styles, script) = tags(entry, from_disk);
     Ok(format!("{}{styles}{script}{}", &shell[..at], &shell[at..]))
 }
 
@@ -188,6 +194,12 @@ fn bundled(css: Option<&str>, files: &[crate::npm::File]) -> Value {
 }
 
 pub fn build(files: &[PathBuf], dist: &Path, release: bool, rendering: &Rendering) -> Result<(), Failure> {
+    let from_disk = rendering.from_disk;
+    // The page shell gets the first entry.
+    let shell = fs::read_to_string("index.html").ok();
+    if from_disk && shell.is_none() {
+        return Err(fail("`--static` needs an `index.html` to put the program in".into()));
+    }
     let mut manifest = Map::new();
     let mut outputs: Vec<(String, Vec<u8>)> = Vec::new();
     let mut servers: Vec<(String, PathBuf, Output, Vec<String>)> = Vec::new();
@@ -200,6 +212,15 @@ pub fn build(files: &[PathBuf], dist: &Path, release: bool, rendering: &Renderin
             return Err(fail(format!("two entries are named `{name}`")));
         }
         let Some(checked) = frontend(file, None)? else { continue };
+        if let Some(route) = checked.program.routes.first().filter(|_| from_disk) {
+            return Err(fail(format!(
+                "`--static` cannot build `{}`: it has routes, and `{}` is an address that a server answers\n\
+                 help: show the pages from one component, or build without `--static` and serve `{}`",
+                file.display(),
+                route.path,
+                dist.display()
+            )));
+        }
         let prerendered: Vec<String> =
             checked.program.routes.iter().filter(|r| r.prerender).map(|r| r.path.clone()).collect();
         let server = rendering.module || !prerendered.is_empty();
@@ -211,13 +232,14 @@ pub fn build(files: &[PathBuf], dist: &Path, release: bool, rendering: &Renderin
         }
         if !built.modules.is_empty() {
             let css = (!built.css.is_empty()).then(|| format!("assets/{}", hashed(&format!("{name}.css"), &built.css)));
-            let files = crate::npm::bundle(file, &name, &built, release)?;
+            let files = crate::npm::bundle(file, &name, &built, release, from_disk)?;
             manifest.insert(name, bundled(css.as_deref(), &files));
             outputs.extend(css.map(|path| (path, built.css.into_bytes())));
             outputs.extend(files.into_iter().map(|f| (f.path, f.bytes)));
             continue;
         }
-        let mut js = built.js;
+        // A module is strict, and a script only if it says so.
+        let mut js = if from_disk { format!("\"use strict\";\n{}", built.js) } else { built.js };
         let (styles, scripts): (Vec<_>, Vec<_>) = built.files.into_iter().partition(|(n, _)| n.ends_with(".css"));
         let mut preload = Vec::new();
         // A file's name depends on what it loads: styles first, then chunks, then the main file.
@@ -249,12 +271,10 @@ pub fn build(files: &[PathBuf], dist: &Path, release: bool, rendering: &Renderin
     }
     fs::create_dir_all(dist.join("assets"))
         .map_err(|e| fail(format!("cannot create `{}`: {e}", dist.join("assets").display())))?;
-    // The page shell gets the first entry.
-    let shell = fs::read_to_string("index.html").ok();
     if let Some(shell) = &shell
         && let Some((_, entry)) = manifest.iter().next()
     {
-        outputs.insert(0, ("index.html".into(), page(shell, entry).map_err(fail)?.into_bytes()));
+        outputs.insert(0, ("index.html".into(), page(shell, entry, from_disk).map_err(fail)?.into_bytes()));
     }
     let mut modules = Vec::new();
     for (name, source, renders, paths) in &servers {
@@ -296,6 +316,14 @@ pub fn build(files: &[PathBuf], dist: &Path, release: bool, rendering: &Renderin
     let manifest = serde_json::to_string_pretty(&Value::Object(manifest)).expect("plain JSON") + "\n";
     outputs.push(("manifest.json".into(), manifest.into_bytes()));
 
+    if from_disk {
+        // No server says what the encoding is, and the page may not.
+        for (_, text) in outputs.iter_mut().filter(|(path, text)| path.ends_with(".css") && !text.is_ascii()) {
+            if !text.starts_with(b"@charset") {
+                text.splice(0..0, *b"@charset \"utf-8\";\n");
+            }
+        }
+    }
     let before = fs::read_to_string(dist.join("manifest.json")).unwrap_or_default();
     for (path, text) in &outputs {
         let file = dist.join(path);

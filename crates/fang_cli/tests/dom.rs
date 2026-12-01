@@ -8,16 +8,24 @@ use std::process::Command;
 
 #[test]
 fn dom_programs() {
-    run(false);
+    run("", "");
 }
 
 /// The same programs, whose pages a server has rendered (P5.6).
 #[test]
 fn rendered_by_a_server() {
-    run(true);
+    run("SSR", "1");
 }
 
-fn run(ssr: bool) {
+/// The same programs, opened from disk (F47), as debug and release builds.
+#[test]
+fn opened_from_disk() {
+    run("STATIC", "debug");
+    run("STATIC", "release");
+}
+
+/// `mode` is the variable that says how the programs are run, if it is not the usual way.
+fn run(mode: &str, value: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     let chromium = std::env::var_os("CHROMIUM").unwrap_or_else(|| "chromium".into());
     if Command::new(&chromium).arg("--version").output().is_err() {
@@ -30,7 +38,8 @@ fn run(ssr: bool) {
         .arg(root.join("tests/dom/run.mjs"))
         .arg(compiler)
         .env("CHROMIUM", chromium)
-        .env("SSR", if ssr { "1" } else { "" })
+        .envs([("SSR", ""), ("STATIC", "")])
+        .envs((!mode.is_empty()).then_some((mode, value)))
         .output()
         .expect("node runs");
     let stdout = String::from_utf8_lossy(&output.stdout);

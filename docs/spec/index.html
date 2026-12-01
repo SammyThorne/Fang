@@ -1195,6 +1195,18 @@ mux.Handle("/", fang.SPA(sub))   // serves files, falls back to index.html</code
   <h4>Node.js (Express)</h4>
   <pre><code class="js">app.use(express.static("dist"));
 app.get(/^(?!\/api).*/, (req, res) => res.sendFile("index.html", { root: "dist" }));</code></pre>
+  <h3 id="static">A page without a server</h3>
+  <p>Browsers do not load the usual build from disk: a script that is a module needs a server. <code>fang build --static</code> writes a <code>dist/</code> whose <code>index.html</code> you can open with a double click, send to someone, or put in any folder of a site. It is a debug build, or a release build with <code>--release</code>.</p>
+  <pre><code class="sh">fang build --static
+fang build --release --static
+xdg-open dist/index.html</code></pre>
+  <ul>
+    <li><b>One script, which is not a module</b>, and addresses relative to the page. The program, what it does and how it updates are the same. The packages in <code>[npm]</code> are in the script.</li>
+    <li><b>The project needs an <code>index.html</code></b>, which the program is put in. Addresses that you write in it yourself are left as they are: use <code>logo.png</code> rather than <code>/logo.png</code>.</li>
+    <li><b>No routes.</b> A route is an address that a server answers, so a program with <code>@route</code> is an error. Show its pages from one component instead.</li>
+    <li><b>Requests need a whole address</b>, such as <code>https://notes.example/api</code>, and a server that allows them from other origins. From disk, <code>/api</code> is no address: the request gives <code>Err</code>.</li>
+    <li>It cannot be combined with <code>--ssr</code>, <code>-o</code> or <code>--emit</code>.</li>
+  </ul>
   <h3>Fang inside server-rendered pages</h3>
   <p>To add Fang to pages your backend already renders, read the manifest and print the tags for an entry. Small helper packages do this: <code>fang-flask</code>, <code>django-fang</code>, <code>fang-go</code> and <code>@fang/express</code>. They are in <code>integrations/</code>, and not published to a package index yet.</p>
   <pre><code class="html">{# Jinja2 #}
@@ -1363,7 +1375,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
   <div class="tbl"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody>
     <tr><td><code>fang new &lt;name&gt;</code></td><td>Create a project</td></tr>
     <tr><td><code>fang dev [file] [--port number]</code></td><td>Dev server with proxy and hot reload, for <code>src/main.fg</code> or the file. The page is the <code>index.html</code> next to <code>fang.toml</code>, or next to the file if there is none; the program is added to it</td></tr>
-    <tr><td><code>fang build [file...] [--release] [--dist dir] [--ssr] [--api url]</code></td><td>Write <code>dist/</code>, and with <code>--ssr</code> also <code>dist-server/</code>. <code>--api</code> is where prerendered pages get their data</td></tr>
+    <tr><td><code>fang build [file...] [--release] [--dist dir] [--static] [--ssr] [--api url]</code></td><td>Write <code>dist/</code>; with <code>--static</code>, so that <a href="#static">it opens from disk</a>; and with <code>--ssr</code> also <code>dist-server/</code>. <code>--api</code> is where prerendered pages get their data</td></tr>
     <tr><td><code>fang build file.fg --emit-viper [-o out.vi]</code></td><td>Write the file's <code>StaticHtml</code> functions as a Viper module</td></tr>
     <tr><td><code>fang check</code></td><td>Type-check without building</td></tr>
     <tr><td><code>fang run file.fg</code></td><td>Run <code>main</code> in Node (for scripts and tests without a page)</td></tr>

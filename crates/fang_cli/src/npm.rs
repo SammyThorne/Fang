@@ -198,8 +198,8 @@ pub struct File {
     pub style: bool,
 }
 
-/// Bundle an entry with the packages it uses.
-pub fn bundle(source: &Path, name: &str, built: &Output, release: bool) -> Result<Vec<File>, Failure> {
+/// Bundle an entry with the packages it uses: modules, or with `script`, one file that is not a module.
+pub fn bundle(source: &Path, name: &str, built: &Output, release: bool, script: bool) -> Result<Vec<File>, Failure> {
     let Some(project) = project(source)? else {
         return Err(fail(format!(
             "`{}` uses JavaScript modules, which needs a `{MANIFEST_FILE}` in its folder or one around it, with the packages in `[npm]`",
@@ -210,7 +210,7 @@ pub fn bundle(source: &Path, name: &str, built: &Output, release: bool) -> Resul
     let source = source.canonicalize().unwrap_or_else(|_| source.to_path_buf());
     let folder = source.parent().unwrap_or(Path::new(""));
     let stage = project.root.join("node_modules").join(format!(".{CLI_NAME}-{name}-{}", std::process::id()));
-    let files = staged(&project, &stage, folder, name, built, release);
+    let files = staged(&project, &stage, folder, name, built, (release, script));
     let _ = fs::remove_dir_all(&stage);
     files
 }
@@ -221,7 +221,7 @@ fn staged(
     folder: &Path,
     name: &str,
     built: &Output,
-    release: bool,
+    (release, one_script): (bool, bool),
 ) -> Result<Vec<File>, Failure> {
     fs::create_dir_all(stage).map_err(|e| fail(format!("cannot create `{}`: {e}", stage.display())))?;
     write(&stage.join(format!("{name}.js")), &built.js)?;
@@ -233,7 +233,8 @@ fn staged(
     let output = Command::new(node())
         .arg(&script)
         .args([&project.root, folder])
-        .args([if release { "true" } else { "false" }, name])
+        .args([release.to_string(), one_script.to_string()])
+        .arg(name)
         .args(&built.modules)
         .current_dir(&project.root)
         .output()

@@ -1,14 +1,15 @@
 // Bundles one entry with Vite (P6.3, decision F36). The compiler writes this file and the entry's
 // files to one folder under `node_modules/`, so that packages are found, and runs it there:
 //
-//   node bundle.mjs ROOT FOLDER RELEASE NAME MODULE...
+//   node bundle.mjs ROOT FOLDER RELEASE SCRIPT NAME MODULE...
 //
-// FOLDER is where modules named by path (./x.js) are. The bundled files are printed as JSON.
+// FOLDER is where modules named by path (./x.js) are. If SCRIPT is `true`, the program is one script
+// that is not a module, with what it would load later in it (F47). The bundled files are printed as JSON.
 import { build } from "vite";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const [root, folder, release, name, ...modules] = process.argv.slice(2);
+const [root, folder, release, script, name, ...modules] = process.argv.slice(2);
 const stage = dirname(fileURLToPath(import.meta.url));
 const result = await build({
   root,
@@ -36,6 +37,7 @@ const result = await build({
     rollupOptions: {
       input: { [name]: join(stage, name + ".js") },
       output: {
+        ...(script === "true" ? { format: "iife", inlineDynamicImports: true } : {}),
         entryFileNames: "assets/[name]-[hash].js",
         chunkFileNames: "assets/[name]-[hash].js",
         assetFileNames: "assets/[name]-[hash][extname]",

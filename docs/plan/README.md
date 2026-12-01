@@ -54,6 +54,14 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
+### 2026-12-01: `build --static` (after 1.0)
+
+**Done** (F47, asked for by the user; not in any phase): `fang build --static`, with or without `--release`, writes a `dist/` that opens from disk and from any folder of a site. `STATIC=debug` and `STATIC=release` run the browser tests on such pages, and `cargo test` runs both. `tests/dom/text.fg` is new: text that is not ASCII, in markup and styles.
+
+**Limits:** programs with routes are refused. It is on `main` and not in the 1.0.0 release; a 1.1.0 would be the first to have it.
+
+**Ideas for later:** sites in a folder for programs with routes (the router takes addresses from `/`), and `--static` for them.
+
 ### 2026-12-01: Phase 8 done, and Fang 1.0.0 released
 
 **Done**
@@ -66,8 +74,8 @@ Newest first. One entry per finished or paused phase: date, phase, final commit,
 - The release was made from a clone that was shallow at `e58a592`. In such a clone, `git pull --rebase` finds no common history and conflicts in whole files; run `git fetch --unshallow` first. (This one is fixed.)
 
 **Ideas for later**
-- A page that opens from disk. `dist/index.html` needs a server (`/assets/...` and a module). `fang build FILE -o out.js` with a hand-written page works from `file://`, but no document says so.
-- `fang --help`, which is an unknown option; only `fang` by itself prints the usage.
+- A page that opens from disk. Done: see the entry above.
+- `fang build --help` and the like, which are unknown options. (This said `fang --help`, which works.)
 
 There is no later phase. Work after 1.0 needs a plan, and spec v1 only takes additions and corrections.
 

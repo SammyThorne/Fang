@@ -1,0 +1,22 @@
+# Text that is not ASCII, in markup and in styles. Opened from disk (STATIC), the page names no encoding.
+# dom: expect p => Crème brûlée × 2 ☀ 日本
+# dom: eval getComputedStyle(document.querySelector("p"), "::before").content => "\"→\""
+# dom: eval getComputedStyle(document.querySelector("#app > *")).fontFamily => "Grün"
+
+from fang import mount
+
+const STYLES = css"""
+main { font-family: "Grün"; }
+p::before { content: "→"; }
+"""
+
+@component
+struct App:
+    pass
+
+impl App:
+    def render(self) -> Html:
+        return f"<main><p>Crème brûlée × 2 ☀ 日本</p></main>"
+
+def main():
+    mount("#app", App())

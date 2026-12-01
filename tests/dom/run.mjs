@@ -36,6 +36,9 @@
 // With `SSR=1`, every page is written by the module that `build --ssr` makes, and the program has to
 // attach to it (P5.6): no element is made or removed before the page's load event.
 //
+// With `STATIC=debug` or `STATIC=release`, every page is what `build --static` writes, opened from disk
+// (F47). The page names no encoding, so the program's text must arrive right without one.
+//
 //   node tests/dom/run.mjs COMPILER [FILTER]      (CHROMIUM names the browser; default `chromium`)
 
 import { spawn, spawnSync, execFileSync } from "node:child_process";
@@ -67,7 +70,16 @@ const NOT_SSR = {
   styles: "a server's page has every style sheet from the start",
   stores: "it has a div in a p, which HTML text cannot",
 };
+/** Programs that a page opened from disk cannot run, and why. @type {Record<string, string>} */
+const NOT_STATIC = {
+  http_client: "it asks the server that its page came from",
+  refs_events: "it expects the address of its page",
+};
 const ssr = !!process.env.SSR;
+const fromDisk = process.env.STATIC ?? "";
+if (!["", "debug", "release"].includes(fromDisk)) throw new Error("STATIC is `debug` or `release`");
+/** Whether a program has routes, which need a server. @param {{script: string, program: string}} t */
+const routed = (t) => /^@route\b/m.test(readFileSync(t.program || t.script, "utf8"));
 /** @type {{label: string, name: string, program: string, script: string, project?: string}[]} */
 const tests = [
   ...readdirSync(here)
@@ -80,7 +92,7 @@ const tests = [
     .sort()
     .map((d) => ({ label: `examples/${d}`, name: `example-${d}`, program: join(examples, d, "app.fg"), script: join(examples, d, "test.dom") })),
   { label: "npm", name: "npm", program: "", script: join(here, "npm/src/main.fg"), project: join(here, "npm") },
-].filter((t) => (!filter || t.label.includes(filter)) && !(process.env.SSR && (t.project || t.name in NOT_SSR)));
+].filter((t) => (!filter || t.label.includes(filter)) && !(ssr && (t.project || t.name in NOT_SSR)) && !(fromDisk && (t.name in NOT_STATIC || routed(t))));
 const work = mkdtempSync(join(tmpdir(), "dom-tests-"));
 
 // ---- a page server: /NAME.html and /NAME.js from the work directory
@@ -188,6 +200,18 @@ function buildProject(project, name) {
   return readFileSync(join(copy, "dist/index.html"), "utf8");
 }
 
+/** Build a program, or a project, as a page that opens from disk, and give the page's path.
+ * @param {string} program @param {string} name @param {string} [project] */
+function buildStatic(program, name, project) {
+  const folder = join(work, "a folder", name);
+  mkdirSync(folder, { recursive: true });
+  if (project) cpSync(project, folder, { recursive: true, filter: (f) => !["node_modules", "dist"].includes(basename(f)) });
+  writeFileSync(join(folder, "index.html"), `<!doctype html><html><head></head><body><div id="app"></div></body></html>`);
+  const args = ["build", ...(project ? [] : [program]), "--static", ...(fromDisk === "release" ? ["--release"] : [])];
+  execFileSync(compiler, args, { cwd: folder, stdio: ["ignore", "ignore", "pipe"] });
+  return pathToFileURL(join(folder, "dist/index.html")).href;
+}
+
 /** Build a program and the module that renders it. @param {string} program @param {string} name */
 async function buildServer(program, name) {
   const folder = join(work, "ssr", name);
@@ -203,9 +227,11 @@ async function buildServer(program, name) {
 async function runTest({ name, program, script, project }) {
   const source = readFileSync(script, "utf8");
   let page = "";
+  let file = "";
   try {
     render = null;
-    if (ssr && !project) render = await buildServer(program, name);
+    if (fromDisk) file = buildStatic(program, name, project);
+    else if (ssr && !project) render = await buildServer(program, name);
     else if (project) page = buildProject(project, name);
     else execFileSync(compiler, ["build", program, "-o", join(work, name + ".js")], { stdio: ["ignore", "ignore", "pipe"] });
   } catch (e) {
@@ -268,7 +294,7 @@ async function runTest({ name, program, script, project }) {
   );
   const start = steps(source).find((s) => s.startsWith("start "));
   const first = start ? start.slice("start ".length) : `/${name}.html`;
-  await load(() => send("Page.navigate", { url: origin + first }, sessionId));
+  await load(() => send("Page.navigate", { url: file || origin + first }, sessionId));
 
   /** @param {string} expression */
   const evaluate = async (expression) => {

@@ -256,3 +256,86 @@ server.close();
     assert_eq!(lines(&text), lines(&expected.join("\n")), "{}", String::from_utf8_lossy(&output.stderr));
     fs::remove_dir_all(&folder).unwrap();
 }
+
+/// `--static` (F47). That the pages work is tested in a browser, by `tests/dom/run.mjs` with `STATIC`.
+#[test]
+fn a_page_that_opens_from_disk() {
+    let folder = project("static");
+    let stderr = |args: &[&str]| {
+        let output = build(&folder, args);
+        assert!(!output.status.success());
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    source(&folder, "main", "def main():\n    print(\"hello\")\n");
+    assert!(stderr(&["--static"]).contains("`--static` needs an `index.html`"));
+    fs::write(folder.join("index.html"), "<html><head></head><body></body></html>").unwrap();
+
+    let mut sizes = Vec::new();
+    for args in [&["--static"][..], &["--static", "--release"]] {
+        let output = build(&folder, args);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        // One build's files replace the other's.
+        let files = assets(&folder);
+        let [script] = &files.iter().collect::<Vec<_>>()[..] else { panic!("{files:?}") };
+        assert_eq!(files, listed(&folder));
+        let tag = format!("<script defer charset=\"utf-8\" src=\"assets/{script}\"></script>\n");
+        let shell = fs::read_to_string(folder.join("dist/index.html")).unwrap();
+        assert_eq!(shell, format!("<html><head>{tag}</head><body></body></html>"));
+        let text = fs::read_to_string(folder.join("dist/assets").join(script)).unwrap();
+        assert!(text.starts_with("\"use strict\";\n"));
+        sizes.push(text.len());
+    }
+    assert!(sizes[1] < sizes[0], "a release build is smaller: {sizes:?}");
+
+    // A build without it is as it was. A named file goes to `dist/` too.
+    assert!(build(&folder, &[]).status.success());
+    let shell = fs::read_to_string(folder.join("dist/index.html")).unwrap();
+    assert!(shell.contains("<script type=\"module\" src=\"/assets/main-"), "{shell}");
+    assert!(build(&folder, &[&format!("src/main.{SOURCE_EXTENSION}"), "--static"]).status.success());
+    assert!(fs::read_to_string(folder.join("dist/index.html")).unwrap().contains("<script defer"));
+
+    // Styles that are not ASCII say so.
+    let styled = page_with("\u{2192}");
+    source(&folder, "main", &styled);
+    assert!(build(&folder, &["--static"]).status.success());
+    let css = assets(&folder).into_iter().find(|f| f.ends_with(".css")).expect("the styles");
+    let css = fs::read_to_string(folder.join("dist/assets").join(css)).unwrap();
+    assert!(css.starts_with("@charset \"utf-8\";\n") && css.contains('\u{2192}'), "{css}");
+
+    // What a server is needed for is refused, and nothing is written.
+    let before = fs::read_to_string(folder.join("dist/index.html")).unwrap();
+    source(&folder, "main", &page("red"));
+    let text = stderr(&["--static"]);
+    assert!(text.contains("it has routes, and `/` is an address that a server answers"), "{text}");
+    assert_eq!(fs::read_to_string(folder.join("dist/index.html")).unwrap(), before);
+    for other in [&["--ssr"][..], &["-o", "x.js"], &["--emit=js"], &["--emit-viper"]] {
+        let output = build(&folder, &[&["--static"], other].concat());
+        assert_eq!(output.status.code(), Some(2), "{other:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("`--static` cannot be used with"), "{other:?}");
+    }
+    assert!(!folder.join("x.js").exists());
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+/// A program without routes, with styles that show this text.
+fn page_with(content: &str) -> String {
+    format!(
+        "from {CLI_NAME} import mount
+
+const STYLES = css\"\"\"
+p::before {{ content: \"{content}\"; }}
+\"\"\"
+
+@component
+struct App:
+    pass
+
+impl App:
+    def render(self) -> Html:
+        return f\"<p>text</p>\"
+
+def main():
+    mount(\"#app\", App())
+"
+    )
+}
