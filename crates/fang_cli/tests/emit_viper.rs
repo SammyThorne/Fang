@@ -5,7 +5,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const VIEWS: &str = include_str!("../../../tests/emit_viper/views.fg");
 const SHARED: &str = include_str!("../../../tests/emit_viper/shared.vi");
 const BODY: &str = include_str!("../../../tests/emit_viper/body.txt");
 
@@ -16,6 +15,11 @@ fn fang(args: &[&str], dialect: &str) -> Output {
 fn stdout(output: Output) -> String {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8(output.stdout).unwrap()
+}
+
+fn views() -> String {
+    let file = format!("../../tests/emit_viper/views.{SOURCE_EXTENSION}");
+    fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap()
 }
 
 fn folder(name: &str) -> PathBuf {
@@ -34,7 +38,7 @@ fn the_same_html() {
     let views = path(&dir, &format!("views.{SOURCE_EXTENSION}"));
     let program = path(&dir, &format!("a.{SOURCE_EXTENSION}"));
     let server = path(&dir, "b.vi");
-    fs::write(&views, VIEWS).unwrap();
+    fs::write(&views, self::views()).unwrap();
     fs::write(dir.join("shared.vi"), SHARED).unwrap();
     let uses = |from: &str| format!("{from}\nfrom shared import Note\n\ndef main():\n{BODY}");
     fs::write(&program, uses("from fang import render\nimport views as V")).unwrap();
