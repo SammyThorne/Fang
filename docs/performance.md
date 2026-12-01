@@ -1,8 +1,25 @@
-# Phase 3 browser performance
+# Performance
+
+## Budgets that CI enforces (P8.2)
+
+`node bench/budgets.mjs target/release/fang` runs in CI's `budgets` job on every push, and `node bench/keyed.mjs` in the nightly workflow (F46).
+
+| Budget | Limit | 1 December 2026 |
+|---|---:|---:|
+| Runtime of `tests/dom/counter.fg`, gzip | 7,500 bytes | 7,310 |
+| Runtime of `examples/todomvc/app.fg`, gzip | 10,000 bytes | 9,985 |
+| Router, store, resource and request code in either | none | none |
+| Compiling `examples/notes`, release compiler, median of 21 | 100 ms | 18 ms |
+| Any keyed operation, Fang's time over Solid's | 1.50 | see below |
+
+TodoMVC's runtime is 15 bytes under its limit, so a change to the runtime that it uses will need something else made smaller.
+
+**Keyed, for 1.0.** Two local runs of `bench/keyed.mjs` were stopped before the end. The one that measured both frameworks got through four operations: create 1k 75.4 against 63.1 ms (1.19), replace 1k 84.7 against 71.8 (1.18), update every tenth row 46.8 against 45.4 (1.03), select 9.8 against 9.8 (1.00). The other five were last compared at the end of Phase 3, below, and the nightly job compares all nine. Both frameworks took longer than in the table below, measured on another day; the ratios are what the budget compares.
+
 
 ## Output size
 
-Measured on 2026-11-30 with `FANG_RELEASE=1` (tree shaking and short names on),
+The sizes at the end of Phase 4. Measured on 2026-11-30 with `FANG_RELEASE=1` (tree shaking and short names on),
 at the end of Phase 4, using the published Viper dialect at `a1eaa93`. Sizes are bytes, not KiB.
 
 | Program | Runtime JS | Runtime gzip | Whole JS | Whole gzip |

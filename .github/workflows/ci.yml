@@ -26,6 +26,18 @@ jobs:
       - run: npm test
         working-directory: runtime
 
+  # Sizes and compile time. The keyed benchmark is in nightly.yml: it takes too long for every push.
+  budgets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo build --locked --release -p fang_cli
+      - run: node bench/budgets.mjs target/release/fang
+
   integrations:
     runs-on: ubuntu-latest
     steps:

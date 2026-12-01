@@ -4,7 +4,7 @@
   "private": true,
   "description": "Fang's entry for js-framework-benchmark (keyed). FANG names the compiler.",
   "js-framework-benchmark": {
-    "frameworkVersion": "0.1.0",
+    "frameworkVersion": "1.0.0",
     "frameworkHomeURL": "https://github.com/SammyThorne/Fang",
     "language": "Fang"
   },

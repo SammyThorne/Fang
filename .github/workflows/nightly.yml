@@ -32,3 +32,27 @@ jobs:
         with:
           name: crash-${{ matrix.target }}
           path: fuzz/artifacts
+
+  # Fang against Solid: no operation may take more than 1.5 times as long (docs/performance.md).
+  keyed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo build --locked --release -p fang_cli
+      - name: js-framework-benchmark
+        run: |
+          git init -q "$RUNNER_TEMP/jfb"
+          cd "$RUNNER_TEMP/jfb"
+          git fetch -q --depth 1 https://github.com/krausest/js-framework-benchmark 0f4e78932bf85ed60b163b801bbdbd720fdda54f
+          git checkout -q FETCH_HEAD
+          (cd server && npm ci --ignore-scripts)
+          (cd webdriver-ts && npm ci --ignore-scripts && npm run compile)
+          (cd frameworks/keyed/solid && npm ci --ignore-scripts && npm run build-prod)
+      - run: node bench/keyed.mjs target/release/fang "$RUNNER_TEMP/jfb"
+        env:
+          CHROMIUM: google-chrome
