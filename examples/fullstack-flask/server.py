@@ -10,6 +10,7 @@ from apiflask.validators import Length
 from flask import request
 from flask_wtf.csrf import CSRFProtect, generate_csrf
 from marshmallow import pre_load
+from werkzeug.exceptions import NotFound
 
 app = APIFlask(__name__, title="Notes", version="1.0.0", static_folder="dist", static_url_path="")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex()
@@ -100,7 +101,11 @@ def csrf_cookie(response):
 def page(error):
     if request.path.startswith(("/api/", "/assets/")):
         return {"message": str(error)}, 404
-    return app.send_static_file("index.html")
+    # A page that the build wrote, or the page that the app makes the others in.
+    try:
+        return app.send_static_file(f"{request.path.strip('/')}/index.html".lstrip("/"))
+    except NotFound:
+        return app.send_static_file("index.html")
 
 
 if __name__ == "__main__":

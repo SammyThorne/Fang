@@ -8,6 +8,16 @@ use std::process::Command;
 
 #[test]
 fn dom_programs() {
+    run(false);
+}
+
+/// The same programs, whose pages a server has rendered (P5.6).
+#[test]
+fn rendered_by_a_server() {
+    run(true);
+}
+
+fn run(ssr: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     let chromium = std::env::var_os("CHROMIUM").unwrap_or_else(|| "chromium".into());
     if Command::new(&chromium).arg("--version").output().is_err() {
@@ -20,6 +30,7 @@ fn dom_programs() {
         .arg(root.join("tests/dom/run.mjs"))
         .arg(compiler)
         .env("CHROMIUM", chromium)
+        .env("SSR", if ssr { "1" } else { "" })
         .output()
         .expect("node runs");
     let stdout = String::from_utf8_lossy(&output.stdout);

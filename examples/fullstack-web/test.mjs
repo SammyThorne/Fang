@@ -45,9 +45,10 @@ function playwright() {
   return createRequire(join(folder, "x.js"))("playwright-core").chromium;
 }
 
-const build = () => sh([compiler, "build", "main.fg", "--release", "--dist", "dist"]);
-if (option !== "--write") build();
+const build = () => sh([compiler, "build", "main.fg", "--release", "--dist", "dist", ...(name === "node" ? ["--ssr"] : [])]);
+if (option !== "--write" || name === "node") build();
 else mkdirSync(join(here, "dist"), { recursive: true });
+if (name === "viper") sh([compiler, "build", "views.fg", "--emit-viper"]);
 if (backend.build) sh(backend.build);
 
 const server = spawn(backend.run[0], backend.run.slice(1), { cwd: here, env: { ...env, PORT: port }, stdio: "inherit" });
@@ -88,6 +89,44 @@ async function crossSite() {
     const reply = await send(method, path);
     // Flask-WTF answers 400, the others 403.
     assert.ok(reply.status === 403 || reply.status === 400, `${method} from another site: ${reply.status}`);
+  }
+}
+
+/** The HTML that pages come with: what the build wrote, and what the Viper and Node.js servers make. */
+async function rendered(browser) {
+  const html = async (path) => {
+    const reply = await fetch(origin + path);
+    assert.equal(reply.status, 200, path);
+    return reply.text();
+  };
+  const about = readFileSync(join(here, "dist/about/index.html"), "utf8");
+  assert.match(about, /<section id="about">.*Notes are kept in memory/s);
+  // These servers give the page as it is. The others give the app, which makes it.
+  if (name === "flask" || name === "go") assert.equal(await html("/about"), about);
+  if (name === "viper") {
+    const page = await html("/print");
+    assert.match(page, /^<!doctype html><html lang="en">.*<h1>2 notes<\/h1><article><h2>Shopping<\/h2>/);
+    assert.doesNotMatch(page, /<script/);
+  }
+  if (name === "node") {
+    assert.match(await html("/"), /<div id="app"><div.*<li[^>]*><a href="\/notes\/1">Shopping<\/a><\/li>/s);
+    assert.match(await html("/notes/2"), /<h2[^>]*>Ideas<\/h2>/);
+    assert.equal((await fetch(`${origin}/nothing/here`)).status, 404);
+    // What arrives is kept: no node is made again when the app attaches.
+    const page = await browser.newPage();
+    const errors = [];
+    page.on("console", (m) => m.type() === "warning" && errors.push(m.text()));
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route("**/*.js", async (route) => {
+      await page.evaluate(() => (window.first = [...document.querySelectorAll("#app *")]));
+      await route.continue();
+    });
+    await page.goto(`${origin}/`, { waitUntil: "networkidle" });
+    assert.ok(await page.evaluate(() => window.first.length > 8 && window.first.every((n) => n.isConnected)));
+    await page.click("#sign-in");
+    await page.waitForSelector("a.button");
+    assert.deepEqual(errors, []);
+    await page.close();
   }
 }
 
@@ -144,6 +183,10 @@ async function use(page) {
   assert.deepEqual(await texts("#detail h2"), ["Ideas"]);
   await go("/nothing/here");
   await page.waitForSelector("#missing");
+  await go("/about");
+  await page.waitForSelector("#about");
+  await page.click("#about a");
+  await page.waitForSelector("#list li");
 }
 
 let browser;
@@ -155,6 +198,7 @@ try {
     const command = env.CHROMIUM || "chromium";
     const executablePath = command.includes("/") ? command : execFileSync("which", [command], { encoding: "utf8" }).trim();
     browser = await playwright().launch({ executablePath, args: ["--no-sandbox"] });
+    await rendered(browser);
     const page = await browser.newPage();
     page.setDefaultTimeout(10_000);
     const errors = [];

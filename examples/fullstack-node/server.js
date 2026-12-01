@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import cookieParser from "cookie-parser";
 import { doubleCsrf } from "csrf-csrf";
 import express from "express";
+import { page } from "./dist-server/main.mjs";
 import openapi from "./openapi.json" with { type: "json" };
 
 const app = express();
@@ -77,7 +78,16 @@ app.delete("/api/notes/:id", (req, res) => {
 });
 
 app.use(express.static("dist", { index: false }));
-app.get(/^(?!\/(api|assets)\/)/, (req, res) => res.sendFile("index.html", { root: "dist" }));
+// The page, rendered here with the data it needs. If that fails, the browser renders it.
+app.get(/^(?!\/(api|assets)\/)/, async (req, res) => {
+  try {
+    const { html, status } = await page(req.originalUrl, `http://127.0.0.1:${port}`);
+    res.status(status).type("html").send(html);
+  } catch (e) {
+    console.error(e);
+    res.sendFile("index.html", { root: "dist" });
+  }
+});
 
 const port = Number(process.env.PORT ?? 8080);
 app.listen(port, "127.0.0.1", () => console.log(`http://localhost:${port}`));

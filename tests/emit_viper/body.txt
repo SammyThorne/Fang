@@ -1,0 +1,10 @@
+    print(render(V.HelloWorld("<Ada> & \u{a0}\"é")))
+    print(render(V.Header("Sh<op")))
+    print(render(V.Menu([("Home", "/"), ("About", "javascript:alert(1)")])))
+    print(render(V.Count(["a<", "b"])))
+    print(render(V.Count(["a", "b", "c", "d", "e", "f"])))
+    for on in [True, False]:
+        print(render(V.Point(1, 2).show(Some("q\"<"), on, Some(3))))
+        print(render(V.Point(1, 2).show(None, on, None)))
+    urls = ["javascript:alert(1)", " Java\tScript:alert(1)", "data:text/html,<script>", "data:image/png;base64,AAAA", "/ok?a=1&b=2"]
+    print(render(V.Links(urls, [Note(1, "a"), Note(2, "b&"), Note(3, "c")])))

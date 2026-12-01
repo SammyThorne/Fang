@@ -39,6 +39,8 @@ The output keeps only the runtime functions the program reaches (`crates/fang_co
 | `tests/dom/*.fg`, `examples/*/test.dom` | Browser behavior, including static render parity and TodoMVC. Run `FANG_RELEASE=1 node tests/dom/run.mjs target/debug/fang` after `cargo build` to exercise release output too. |
 | `tests/openapi/*.json` | Real OpenAPI documents, the clients made from them and the warnings (`FANG_BLESS=1` rewrites both). `run.fg` calls the clients. `refresh.sh` makes the documents again from `apps/`; `edge.json` is written by hand |
 | `crates/fang_cli/tests/dist.rs` | `fang build` for a server: hashed names, the manifest and the page shell |
+| `crates/fang_cli/tests/emit_viper.rs` | `--emit-viper`: the emitted module renders what Fang does. With `VIPER` set to Viper's command, Viper runs it too |
+| `SSR=1 node tests/dom/run.mjs target/debug/fang` | The browser tests again, on pages that Node.js rendered and the program attached to |
 | `integrations/` | Helpers for backends, each tested in its own language ([integrations/README.md](../integrations/README.md)) |
 | `examples/fullstack-*/` | The notes app on five backends. `examples/fullstack-web/test.mjs COMPILER NAME` runs one (it needs the backend's tools); CI runs each in a job of its own |
 | `runtime/test/*.test.js` | Runtime unit tests |

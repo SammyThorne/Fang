@@ -230,7 +230,7 @@ pub fn test(args: &[String]) -> Result<ExitCode, Failure> {
             broken += 1;
             continue;
         };
-        let built = generate(&checked, None, false);
+        let built = generate(&checked, None, false, fang_codegen_js::Server::None);
         let uses_dom = checked.program.functions.iter().any(|f| f.extern_symbol.as_deref() == Some("lrt_test_render"));
         let script = stage(file, &built)?;
         let ran = run(&script, file, browser, uses_dom);

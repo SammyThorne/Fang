@@ -12,4 +12,5 @@ Each reads the `dist/manifest.json` that `fang build` writes, and prints the tag
 - The tags are the entry's stylesheets, then its script. With `preload`, also the files of its routes.
 - The manifest is read again when the file changes, so a rebuild needs no restart. Go reads it once, as `embed.FS` cannot change.
 - An unknown entry is an error that names the ones there are.
+- Go's `SPA` and Express's `spa` give prerendered pages, and fall back to `app.html` where there is one.
 - The SPA handlers answer unknown paths with `index.html`, except under `/assets/`. Files there have a hash in their name, so they are cached for good, and `index.html` is not.

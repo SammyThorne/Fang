@@ -19,7 +19,7 @@ Update this table when you start or finish a phase. A phase may start only when 
 | [2](phase-2-markup.md) | Markup f-strings and static rendering | 1 | M | done (`a21cd7e`, upstream pin `79c1dff`) |
 | [3](phase-3-reactivity.md) | Components and fine-grained reactivity | 2 | L | done (`79c1dff`) |
 | [4](phase-4-app-layer.md) | Routing, data, shared state, forms, styles | 3 | M | done (`d198bcd`, upstream pin `a1eaa93`) |
-| [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | in progress (Delta, 2026-11-30) |
+| [5](phase-5-backends.md) | Backend interop and server rendering | 4 | M | done (see the handoff log, 2026-12-01; upstream pin `eed49bd`) |
 | [6](phase-6-js-interop.md) | Calling JavaScript libraries | 1 (3 for DOM-typed externs) | S | done (`f9f4937`; upstream pin `7cfdd28`) |
 | [7](phase-7-tooling.md) | Dev server, LSP, formatter, test runner | 2 (parts need 3/4) | M | done (`9316066`; upstream pin `e2213f6`) |
 | [8](phase-8-release.md) | Hardening and 1.0 | 4, 5, 6, 7 | M | not started |
@@ -53,6 +53,29 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 ## Handoff log
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
+
+### 2026-12-01: Phase 5 done
+
+**Done**
+- **P5.5** (`64d0177`): the five examples, each with a CI job.
+- **P5.6** (F44): prerendering, `--ssr` with attaching, and `--emit-viper`. The notes examples use all three. The browser tests also run on server-rendered pages, with a MutationObserver that counts made nodes.
+- Viper `eed49bd` (`fang-dialect`), pushed and pinned: `prerender` on `@route`, and the codes W0904 to W0908 for Phase 8. `make test` passes. `--emit-viper` needed nothing more.
+- `style="..."` with `style:prop` rendered to text without a `;` between them. Fixed.
+
+**Deviations**
+- `--ssr` writes `dist-server/`, with `page` besides `render`. `--api` is the configured URL. `dist/app.html` is the shell when `/` is prerendered.
+- Islands are per page, not per component.
+- `StaticHtml` components with children cannot be emitted, because they cannot exist: a tag's children are `Html`.
+
+**Open: security, needs a Viper change and the user's approval**
+- An f-string that is an attribute's value, `href={f"{url}"}`, is checked as markup in `lang_sema`'s `check/markup.rs` (`hole_expr`, used for attributes too). It is escaped twice, and is not a `str`, so `__h_url` is not applied: **`javascript:` URLs get through**.
+- A `str?` in a URL attribute is not filtered either: `attr_value` applies `__h_url` only to `str`.
+- Emitted Viper code is safe in both cases.
+
+**Noticed**
+- `fang fmt` refuses a file with a hole such as `{'a"'}` in a line it must break (it would change its meaning) and leaves it alone.
+
+**Next:** Phase 8. P8.1 should start with the two items above.
 
 ### 2026-11-30: Phase 7 done, and P5.4
 

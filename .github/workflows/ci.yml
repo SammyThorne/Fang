@@ -94,6 +94,8 @@ jobs:
           git -C "$RUNNER_TEMP/viper" checkout --detach "$rev"
           make -C "$RUNNER_TEMP/viper" debug
           echo "VIPER=$RUNNER_TEMP/viper/target/debug/viper" >> "$GITHUB_ENV"
+      - if: matrix.backend == 'viper'
+        run: cargo test --locked -p fang_cli --test emit_viper
       - run: node examples/fullstack-web/test.mjs target/debug/fang ${{ matrix.backend }}
         env:
           CHROMIUM: google-chrome

@@ -1,0 +1,17 @@
+# `/about`: a page that changes for no one, so `fang build` writes its HTML.
+from fang.router import Link
+
+@route("/about", prerender=True)
+@component
+pub struct AboutPage:
+    pass
+
+impl AboutPage:
+    def render(self) -> Html:
+        return f"""
+            <section id="about">
+                <h2>About</h2>
+                <p>Notes are kept in memory: they last as long as the server runs.</p>
+                <p><Link to="/">All notes</Link></p>
+            </section>
+            """

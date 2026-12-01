@@ -33,14 +33,17 @@
 // `# expect:` lines are the program's printed output, as in tests/run. Chromium is driven over the
 // DevTools protocol with Node's built-in WebSocket: no extra packages.
 //
+// With `SSR=1`, every page is written by the module that `build --ssr` makes, and the program has to
+// attach to it (P5.6): no element is made or removed before the page's load event.
+//
 //   node tests/dom/run.mjs COMPILER [FILTER]      (CHROMIUM names the browser; default `chromium`)
 
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, basename, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [compilerArg, filter] = process.argv.slice(2);
@@ -50,6 +53,15 @@ if (!compiler) {
   process.exit(2);
 }
 const examples = join(here, "../../examples");
+/** Programs that a server cannot render, and why. @type {Record<string, string>} */
+const NOT_SSR = {
+  resources: "its requests are answered in the page only",
+  resource_shared: "a loader panics as soon as the page is there",
+  store_missing: "it panics",
+  styles: "a server's page has every style sheet from the start",
+  stores: "it has a div in a p, which HTML text cannot",
+};
+const ssr = !!process.env.SSR;
 /** @type {{label: string, name: string, program: string, script: string, project?: string}[]} */
 const tests = [
   ...readdirSync(here)
@@ -62,7 +74,7 @@ const tests = [
     .sort()
     .map((d) => ({ label: `examples/${d}`, name: `example-${d}`, program: join(examples, d, "app.fg"), script: join(examples, d, "test.dom") })),
   { label: "npm", name: "npm", program: "", script: join(here, "npm/src/main.fg"), project: join(here, "npm") },
-].filter((t) => !filter || t.label.includes(filter));
+].filter((t) => (!filter || t.label.includes(filter)) && !(process.env.SSR && (t.project || t.name in NOT_SSR)));
 const work = mkdtempSync(join(tmpdir(), "dom-tests-"));
 
 // ---- a page server: /NAME.html and /NAME.js from the work directory
@@ -71,7 +83,9 @@ let current = "";
 const types = /** @type {Record<string, string>} */ ({ js: "text/javascript", css: "text/css" });
 /** The paths asked for, for `requests`. @type {string[]} */
 let requests = [];
-const server = createServer((req, res) => {
+/** What renders the page of the program being tested. @type {null | ((url: string, api: string) => Promise<any>)} */
+let render = null;
+const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? "/", "http://x").pathname;
   if (path === "/api/token-check") {
     res.writeHead(404, { "Content-Type": "text/plain" });
@@ -84,7 +98,18 @@ const server = createServer((req, res) => {
     return;
   }
   const name = (basename(path) && existsSync(join(work, basename(path)))) || /\.(js|css)$/.test(path) ? basename(path) : current + ".html";
-  requests.push(basename(path));
+  requests.push(ssr ? basename(path).replace(/-[0-9a-f]{8}\./, ".") : basename(path));
+  if (render && name === current + ".html") {
+    try {
+      const { html, status } = await render(req.url ?? "/", origin);
+      res.writeHead(status === 404 ? 200 : status, { "content-type": "text/html; charset=utf-8" });
+      res.end(html);
+    } catch (e) {
+      res.writeHead(500);
+      res.end(String(/** @type {any} */ (e).message));
+    }
+    return;
+  }
   try {
     const body = readFileSync(join(work, name));
     res.writeHead(200, { "content-type": types[name.split(".").pop() ?? ""] ?? "text/html; charset=utf-8" });
@@ -152,12 +177,25 @@ function buildProject(project, name) {
   return readFileSync(join(copy, "dist/index.html"), "utf8");
 }
 
+/** Build a program and the module that renders it. @param {string} program @param {string} name */
+async function buildServer(program, name) {
+  const folder = join(work, "ssr", name);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "index.html"), `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="app"></div></body></html>`);
+  execFileSync(compiler, ["build", program, "--ssr"], { cwd: folder, stdio: ["ignore", "ignore", "pipe"] });
+  for (const file of readdirSync(join(folder, "dist/assets"))) cpSync(join(folder, "dist/assets", file), join(work, file));
+  const module = readdirSync(join(folder, "dist-server"))[0];
+  return (await import(pathToFileURL(join(folder, "dist-server", module)).href)).page;
+}
+
 /** @param {{name: string, program: string, script: string, project?: string}} test */
 async function runTest({ name, program, script, project }) {
   const source = readFileSync(script, "utf8");
   let page = "";
   try {
-    if (project) page = buildProject(project, name);
+    render = null;
+    if (ssr && !project) render = await buildServer(program, name);
+    else if (project) page = buildProject(project, name);
     else execFileSync(compiler, ["build", program, "-o", join(work, name + ".js")], { stdio: ["ignore", "ignore", "pipe"] });
   } catch (e) {
     return [`does not compile:\n${/** @type {any} */ (e).stderr}`];
@@ -185,7 +223,7 @@ async function runTest({ name, program, script, project }) {
     if (method === "Runtime.exceptionThrown") errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
     else if (method === "Runtime.consoleAPICalled") {
       const text = params.args.map((/** @type {any} */ a) => a.value ?? a.description ?? "").join(" ");
-      if (params.type === "error") errors.push(text);
+      if (params.type === "error" || text.includes("so it was made again")) errors.push(text);
       else printed.push(text);
     } else if (method === "Page.loadEventFired") loaded();
   });
@@ -202,7 +240,17 @@ async function runTest({ name, program, script, project }) {
         EventTarget.prototype.addEventListener = function (type, ...rest) {
           window.$listeners.push([type, this.tagName || String(this)]);
           return add.call(this, type, ...rest);
-        };`,
+        };
+        // What became of the server's elements until the program had attached to them.
+        document.addEventListener("readystatechange", () => {
+          const app = document.querySelector("#app");
+          if (!${ssr} || document.readyState !== "interactive" || !app) return;
+          window.$made = [];
+          const look = (list) => list.forEach((m) => [...m.addedNodes, ...m.removedNodes].forEach((n) => n.nodeType === 1 && window.$made.push(n.outerHTML)));
+          const observer = new MutationObserver(look);
+          observer.observe(app, { childList: true, subtree: true });
+          add.call(window, "load", () => (look(observer.takeRecords()), observer.disconnect()));
+        });`,
     },
     sessionId,
   );
@@ -223,6 +271,10 @@ async function runTest({ name, program, script, project }) {
   /** @type {string[]} */
   const failures = [];
   let allowErrors = false;
+  if (render) {
+    const made = await evaluate("window.$made");
+    if (made === undefined || made.length) failures.push(`elements made or removed while attaching: ${JSON.stringify(made)}`);
+  }
   await settle();
   for (const [index, step] of steps(source).entries()) {
     const [verb, ...rest] = step.split(" ");

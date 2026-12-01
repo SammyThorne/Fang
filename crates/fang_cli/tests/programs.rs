@@ -113,6 +113,9 @@ fn shared_programs() {
     run_all(programs("tests/shared", SHARED_EXTENSION));
 }
 
+/// Codes of lints that are not written yet.
+const PHASE_8: &[&str] = &["W0904", "W0905", "W0906", "W0907", "W0908"];
+
 #[test]
 fn ui_diagnostics() {
     let bless = std::env::var_os(env_var("BLESS")).is_some();
@@ -145,7 +148,8 @@ fn ui_diagnostics() {
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
     for &code in lang_diag::codes::FANG_ONLY {
-        assert!(seen.contains(code), "no UI fixture produced {code}");
+        let later = PHASE_8.contains(&code);
+        assert!(seen.contains(code) != later, "{code}: a UI fixture must produce it, or PHASE_8 must list it");
     }
 }
 

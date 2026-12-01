@@ -123,3 +123,136 @@ fn several_entries() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("name the file"));
     fs::remove_dir_all(&folder).unwrap();
 }
+
+const PAGES: &str = r##"from fang import Resource, mount
+from fang.router import Link, outlet
+import http
+
+@route("/", prerender=True)
+@component
+struct Home:
+    pass
+
+impl Home:
+    def render(self) -> Html:
+        return f"<h1>Tea & coffee</h1>"
+
+@route("/shop/new", prerender=True)
+@component
+struct Shop:
+    priv n: int = 0
+
+impl Shop:
+    def add(self):
+        self.n += 1
+
+    def render(self) -> Html:
+        return f"<button on:click={self.add}>{self.n}</button>"
+
+@route("/data"PRERENDERED)
+@component
+struct Data:
+    priv text: Resource[str, http.ClientError] = Resource(read)
+
+impl Data:
+    def render(self) -> Html:
+        shown = match self.text.state():
+            case Loading: "loading"
+            case Ready(text): text
+            case Failed(e): e.message()
+        return f"<p>{shown}</p>"
+
+def read() -> Result[str, http.ClientError]:
+    response = http.get("/api/text")?
+    return response.text()
+
+@component
+struct App:
+    pass
+
+impl App:
+    def render(self) -> Html:
+        return f"<main><Link to='/shop/new'>shop</Link>{outlet()}</main>"
+
+def main():
+    mount("#app", App())
+"##;
+
+#[test]
+fn prerendered_pages() {
+    let folder = project("pages");
+    let pages = PAGES.replace("from fang", &format!("from {CLI_NAME}"));
+    let read = |name: &str| fs::read_to_string(folder.join("dist").join(name)).unwrap_or_default();
+    source(&folder, "main", &pages.replace("PRERENDERED", ""));
+    let output = build(&folder, &[]);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("need an `index.html`"));
+
+    let shell = "<html><head></head><body><div class=a id=\"app\">Loading</div></body></html>";
+    fs::write(folder.join("index.html"), shell).unwrap();
+    let output = build(&folder, &[]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    // A page with nothing but links needs no script. The shell for other addresses is kept.
+    let body = "<body><div class=a id=\"app\"><main><a href=\"/shop/new\">shop</a><h1>Tea &amp; coffee</h1></main></div></body>";
+    assert_eq!(read("index.html"), format!("<html><head></head>{body}</html>"));
+    assert!(read("app.html").contains("Loading") && read("app.html").contains("<script type=\"module\""));
+    let shop = read("shop/new/index.html");
+    assert!(shop.contains("<button>0</button>") && shop.contains("<script type=\"module\""), "{shop}");
+    assert!(shop.contains("{\"at\":\"/shop/new\",\"data\":{}}"), "{shop}");
+    assert!(!folder.join("dist/data").exists() && !folder.join("dist-server").exists());
+    assert_eq!(assets(&folder), listed(&folder));
+
+    // Data that does not come is an error, and a route that is not prerendered any more has no page.
+    source(&folder, "main", &pages.replace("PRERENDERED", ", prerender=True"));
+    let output = build(&folder, &[]);
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("cannot prerender `/data`") && stderr.contains("--api <url>"), "{stderr}");
+    source(&folder, "main", &pages.replace("PRERENDERED", "").replace(", prerender=True", ""));
+    assert!(build(&folder, &[]).status.success());
+    assert!(!folder.join("dist/shop/new/index.html").exists() && !folder.join("dist/app.html").exists());
+    assert!(read("index.html").contains("Loading"));
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_module_that_renders() {
+    let folder = project("render");
+    source(&folder, "main", &PAGES.replace("from fang", &format!("from {CLI_NAME}")).replace("PRERENDERED", ""));
+    source(&folder, "empty", "def main():\n    pass\n");
+    let output = build(&folder, &[&format!("src/main.{SOURCE_EXTENSION}"), "--ssr"]);
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("need an `index.html`"), "{stderr}");
+    let plain = fs::read_to_string(folder.join(format!("src/main.{SOURCE_EXTENSION}"))).unwrap();
+    source(&folder, "main", &plain.replace(", prerender=True", ""));
+    let output = build(&folder, &[&format!("src/main.{SOURCE_EXTENSION}"), "--ssr"]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let script = folder.join("run.mjs");
+    let code = r#"import { createServer } from "node:http";
+import { render } from "./dist-server/main.mjs";
+const server = createServer((req, res) => res.end(req.url === "/api/text" ? "</script>" : "?"));
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const api = "http://127.0.0.1:" + server.address().port;
+const all = await Promise.all(["/", "/data?x=1", "//other.example/data", "/nothing"].map((u) => render(u, api)));
+for (const p of all) console.log(p.status, p.html, p.head.replace(/main-\w+/, "main").trim(), p.errors.join());
+server.close();
+"#;
+    fs::write(&script, code).unwrap();
+    let node = std::env::var_os(fang_names::env_var("NODE")).unwrap_or_else(|| "node".into());
+    let output = Command::new(node).arg(&script).output().unwrap();
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let data = |at: &str| {
+        format!(
+            "<script type=\"application/json\" id=\"rt-data\">{{\"at\":\"{at}\",\"data\":{{\"/App0/Data1\":[[1,\"\\u003c/script>\"]]}}}}</script>\n\
+             <script type=\"module\" src=\"/assets/main.js\"></script>"
+        )
+    };
+    let link = "<main><a href=\"/shop/new\">shop</a>";
+    let expected = [
+        format!("200 {link}<h1>Tea &amp; coffee</h1></main>"),
+        format!("200 {link}<p>&lt;/script&gt;</p></main> {}", data("/data?x=1")),
+        format!("200 {link}<p>&lt;/script&gt;</p></main> {}", data("/data")),
+        format!("404 {link}</main>"),
+    ];
+    let lines = |text: &str| text.lines().map(|l| l.trim_end().to_string()).collect::<Vec<_>>();
+    assert_eq!(lines(&text), lines(&expected.join("\n")), "{}", String::from_utf8_lossy(&output.stderr));
+    fs::remove_dir_all(&folder).unwrap();
+}

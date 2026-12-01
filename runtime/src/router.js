@@ -295,7 +295,7 @@ function rt_router_link(to, cls, kids) {
  * Its stylesheet is put in the page first. @param {Promise<any>} module @param {any} shared */
 async function rt_route_chunk(module, shared) {
   const m = await module;
-  if (m.css && !document.querySelector(`link[href="${m.css}"]`)) {
+  if (m.css && ![...document.styleSheets].some((s) => s.href === m.css)) {
     await new Promise((resolve, reject) => {
       const link = document.createElement("link");
       link.rel = "stylesheet";

@@ -1,11 +1,14 @@
 //! `build` without `-o`: `dist/`, with hashed files and a manifest that backends read (P5.3,
 //! decision F34).
 
-use crate::{EXIT_COMPILE_ERROR, Failure, compile};
+use crate::{EXIT_COMPILE_ERROR, Failure, frontend, generate, node, write};
+use fang_codegen_js::{Output, Server};
+use fang_names::env_var;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 
 fn fail(message: String) -> Failure {
     eprintln!("error: {message}");
@@ -43,6 +46,8 @@ fn listed(manifest: &str) -> BTreeSet<String> {
                     && !name.starts_with('.')
                 {
                     found.insert(file);
+                } else if file != "index.html" && is_page(&file) {
+                    found.insert(file);
                 }
             }
             _ => {}
@@ -51,15 +56,114 @@ fn listed(manifest: &str) -> BTreeSet<String> {
     found
 }
 
+/// A prerendered page that the manifest of an earlier build lists, `about/index.html`: a path
+/// below `dist/` and nothing else.
+fn is_page(path: &str) -> bool {
+    path.ends_with(".html")
+        && Path::new(path).components().all(|c| matches!(c, Component::Normal(_)))
+        && !path.contains('\\')
+}
+
+/// The tags of an entry, for a page's head: its styles, and its script.
+fn tags(entry: &Value) -> (String, String) {
+    let mut styles = String::new();
+    for css in entry["css"].as_array().into_iter().flatten() {
+        styles += &format!("<link rel=\"stylesheet\" href=\"/{}\">\n", css.as_str().unwrap_or(""));
+    }
+    let script = format!("<script type=\"module\" src=\"/{}\"></script>\n", entry["js"].as_str().unwrap_or(""));
+    (styles, script)
+}
+
+/// How pages are written before a browser asks for them.
+#[derive(Default)]
+pub struct Rendering {
+    /// Write the module that renders pages.
+    pub module: bool,
+    /// Where prerendered pages get their data.
+    pub api: String,
+}
+
+/// Where a prerendered page goes: `/about` is `about/index.html`.
+fn page_file(path: &str) -> String {
+    let path = path.trim_matches('/');
+    if path.is_empty() { "index.html".into() } else { format!("{path}/index.html") }
+}
+
+/// The path to `to` from the folder `from`, as an import names it.
+fn import_path(from: &Path, to: &Path) -> String {
+    let full = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let (from, to) = (full(from), full(to));
+    let same = from.components().zip(to.components()).take_while(|(a, b)| a == b).count();
+    let mut path = "../".repeat(from.components().count() - same);
+    if path.is_empty() {
+        path = "./".into();
+    }
+    let rest: Vec<_> = to.components().skip(same).map(|c| c.as_os_str().to_string_lossy()).collect();
+    path + &rest.join("/")
+}
+
+/// The text of the module that renders an entry's pages.
+fn module(built: &Output, entry: &Value, shell: Option<&str>, source: &Path, folder: &Path) -> String {
+    let (mut styles, script) = tags(entry);
+    // A chunk's styles come with its code, which the page may have none of.
+    for css in entry["preload"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if css.ends_with(".css") {
+            styles += &format!("<link rel=\"stylesheet\" href=\"/{css}\">\n");
+        }
+    }
+    let mut js = built.js.clone();
+    for import in built.modules.iter().filter(|m| m.starts_with('.')) {
+        let file = source.parent().unwrap_or(Path::new("")).join(import);
+        js = fang_codegen_js::with_import(&js, import, &import_path(folder, &file));
+    }
+    js.replacen("export const rendered", "const rendered", 1)
+        + &format!("const SHELL = {};\n", json!(shell))
+        + &format!("const STYLES = {};\nconst SCRIPT = {};\n", json!(styles), json!(script))
+        + include_str!("ssr_module.mjs")
+}
+
+/// The pages of the routes that say `prerender=True`, as files of `dist/`.
+fn prerender(module: &str, folder: &Path, paths: &[&str], api: &str) -> Result<Vec<(String, String)>, Failure> {
+    let files = folder.join(format!(".pages-{}", std::process::id()));
+    fs::create_dir_all(&files).map_err(|e| fail(format!("cannot create `{}`: {e}", files.display())))?;
+    let pages = prerender_in(&files, module, paths, api);
+    let _ = fs::remove_dir_all(&files);
+    pages
+}
+
+fn prerender_in(folder: &Path, module: &str, paths: &[&str], api: &str) -> Result<Vec<(String, String)>, Failure> {
+    let (program, driver, output) = (folder.join("main.mjs"), folder.join("run.mjs"), folder.join("pages.json"));
+    write(&program, module)?;
+    write(&driver, include_str!("prerender.mjs"))?;
+    let status = Command::new(node())
+        .arg(&driver)
+        .args([&program, &output])
+        .arg(api)
+        .args(paths)
+        .status()
+        .map_err(|e| fail(format!("cannot start Node.js (set {} to its path): {e}", env_var("NODE"))))?;
+    let text = fs::read_to_string(&output).unwrap_or_default();
+    let pages: Value = serde_json::from_str(&text).unwrap_or_default();
+    let (true, Some(pages)) = (status.success(), pages.as_array()) else {
+        return Err(fail("cannot prerender the pages".into()));
+    };
+    let mut out = Vec::new();
+    for page in pages {
+        let path = page["path"].as_str().unwrap_or("");
+        if let Some(why) = page["errors"].as_array().and_then(|e| e.first()).and_then(Value::as_str) {
+            let hint = if api.is_empty() { "\nhelp: `--api <url>` says where its data comes from" } else { "" };
+            return Err(fail(format!("cannot prerender `{path}`: {why}{hint}")));
+        }
+        out.push((page_file(path), page["html"].as_str().unwrap_or("").to_string()));
+    }
+    Ok(out)
+}
+
 /// Put an entry's tags in the page shell, at the end of its head.
 fn page(shell: &str, entry: &Value) -> Result<String, String> {
     let at = shell.to_ascii_lowercase().find("</head>").ok_or("`index.html` has no `</head>`")?;
-    let mut tags = String::new();
-    for css in entry["css"].as_array().into_iter().flatten() {
-        tags += &format!("<link rel=\"stylesheet\" href=\"/{}\">\n", css.as_str().unwrap_or(""));
-    }
-    tags += &format!("<script type=\"module\" src=\"/{}\"></script>\n", entry["js"].as_str().unwrap_or(""));
-    Ok(format!("{}{tags}{}", &shell[..at], &shell[at..]))
+    let (styles, script) = tags(entry);
+    Ok(format!("{}{styles}{script}{}", &shell[..at], &shell[at..]))
 }
 
 /// The manifest's entry for what Vite made. Files that are neither code nor styles, such as a
@@ -83,9 +187,10 @@ fn bundled(css: Option<&str>, files: &[crate::npm::File]) -> Value {
     entry
 }
 
-pub fn build(files: &[PathBuf], dist: &Path, release: bool) -> Result<(), Failure> {
+pub fn build(files: &[PathBuf], dist: &Path, release: bool, rendering: &Rendering) -> Result<(), Failure> {
     let mut manifest = Map::new();
     let mut outputs: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut servers: Vec<(String, PathBuf, Output, Vec<String>)> = Vec::new();
     for file in files {
         let name = file.file_stem().map_or("main".into(), |s| s.to_string_lossy().into_owned());
         if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
@@ -94,7 +199,16 @@ pub fn build(files: &[PathBuf], dist: &Path, release: bool) -> Result<(), Failur
         if manifest.contains_key(&name) {
             return Err(fail(format!("two entries are named `{name}`")));
         }
-        let Some(built) = compile(file, Some(name.clone()), release)? else { continue };
+        let Some(checked) = frontend(file, None)? else { continue };
+        let prerendered: Vec<String> =
+            checked.program.routes.iter().filter(|r| r.prerender).map(|r| r.path.clone()).collect();
+        let server = rendering.module || !prerendered.is_empty();
+        let client = if server { Server::Hydrate } else { Server::None };
+        let built = generate(&checked, Some(name.clone()), release, client);
+        if server {
+            let renders = generate(&checked, None, release, Server::Render);
+            servers.push((name.clone(), file.clone(), renders, prerendered));
+        }
         if !built.modules.is_empty() {
             let css = (!built.css.is_empty()).then(|| format!("assets/{}", hashed(&format!("{name}.css"), &built.css)));
             let files = crate::npm::bundle(file, &name, &built, release)?;
@@ -133,22 +247,67 @@ pub fn build(files: &[PathBuf], dist: &Path, release: bool) -> Result<(), Failur
         manifest.insert(name, json!({ "js": path, "css": css, "preload": preload }));
         outputs.push((path, js.into_bytes()));
     }
+    fs::create_dir_all(dist.join("assets"))
+        .map_err(|e| fail(format!("cannot create `{}`: {e}", dist.join("assets").display())))?;
     // The page shell gets the first entry.
-    if let Ok(shell) = fs::read_to_string("index.html")
+    let shell = fs::read_to_string("index.html").ok();
+    if let Some(shell) = &shell
         && let Some((_, entry)) = manifest.iter().next()
     {
-        outputs.insert(0, ("index.html".into(), page(&shell, entry).map_err(fail)?.into_bytes()));
+        outputs.insert(0, ("index.html".into(), page(shell, entry).map_err(fail)?.into_bytes()));
+    }
+    let mut modules = Vec::new();
+    for (name, source, renders, paths) in &servers {
+        let shell = shell.as_deref();
+        if !paths.is_empty() {
+            if shell.is_none() {
+                return Err(fail("prerendered pages need an `index.html` to be put in".into()));
+            }
+            // A folder as deep as the one the module is run from.
+            let text = module(renders, &manifest[name], shell, source, &dist.join("assets"));
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let pages = prerender(&text, dist, &paths, &rendering.api)?;
+            for (path, text) in pages {
+                // `index.html` is also the shell for the other addresses, which stays at hand.
+                if path == "index.html" {
+                    if let Some(at) = outputs.iter().position(|(p, _)| p == "index.html") {
+                        outputs[at].0 = "app.html".into();
+                    }
+                }
+                outputs.push((path, text.into_bytes()));
+            }
+            let mut written: Vec<String> = paths.iter().map(|p| page_file(p)).collect();
+            if outputs.iter().any(|(p, _)| p == "app.html") {
+                written.push("app.html".into());
+            }
+            written.sort();
+            written.dedup();
+            manifest[name]["pages"] = json!(written);
+        }
+        if rendering.module {
+            let mut folder = dist.as_os_str().to_owned();
+            folder.push("-server");
+            let folder = PathBuf::from(folder);
+            fs::create_dir_all(&folder).map_err(|e| fail(format!("cannot create `{}`: {e}", folder.display())))?;
+            let text = module(renders, &manifest[name], shell, source, &folder);
+            modules.push((folder.join(format!("{name}.mjs")), text));
+        }
     }
     let manifest = serde_json::to_string_pretty(&Value::Object(manifest)).expect("plain JSON") + "\n";
     outputs.push(("manifest.json".into(), manifest.into_bytes()));
 
-    fs::create_dir_all(dist.join("assets"))
-        .map_err(|e| fail(format!("cannot create `{}`: {e}", dist.join("assets").display())))?;
     let before = fs::read_to_string(dist.join("manifest.json")).unwrap_or_default();
     for (path, text) in &outputs {
         let file = dist.join(path);
+        if let Some(folder) = file.parent() {
+            fs::create_dir_all(folder).map_err(|e| fail(format!("cannot create `{}`: {e}", folder.display())))?;
+        }
         fs::write(&file, text).map_err(|e| fail(format!("cannot write `{}`: {e}", file.display())))?;
         println!("  {}  {:.1} kB", dist.join(path).display(), text.len() as f64 / 1000.0);
+    }
+    for (file, text) in &modules {
+        write(file, text)?;
+        println!("  {}  {:.1} kB", file.display(), text.len() as f64 / 1000.0);
     }
     for old in listed(&before) {
         if !outputs.iter().any(|(path, _)| *path == old) {
@@ -164,9 +323,8 @@ mod tests {
 
     #[test]
     fn only_plain_assets_are_listed() {
-        let manifest =
-            r#"{"main": {"js": "assets/a.js", "css": ["assets/../../x", "/etc/x", "assets/", "assets/..", "src/a"]}}"#;
-        assert_eq!(listed(manifest).into_iter().collect::<Vec<_>>(), ["assets/a.js"]);
+        let manifest = r#"{"main": {"js": "assets/a.js", "css": ["assets/../../x", "/etc/x", "assets/", "assets/..", "src/a"], "pages": ["a/index.html", "../x.html", "/x.html", "a/../../x.html", "index.html"]}}"#;
+        assert_eq!(listed(manifest).into_iter().collect::<Vec<_>>(), ["a/index.html", "assets/a.js"]);
         assert!(listed("not JSON").is_empty());
     }
 }

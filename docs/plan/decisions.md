@@ -342,3 +342,14 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **VS Code** has a TextMate grammar derived from Viper's, with markup's tags, directives and holes written out instead of including VS Code's HTML grammar: that grammar does not know where an f-string or a hole ends. The language client is `vscode-languageclient` 9.0.1.
 - **Zed** uses Viper's Tree-sitter grammar unchanged, with HTML and CSS injected by queries. So there is no upstream grammar change.
 - The Zed extension names its command after its language server's id in `extension.toml` (F1).
+
+### F44: rendering on the server (P5.6)
+
+- **No DOM in Node.** The SSR module is the program with `runtime/src/ssr.js`: rendering to text, which the runtime already did, with resources loaded first. The program's `main` runs again with the data until no component asks for more. Renders run one at a time, because the runtime's state is global.
+- **`dist-server/` is beside `dist/`**, which backends serve whole. Besides the plan's `render` it has `page`, which puts the markup in `index.html`.
+- **Data crosses as JSON by type descriptors**, keyed by the component's path in the tree. What has no wire form stays loading on both sides.
+- **Requests go to `api` and nowhere else on the URL's word.** Only the path and query of `url` are read, so a `Host` header or `//evil` cannot send the server's requests elsewhere. Cookies are not forwarded.
+- **Islands are per page** (the user's choice): a page with nothing interactive has no script, and any other loads the app, which attaches to all of it. There is no partial hydration.
+- **Attaching replaces what makes nodes** (`rt_b_make`) while the first render walks the nodes that are there. `hydrate.js` is only in builds with `--ssr` or a prerendered route: other builds do not grow. A mismatch is not repaired; the page is made again.
+- **`--emit-viper` needs no change to Viper.** Functions are copied as source text, and markup f-strings are rewritten as string concatenation with the hole types that the checker found. Each module carries its own `StaticHtml` and escaping. It handles one file: other `.fg` modules, generic markup and `Html` are refused (F0302).
+- **An f-string that is an attribute's value is text in the emitted code**, with the URL filter. The shared checker takes it as markup; see the handoff log.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 var data = os.DirFS("../testdata")
@@ -80,6 +81,23 @@ func TestSPA(t *testing.T) {
 		handler.ServeHTTP(w, r)
 		if w.Code != c.status || !strings.Contains(w.Body.String(), c.body) || w.Header().Get("Cache-Control") != c.cache {
 			t.Errorf("%s %s: %d %q %q", c.method, c.path, w.Code, w.Body, w.Header().Get("Cache-Control"))
+		}
+	}
+}
+
+func TestSPAPrerendered(t *testing.T) {
+	handler := SPA(fstest.MapFS{
+		"index.html":       {Data: []byte("home")},
+		"app.html":         {Data: []byte("shell")},
+		"about/index.html": {Data: []byte("about")},
+	})
+	for path, body := range map[string]string{"/": "home", "/about": "about", "/about/": "about", "/notes/7": "shell", "/x/../about": "about"} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "http://x/", nil)
+		r.URL.Path = path
+		handler.ServeHTTP(w, r)
+		if w.Code != 200 || w.Body.String() != body || w.Header().Get("Cache-Control") != "no-cache" {
+			t.Errorf("%s: %d %q", path, w.Code, w.Body)
 		}
 	}
 }

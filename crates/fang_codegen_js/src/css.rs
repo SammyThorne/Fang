@@ -32,6 +32,13 @@ pub struct Styles {
     pub(crate) scopes: HashMap<FileId, String>,
 }
 
+impl Styles {
+    /// The class of a file that has `css` literals.
+    pub fn scope(&self, file: FileId) -> Option<&str> {
+        self.scopes.get(&file).map(String::as_str)
+    }
+}
+
 /// Check and compile a program's styles. `imports` are the stylesheets it imports. With `hot`, the
 /// scope classes stay when the styles change, so that the code does too (P7.3).
 pub fn styles(

@@ -3,6 +3,7 @@
 
 import "./reset.css"
 import config
+import pages.about as about
 import pages.detail as detail
 import pages.edit as edit
 import pages.list as list_page
@@ -13,7 +14,7 @@ from session import Session
 const STYLES = css"""
 header { display: flex; justify-content: space-between; align-items: baseline; }
 h1 { font-size: 1.25rem; }
-#who { color: #666; }
+#who, footer { color: #666; }
 """
 
 @component
@@ -52,6 +53,7 @@ impl App:
             <div>
                 <header><h1><Link to="/">Notes</Link></h1><SignIn /></header>
                 <main>{router.outlet()}</main>
+                <footer><Link to="/about">About</Link></footer>
             </div>
             """)
 

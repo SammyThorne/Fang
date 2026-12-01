@@ -5,6 +5,7 @@ mod bind;
 mod compile;
 mod dev;
 mod dist;
+mod emit_viper;
 mod explain;
 mod fmt;
 mod fmt_markup;
@@ -16,6 +17,7 @@ mod npm;
 mod test;
 mod tools;
 
+use fang_codegen_js::Server;
 use fang_names::{CLI_NAME, LANGUAGE_NAME, SHARED_EXTENSION, SOURCE_EXTENSION, env_var};
 use lang_diag::render;
 use lang_diag::{Diagnostic, Diagnostics, SourceMap, Span, codes};
@@ -46,8 +48,12 @@ usage:
   {CLI_NAME} check [file]                 type-check a program
   {CLI_NAME} build [file...] [--release] [--dist dir]
                                   write `dist/` for a server: pages' files and a manifest
+    --ssr                         also write `dist-server/`, which renders pages in Node.js
+    --api <url>                   where prerendered pages get their data while building
   {CLI_NAME} build <file> -o out.js       compile a program to JavaScript and CSS files
   {CLI_NAME} build <file> --emit=<stage>  print a stage: tokens, ast, hir or js
+  {CLI_NAME} build <file> --emit-viper [-o out.vi]
+                                  write a file's `StaticHtml` functions as a Viper module
   {CLI_NAME} run <file> [args...]         compile and run a program with Node.js
   {CLI_NAME} dev [file] [--port number]    serve a program, and update the page as files change
   {CLI_NAME} test [paths] [--filter text] [--browser]
@@ -256,16 +262,17 @@ fn check(file: &Path) -> Result<ExitCode, Failure> {
 /// `chunks` is the output's file name without `.js`, when routes get files of their own.
 fn compile(file: &Path, chunks: Option<String>, release: bool) -> Result<Option<fang_codegen_js::Output>, Failure> {
     let Some(checked) = frontend(file, None)? else { return Ok(None) };
-    Ok(Some(generate(&checked, chunks, release)))
+    Ok(Some(generate(&checked, chunks, release, Server::None)))
 }
 
-fn generate(checked: &Checked, chunks: Option<String>, release: bool) -> fang_codegen_js::Output {
+fn generate(checked: &Checked, chunks: Option<String>, release: bool, server: Server) -> fang_codegen_js::Output {
     let options = fang_codegen_js::Options {
         debug: !release && std::env::var_os(env_var("RELEASE")).is_none(),
         shake: std::env::var_os(env_var("NO_SHAKE")).is_none(),
         chunks,
         hot: false,
         map: false,
+        server,
     };
     fang_codegen_js::generate(&checked.program, &checked.sources, &checked.styles, &options)
 }
@@ -293,12 +300,17 @@ fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
     let mut release = false;
     let mut output: Option<PathBuf> = None;
     let mut emit = None;
+    let mut rendering = dist::Rendering::default();
+    let mut viper = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--release" => release = true,
             "--dist" if !rest.as_slice().is_empty() => dist = rest.next().map(PathBuf::from),
+            "--ssr" => rendering.module = true,
+            "--api" if !rest.as_slice().is_empty() => rendering.api = rest.next().cloned().unwrap_or_default(),
             "-o" if !rest.as_slice().is_empty() => output = rest.next().map(PathBuf::from),
+            "--emit-viper" => viper = true,
             "--emit=tokens" => emit = Some(Emit::Tokens),
             "--emit=ast" => emit = Some(Emit::Ast),
             "--emit=hir" => emit = Some(Emit::Hir),
@@ -310,12 +322,22 @@ fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
             }
         }
     }
+    if viper {
+        let [file] = &files[..] else {
+            eprintln!("error: name one file\n\n{}", usage());
+            return Err(Failure(EXIT_USAGE));
+        };
+        return emit_viper(file, output);
+    }
     if files.is_empty() && output.is_none() && emit.is_none() {
         files.push(main_file()?);
         dist = dist.or_else(|| Some(PathBuf::from("dist")));
     }
+    if rendering.module && output.is_none() && emit.is_none() {
+        dist = dist.or_else(|| Some(PathBuf::from("dist")));
+    }
     if let Some(dist) = dist.filter(|_| output.is_none() && emit.is_none()) {
-        dist::build(&files, &dist, release)?;
+        dist::build(&files, &dist, release, &rendering)?;
         return Ok(ExitCode::SUCCESS);
     }
     let [file] = &files[..] else {
@@ -350,6 +372,20 @@ fn build_command(args: &[String]) -> Result<ExitCode, Failure> {
     for (name, text) in &built.files {
         write(&output.with_file_name(name), text)?;
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `build --emit-viper`: by default next to the file, with a name that is not that of its module.
+fn emit_viper(file: &Path, output: Option<PathBuf>) -> Result<ExitCode, Failure> {
+    let Some(Checked { program, sources, styles }) = frontend(file, None)? else { return Ok(ExitCode::SUCCESS) };
+    let output = output.unwrap_or_else(|| {
+        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+        file.with_file_name(format!("{stem}_html.{SHARED_EXTENSION}"))
+    });
+    let mut diags = Diagnostics::default();
+    let text = emit_viper::emit(file, &program, &sources, &styles, &mut diags);
+    report(&file.display().to_string(), &sources, &diags, &[])?;
+    write(&output, &text)?;
     Ok(ExitCode::SUCCESS)
 }
 

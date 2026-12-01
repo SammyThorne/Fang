@@ -2,6 +2,7 @@
 import http
 import os
 from shared.models import check_body, check_title
+from views_html import PrintPage, render
 
 @derive(Json)
 @frozen
@@ -64,6 +65,13 @@ impl App:
             _ = notes.pop(id)
         return Ok(None)
 
+def print_page(app: App) -> http.Response:
+    """Every note on a page of plain HTML, which `views.fg` describes. It is not part of the API, so
+    it is not a route, which the API's document would list."""
+    with app.notes.lock() as notes:
+        rows = [(n.title, n.body) for n in notes.values()]
+    return http.html("<!doctype html>" + render(PrintPage(rows)))
+
 def script_token(req: http.Request, next: http.Handler) -> Result[http.Response]:
     """The token in a cookie that the page's script can read: the one of `http.csrf` is HttpOnly."""
     response = next(req)?
@@ -81,7 +89,9 @@ def main():
     server = http.Server()
     server.use(http.csrf(tokens=True))
     server.use(script_token)
-    server.mount(App(Mutex(first_notes()), Atomic(2)), "/api")
+    app = App(Mutex(first_notes()), Atomic(2))
+    server.mount(app, "/api")
+    server.use(lambda req, next: Ok(print_page(app)) if req.path == "/print" else next(req))
     server.docs("/docs", title="Notes", version="1.0.0")
     server.static("/", "dist", fallback="index.html")
     port = os.getenv("PORT").unwrap_or("8080")

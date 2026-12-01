@@ -68,6 +68,7 @@ pub fn command(args: &[String]) -> Result<ExitCode, Failure> {
                 chunks: None,
                 hot,
                 map: !release,
+                server: fang_codegen_js::Server::None,
             };
             let built = fang_codegen_js::generate(&program, &sources, &styles, &options);
             let map: Value = built.map.as_deref().map_or(Value::Null, |m| serde_json::from_str(m).expect("JSON"));

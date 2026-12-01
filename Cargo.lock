@@ -234,22 +234,22 @@ dependencies = [
 [[package]]
 name = "lang_diag"
 version = "1.1.0"
-source = "git+https://github.com/SammyThorne/new_language?rev=e2213f6702783f320d51de4c7002a7234bfca6dd#e2213f6702783f320d51de4c7002a7234bfca6dd"
+source = "git+https://github.com/SammyThorne/new_language?rev=eed49bd90a42d3df1f4891576c9b58fbe9d377d8#eed49bd90a42d3df1f4891576c9b58fbe9d377d8"
 
 [[package]]
 name = "lang_format"
 version = "1.1.0"
-source = "git+https://github.com/SammyThorne/new_language?rev=e2213f6702783f320d51de4c7002a7234bfca6dd#e2213f6702783f320d51de4c7002a7234bfca6dd"
+source = "git+https://github.com/SammyThorne/new_language?rev=eed49bd90a42d3df1f4891576c9b58fbe9d377d8#eed49bd90a42d3df1f4891576c9b58fbe9d377d8"
 
 [[package]]
 name = "lang_names"
 version = "1.1.0"
-source = "git+https://github.com/SammyThorne/new_language?rev=e2213f6702783f320d51de4c7002a7234bfca6dd#e2213f6702783f320d51de4c7002a7234bfca6dd"
+source = "git+https://github.com/SammyThorne/new_language?rev=eed49bd90a42d3df1f4891576c9b58fbe9d377d8#eed49bd90a42d3df1f4891576c9b58fbe9d377d8"
 
 [[package]]
 name = "lang_sema"
 version = "1.1.0"
-source = "git+https://github.com/SammyThorne/new_language?rev=e2213f6702783f320d51de4c7002a7234bfca6dd#e2213f6702783f320d51de4c7002a7234bfca6dd"
+source = "git+https://github.com/SammyThorne/new_language?rev=eed49bd90a42d3df1f4891576c9b58fbe9d377d8#eed49bd90a42d3df1f4891576c9b58fbe9d377d8"
 dependencies = [
  "lang_diag",
  "lang_format",
@@ -260,7 +260,7 @@ dependencies = [
 [[package]]
 name = "lang_syntax"
 version = "1.1.0"
-source = "git+https://github.com/SammyThorne/new_language?rev=e2213f6702783f320d51de4c7002a7234bfca6dd#e2213f6702783f320d51de4c7002a7234bfca6dd"
+source = "git+https://github.com/SammyThorne/new_language?rev=eed49bd90a42d3df1f4891576c9b58fbe9d377d8#eed49bd90a42d3df1f4891576c9b58fbe9d377d8"
 dependencies = [
  "lang_diag",
 ]

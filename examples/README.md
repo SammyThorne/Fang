@@ -21,12 +21,12 @@ In an example's folder:
 
 | Backend | Install | Run |
 |---|---|---|
-| Viper | | `viper run server.vi` |
+| Viper | | `fang build views.fg --emit-viper`, then `viper run server.vi` |
 | Flask | `pip install -r requirements.txt` | `python server.py` |
 | Django | `pip install -r requirements.txt` | `python manage.py runserver 8080` |
 | Go | | `go run .` |
 | Node.js | `npm ci` | `npm start` |
 
-First build the frontend with `fang build main.fg --release --dist dist`, then open <http://localhost:8080>. `api.fg` is generated: after changing the API, run the command at its top. `fang dev main.fg` needs a `fang.toml` with `[dev]` and `proxy = { "/api" = "http://localhost:8080" }`.
+First build the frontend with `fang build main.fg --release --dist dist`, then open <http://localhost:8080>. For Node.js, add `--ssr`: its server renders the pages. `/about` is prerendered, and the Viper server makes `/print` itself. `api.fg` is generated: after changing the API, run the command at its top. `fang dev main.fg` needs a `fang.toml` with `[dev]` and `proxy = { "/api" = "http://localhost:8080" }`.
 
 `node examples/fullstack-web/test.mjs target/debug/fang NAME` builds and runs one, and uses it in Chromium. Each has a CI job. The folders link to the shared files with symbolic links; to copy an example elsewhere, use `cp -rL`.

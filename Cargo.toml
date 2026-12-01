@@ -11,9 +11,9 @@ publish = false
 # Viper's front end (decision F3), pinned to a commit on its `fang-dialect` branch (decision F22).
 # To develop against a local checkout, see docs/building.md.
 [workspace.dependencies]
-lang_diag = { git = "https://github.com/SammyThorne/new_language", rev = "e2213f6702783f320d51de4c7002a7234bfca6dd" }
-lang_syntax = { git = "https://github.com/SammyThorne/new_language", rev = "e2213f6702783f320d51de4c7002a7234bfca6dd" }
-lang_sema = { git = "https://github.com/SammyThorne/new_language", rev = "e2213f6702783f320d51de4c7002a7234bfca6dd" }
+lang_diag = { git = "https://github.com/SammyThorne/new_language", rev = "eed49bd90a42d3df1f4891576c9b58fbe9d377d8" }
+lang_syntax = { git = "https://github.com/SammyThorne/new_language", rev = "eed49bd90a42d3df1f4891576c9b58fbe9d377d8" }
+lang_sema = { git = "https://github.com/SammyThorne/new_language", rev = "eed49bd90a42d3df1f4891576c9b58fbe9d377d8" }
 fang_names = { path = "crates/fang_names" }
 fang_codegen_js = { path = "crates/fang_codegen_js" }
 # Parses, checks and minifies CSS (decision F31).

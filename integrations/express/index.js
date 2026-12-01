@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import express from "express";
 
 const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -58,7 +58,15 @@ export function spa({ dist = "dist" } = {}) {
   router.use((req, res, next) => {
     if ((req.method !== "GET" && req.method !== "HEAD") || req.path.startsWith("/assets/")) return next();
     noCache(res);
-    res.sendFile("index.html", { root, cacheControl: false });
+    // A prerendered page, or the page for the other addresses, which is `index.html` unless `/` is prerendered.
+    const files = [posix.join(req.path, "index.html"), "app.html", "index.html"];
+    const send = (error = null) => {
+      if (res.headersSent) return error && next(error);
+      const file = files.shift();
+      if (file === undefined) next(error);
+      else res.sendFile(file, { root, cacheControl: false }, send);
+    };
+    send();
   });
   return router;
 }

@@ -21,6 +21,7 @@ mod routes;
 mod shake;
 mod stmt;
 mod suspend;
+mod walk;
 
 use lang_diag::{FileId, SourceMap, Span};
 use lang_sema::hir::{self, FuncId, LocalId, Program};
@@ -33,6 +34,8 @@ const REACTIVE: &str = include_str!("../../../runtime/src/reactive.js");
 const DOM: &str = include_str!("../../../runtime/src/dom.js");
 const ROUTER: &str = include_str!("../../../runtime/src/router.js");
 const EXTERN: &str = include_str!("../../../runtime/src/extern.js");
+const HYDRATE: &str = include_str!("../../../runtime/src/hydrate.js");
+const SSR: &str = include_str!("../../../runtime/src/ssr.js");
 const TESTING: &str = include_str!("../../../runtime/src/testing.js");
 const EXPORTS_MARKER: &str = "// --- exports";
 
@@ -55,6 +58,19 @@ pub struct Options {
     pub hot: bool,
     /// Make a source map. Only for debug builds: in release builds nothing is left to map.
     pub map: bool,
+    /// Whether a server writes the program's markup (P5.6).
+    pub server: Server,
+}
+
+/// What a program has to do with markup that a server wrote.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Server {
+    #[default]
+    None,
+    /// `mount` attaches to it when it is there.
+    Hydrate,
+    /// The output is the module that writes it.
+    Render,
 }
 
 /// A compiled program.
@@ -76,6 +92,7 @@ pub use externs::with_import;
 pub use hot::{RUNTIME_MODULE, runtime as hot_runtime};
 pub use purity::check as check_render;
 pub use routes::check_links;
+pub use walk::each_expr;
 
 fn strip(file: &'static str) -> &'static str {
     file.split(EXPORTS_MARKER).next().unwrap_or(file)
@@ -106,6 +123,7 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
         scopes: &styles.scopes,
         hot: options.hot,
         map: options.map && options.debug,
+        server: options.server,
         hot_keys: Default::default(),
         uses_stores: program.functions.iter().any(|f| !f.generic && f.extern_symbol.as_deref() == Some("lrt_use")),
     };
@@ -126,6 +144,12 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
     } else {
         format!("rt_main({entry});\n")
     };
+    let main_call = match options.server {
+        Server::Render => {
+            format!("rt_ssr_start();\nexport const rendered = (url, api) => rt_ssr_render({entry}, url, api);\n")
+        }
+        _ => main_call,
+    };
     if options.hot {
         return g.hot_output(styles, &main_call);
     }
@@ -138,6 +162,12 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
     js.push_str(strip(EXTERN).trim_start_matches("// @ts-check\n"));
     if program.functions.iter().any(|f| f.extern_symbol.as_deref().is_some_and(|s| s.starts_with("lrt_test_"))) {
         js.push_str(TESTING.trim_start_matches("// @ts-check\n"));
+    }
+    if options.server != Server::None {
+        js.push_str(HYDRATE);
+    }
+    if options.server == Server::Render {
+        js.push_str(SSR);
     }
     js.push_str("\n/* ------------------------------------------------------------------ program */\n\n");
     js.push_str(&g.td_decls);
@@ -178,7 +208,10 @@ pub fn generate(program: &Program, sources: &SourceMap, styles: &Styles, options
         files.push((format!("{}.js", lazy.file), imports + &code));
     }
     let imports = externs::imports(&js, &g.js_modules);
-    let js = format!("{imports}(() => {{\n{js}}})();\n");
+    let js = match options.server {
+        Server::Render => imports + &js, // a module, for what it exports
+        _ => format!("{imports}(() => {{\n{js}}})();\n"),
+    };
     let (js, map) = if options.map { map::extract(&js, sources) } else { (js, String::new()) };
     Output { js, css, files, modules: g.js_modules, map: options.map.then_some(map) }
 }
@@ -216,6 +249,7 @@ pub(crate) struct Gen<'a> {
     pub(crate) uses_stores: bool,
     hot: bool,
     map: bool,
+    server: Server,
     hot_keys: std::collections::HashSet<String>,
 }
 
@@ -484,6 +518,10 @@ impl<'a> Gen<'a> {
                 tys.push(self.ty_info(def.ret));
                 args.push(format!("[{}]", tys.join(", ")));
             }
+            let symbol = match symbol.as_str() {
+                "lrt_mount" if self.server != Server::None => "lrt_hydrate",
+                other => other,
+            };
             let _ = writeln!(self.out, "  return rt_extern({}, [{}]);\n}}\n", lit(symbol), args.join(", "));
             self.f = None;
             return;

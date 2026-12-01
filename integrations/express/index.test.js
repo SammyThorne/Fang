@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { copyFileSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -24,6 +24,25 @@ test("preload, base and escapes", () => {
   assert.ok(html.includes('<link rel="modulepreload" href="/static/assets/main.notes-5d.js">'));
   assert.ok(html.includes('<link rel="preload" as="style" href="/static/assets/main.notes-6e.css">'));
   assert.ok(tags("odd").includes('src="/static/assets/&quot;&lt;&amp;.js"'));
+});
+
+test("prerendered pages", async () => {
+  const root = mkdtempSync(join(tmpdir(), "spa-"));
+  mkdirSync(join(root, "about"));
+  for (const [file, text] of [["index.html", "home"], ["app.html", "shell"], ["about/index.html", "about"]]) writeFileSync(join(root, file), text);
+  const app = express();
+  app.use(spa({ dist: root }));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    for (const [path, body] of [["/", "home"], ["/about", "about"], ["/about/", "about"], ["/notes/7", "shell"], ["/..%2fx", "shell"]]) {
+      const reply = await fetch(`http://127.0.0.1:${server.address().port}${path}`);
+      assert.deepEqual([reply.status, await reply.text(), reply.headers.get("cache-control")], [200, body, "no-cache"], path);
+    }
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true });
+  }
 });
 
 test("an unknown entry", () => {

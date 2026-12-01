@@ -157,7 +157,7 @@ function rt_h_attrs(node) {
   if (node.sty) {
     const css = node.sty.map((/** @type {any} */ s) => `${s[0]}: ${s[1]()};`).join(" ");
     const i = attrs.indexOf("style");
-    if (i >= 0 && i % 2 === 0 && attrs[i + 1] !== null) attrs[i + 1] = attrs[i + 1] + " " + css;
+    if (i >= 0 && i % 2 === 0 && attrs[i + 1] !== null) attrs[i + 1] = attrs[i + 1] + "; " + css;
     else rt_h_set_attr(attrs, "style", css);
   }
   return attrs;

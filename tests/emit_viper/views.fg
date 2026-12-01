@@ -1,0 +1,79 @@
+# The markup of the `--emit-viper` test: rendered as it is, and by the module emitted from it.
+from fang import mount, render
+import shared as sh
+from shared import Note, shown
+
+const STYLES = css"""
+.card { color: red; }
+"""
+
+const LIMIT: int = 5
+
+# A greeting.
+pub def HelloWorld(name: str) -> StaticHtml:
+    return f"<p>Hello, {name}!</p>"
+
+def Price(amount: float, currency: str = "USD", big: bool = False) -> StaticHtml:
+    return f"<span class=\"price\" class:big={big}>{amount:,.2f} {currency:>5}{'a'!r}</span>"
+
+pub def Header(title: str) -> StaticHtml:
+    return f"""
+    <header>
+        <h1>{title}</h1>
+        <Price amount={19.5} big />
+        <Box title="a &quot;b&quot;" body={f"<i>{title}</i>"} />
+    </header>
+    """
+
+pub def Box(title: str, body: StaticHtml) -> StaticHtml:
+    return f"""<section class="card" title={title}>{body}{[body]}</section>"""
+
+pub def Menu(links: list[tuple[str, str]]) -> StaticHtml:
+    return f"<ul class=\"menu\">{[f'<li><a href={u}>{t}</a></li>' for t, u in links]}</ul>"
+
+pub def Count(items: list[str]) -> StaticHtml:
+    return f"<p>{len(items)} items</p>{f'<p>many</p>' if len(items) > LIMIT else f'<p>few</p>'}{items}"
+
+@derive(Display)
+pub struct Point:
+    x: int
+    y: int
+
+impl Point:
+    pub def show(self, note: str?, on: bool, n: int?) -> StaticHtml:
+        sep: StaticHtml = f"<hr />"
+        rows: list[StaticHtml] = []
+        for i in range(2):
+            rows.append(f"<tr key={i}><td>{i}</td></tr>")
+        return f"""
+            <div title={note} hidden={on} data-n={self.x} class={note} class:on={on} class:off={not on}
+                 style:width={f"{self.x}px"} style:color="red">
+                {self} {note} {n} {(self.x
+                    + 1)} {sep} {rows} {'<b>'} {"a\tb\u{a0}"}{unsafe_html('<b>raw</b>')}
+                <a href={f"/notes/{self.x}"} class="k" class:on={on} style="top:0" style:left={2}>&amp; é &nbsp;</a>
+                <input type="checkbox" checked disabled={on} />
+                <p class:on={on}>x</p><p class:on={on} class:off={on}></p>
+            </div>
+            """
+
+def text(note: Note) -> StaticHtml:
+    if note.id == 1:
+        return "plain <text>"
+    return match note.id:
+        case 2: f"<b>{shown(note)}</b>"
+        case _: f"<i>{sh.shown(note)}</i>"
+
+pub def Links(urls: list[str], notes: list[Note]) -> StaticHtml:
+    items = [f"" for u in urls]
+    return f"<div>{[f'<a href={u}>{i + 1}</a>' for i, u in enumerate(urls)]}<p>{render(f'<b>&</b>')}</p>{[text(n) for n in notes]}{[[u, u] for u in urls]}{len(items)}</div>"
+
+@component
+struct App:
+    n: int = 0
+
+impl App:
+    def render(self) -> Html:
+        return f"<button on:click={lambda: None}>{self.n}</button>"
+
+def main():
+    mount("#app", f"<App />")

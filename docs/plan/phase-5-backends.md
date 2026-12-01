@@ -69,10 +69,10 @@ The notes frontend from Phase 4 runs unchanged against five real backends: Viper
 
 ## Exit criteria
 
-- [ ] All five full-stack CI jobs are green.
-- [ ] The OpenAPI goldens compile.
-- [ ] The three SSR modes work on the notes example.
-- [ ] The spec sections at the top match, and the spec's "(planned)" marker is removed from `#ssr`.
+- [x] All five full-stack CI jobs are green.
+- [x] The OpenAPI goldens compile.
+- [x] The three SSR modes work on the notes example.
+- [x] The spec sections at the top match, and the spec's "(planned)" marker is removed from `#ssr`.
 
 ## Out of scope
 

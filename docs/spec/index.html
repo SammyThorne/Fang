@@ -688,7 +688,7 @@ def Menu2(links: list[tuple[str, str]]) -> Html:
     <tr><td><code>Css</code></td><td>A <code>css"""..."""</code> stylesheet</td></tr>
     <tr><td><code>dom.Element</code></td><td>Trait for element structs: <code>dom.Div</code>, <code>dom.Input</code>, …</td></tr>
   </tbody></table></div>
-  <div class="note"><b>Choose StaticHtml when you can</b><p>A page built from <code>StaticHtml</code> can be rendered by your server and sent as plain HTML. Only the <code>Html</code> parts ship JavaScript. Putting <code>on:click</code>, or a value or component of type <code>Html</code>, inside a <code>StaticHtml</code> function is a compile error (F0302), so the type stays truthful.</p></div>
+  <div class="note"><b>Choose StaticHtml when you can</b><p>A page built from <code>StaticHtml</code> can be rendered by your server and sent as plain HTML. A page with nothing in it that can change ships no JavaScript (<a href="#ssr">Rendering on the server</a>). Putting <code>on:click</code>, or a value or component of type <code>Html</code>, inside a <code>StaticHtml</code> function is a compile error (F0302), so the type stays truthful.</p></div>
 </section>
 
 <section id="attributes">
@@ -971,6 +971,7 @@ def main():
     <li><b>The same page at a new address keeps its state.</b> Going from <code>/notes/1</code> to <code>/notes/2</code> changes the fields that come from the address and nothing else; <code>mount</code> does not run again.</li>
     <li><b>Layouts</b> are routed components that render <code>router.outlet()</code>. Routes nest by path prefix: if the <code>/notes</code> page is a layout, <code>/notes/{id}</code> is shown in its outlet. At the layout's own address its outlet is empty.</li>
     <li><b>Each route is its own chunk.</b> <code>fang build -o app.js</code> also writes <code>app.notes-id.js</code> and so on, next to it. A chunk loads the first time its page is visited; the address and the page change together, once it has. If another navigation starts meanwhile, the last one wins.</li>
+    <li><b>Prerendering.</b> <code>@route("/about", prerender=True)</code> also writes the page as HTML when the app is built (<a href="#ssr">Rendering on the server</a>).</li>
     <li><b>Scroll positions.</b> A new page starts at the top, or at the element its <code>#hash</code> names. Going back, forward or reloading restores the position.</li>
   </ul>
 </section>
@@ -1151,7 +1152,7 @@ def mount(self):
     "preload": []
   }
 }</pre>
-  <p><code>preload</code> has the files of the entry's routes, which load when their page is visited. A page may fetch them earlier.</p>
+  <p><code>preload</code> has the files of the entry's routes, which load when their page is visited. A page may fetch them earlier. An entry with <a href="#ssr">prerendered pages</a> also has <code>pages</code>, the files they are in.</p>
   <h3>A single-page app</h3>
   <p>Serve <code>dist/</code> as static files and send <code>index.html</code> for unknown paths so the router can handle them.</p>
   <h4>Viper</h4>
@@ -1244,14 +1245,51 @@ proxy = { "/api" = "http://localhost:8000", "/ws" = "ws://localhost:8000" }</cod
 </section>
 
 <section id="ssr">
-  <h2>Rendering on the server <em>(planned)</em></h2>
-  <p>Anything typed <code>StaticHtml</code> can be rendered to plain HTML without a browser. Fang supports this in three ways, from least to most setup.</p>
+  <h2>Rendering on the server</h2>
+  <p>A page can arrive as HTML, made when the app is built or for each request. There are three ways, from least to most setup.</p>
   <div class="tbl"><table><thead><tr><th>Way</th><th>Works with</th><th>How</th></tr></thead><tbody>
-    <tr><td>Prerender at build time</td><td>Any backend</td><td><code>@route(..., prerender=True)</code> writes <code>dist/notes/index.html</code></td></tr>
-    <tr><td>Render per request in Node</td><td>Node.js, or any backend through a sidecar</td><td><code>fang build --ssr</code> emits <code>render(path) -> str</code></td></tr>
-    <tr><td>Render natively in Viper</td><td>Viper</td><td><code>fang build --emit-viper</code> writes <code>.vi</code> render functions your server calls</td></tr>
+    <tr><td>Prerender at build time</td><td>Any backend</td><td><code>@route("/about", prerender=True)</code>: <code>fang build</code> writes <code>dist/about/index.html</code></td></tr>
+    <tr><td>Render per request in Node</td><td>Node.js, or any backend through a sidecar</td><td><code>fang build --ssr</code> writes <code>dist-server/main.mjs</code>, which exports <code>page(url, api)</code> and <code>render(url, api)</code></td></tr>
+    <tr><td>Render natively in Viper</td><td>Viper</td><td><code>fang build views.fg --emit-viper</code> writes a <code>.vi</code> module with the file's <code>StaticHtml</code> functions, which your server calls</td></tr>
   </tbody></table></div>
-  <p>The page arrives as HTML. Only components typed <code>Html</code> load JavaScript and attach to the existing markup (islands).</p>
+  <p>With the first two the app then <b>attaches</b> to the page in the browser: it takes over the elements that are there instead of making them again. If they are not what the program shows, the page is made again and the console says so. A page with nothing to attach (no handlers, bindings, <code>ref</code>, <code>Resource</code>, <code>mount</code> or <code>unmount</code>; a <code>Link</code> is fine) comes without any script.</p>
+  <h3>Prerendered pages</h3>
+  <pre><code class="sh">fang build --release --api https://notes.example</code></pre>
+  <ul class="points">
+    <li>The route's path has no <code>{name}</code>. The markup goes in your <code>index.html</code>, in the element that <code>mount</code> names; it must be named by its id (<code>"#app"</code>).</li>
+    <li><code>--api</code> says where requests go while building. The page is written once its <code>Resource</code>s are loaded, and one that fails is a build error. In the browser the resources load again after the app has attached.</li>
+    <li>When <code>/</code> is prerendered, <code>dist/index.html</code> is that page, and the page for other addresses is <code>dist/app.html</code>: name that one in your backend's fallback.</li>
+  </ul>
+  <h3>Node.js</h3>
+  <pre><code class="js">import { page } from "./dist-server/main.mjs";
+
+app.use(express.static("dist", { index: false }));
+app.get(/^(?!\/api).*/, async (req, res) => {
+  const { html, status, errors } = await page(req.originalUrl, "http://127.0.0.1:8000");
+  res.status(status).type("html").send(html);
+});</code></pre>
+  <ul class="points">
+    <li><code>page</code> gives the whole page. <code>render</code> gives its parts, <code>html</code> and <code>head</code>, to put in a page of your own.</li>
+    <li>Only the path and query of <code>url</code> are used. The program's requests to its own server go to <code>api</code>, without the visitor's cookies: what a page shows to one visitor only is best loaded in the browser.</li>
+    <li>Components with <code>Resource</code>s are mounted and their data is waited for, at most 10 seconds. The data is in the page, and the browser starts with it. What cannot be put there, or did not load, is listed in <code>errors</code> and shown as loading.</li>
+    <li><code>status</code> is 404 when no route but <code>"*"</code> matches. A panic rejects the promise; send <code>index.html</code> then, and the browser renders the page.</li>
+    <li><code>dist-server/</code> is next to <code>dist/</code>, not in it, so it is not served. <code>--dist out</code> makes it <code>out-server/</code>.</li>
+  </ul>
+  <h3>Viper</h3>
+  <pre><code class="fg"># views.fg
+pub def PrintPage(titles: list[str]) -> StaticHtml:
+    return f"&lt;ul>{[f'&lt;li>{t}&lt;/li>' for t in titles]}&lt;/ul>"
+
+# server.vi, after `fang build views.fg --emit-viper`
+from views_html import PrintPage, render
+
+@http.get("/print")
+def print_page() -> http.Response:
+    return http.html("&lt;!doctype html>" + render(PrintPage(titles())))</code></pre>
+  <ul class="points">
+    <li>The module has the functions and methods that return <code>StaticHtml</code>, and what they use. It is written next to the file as <code>views_html.vi</code>, or where <code>-o</code> says, and needs nothing of Fang. It gives the same HTML as the browser, escaped in the same way.</li>
+    <li>What they use must be in the file, in <code>.vi</code> modules, or in the standard library that Viper also has. Markup in generic functions cannot be emitted.</li>
+  </ul>
 </section>
 
 <!-- ============ JS ============ -->
@@ -1308,7 +1346,8 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
   <div class="tbl"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody>
     <tr><td><code>fang new &lt;name&gt;</code></td><td>Create a project</td></tr>
     <tr><td><code>fang dev [file] [--port number]</code></td><td>Dev server with proxy and hot reload, for <code>src/main.fg</code> or the file. The page is the <code>index.html</code> next to <code>fang.toml</code>, or next to the file if there is none; the program is added to it</td></tr>
-    <tr><td><code>fang build [file...] [--release] [--dist dir]</code></td><td>Write <code>dist/</code></td></tr>
+    <tr><td><code>fang build [file...] [--release] [--dist dir] [--ssr] [--api url]</code></td><td>Write <code>dist/</code>, and with <code>--ssr</code> also <code>dist-server/</code>. <code>--api</code> is where prerendered pages get their data</td></tr>
+    <tr><td><code>fang build file.fg --emit-viper [-o out.vi]</code></td><td>Write the file's <code>StaticHtml</code> functions as a Viper module</td></tr>
     <tr><td><code>fang check</code></td><td>Type-check without building</td></tr>
     <tr><td><code>fang run file.fg</code></td><td>Run <code>main</code> in Node (for scripts and tests without a page)</td></tr>
     <tr><td><code>fang test [paths] [--filter text] [--browser]</code></td><td>Run <code>@test</code> functions</td></tr>

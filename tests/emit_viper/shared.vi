@@ -1,0 +1,6 @@
+pub struct Note:
+    pub id: int
+    pub title: str
+
+pub def shown(n: Note) -> str:
+    return n.title + "!"

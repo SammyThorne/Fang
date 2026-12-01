@@ -97,6 +97,20 @@ func SPA(dist fs.FS) http.Handler {
 			}
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
+		if page := path.Join(name, "index.html"); !found && name != "" {
+			// A prerendered page.
+			if info, err := fs.Stat(dist, page); err == nil && !info.IsDir() {
+				w.Header().Set("Cache-Control", "no-cache")
+				serve(w, r, dist, page)
+				return
+			}
+			// The page for the other addresses, when `/` is prerendered.
+			if _, err := fs.Stat(dist, "app.html"); err == nil {
+				w.Header().Set("Cache-Control", "no-cache")
+				serve(w, r, dist, "app.html")
+				return
+			}
+		}
 		if !found {
 			// The file server answers `/` with index.html.
 			w.Header().Set("Cache-Control", "no-cache")
@@ -105,4 +119,11 @@ func SPA(dist fs.FS) http.Handler {
 		}
 		files.ServeHTTP(w, r)
 	})
+}
+
+// serve answers with a file whatever the address is: http.ServeFileFS refuses some.
+func serve(w http.ResponseWriter, r *http.Request, dist fs.FS, name string) {
+	r = r.Clone(r.Context())
+	r.URL.Path = "/"
+	http.ServeFileFS(w, r, dist, name)
 }

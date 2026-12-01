@@ -1,0 +1,19 @@
+# The markup that the server itself makes. `fang build views.fg --emit-viper` writes `views_html.vi`.
+from fang import render
+
+def Row(title: str, body: str) -> StaticHtml:
+    return f"<article><h2>{title}</h2><p>{body}</p></article>"
+
+pub def PrintPage(notes: list[tuple[str, str]]) -> StaticHtml:
+    return f"""
+        <html lang="en">
+            <head><title>Notes</title></head>
+            <body>
+                <h1>{len(notes)} notes</h1>
+                {[Row(title, body) for title, body in notes]}
+            </body>
+        </html>
+        """
+
+def main():
+    print(render(PrintPage([("Shopping", "Bread, tea, oranges")])))

@@ -1,0 +1,55 @@
+
+@frozen
+pub struct StaticHtml:
+    pub html: str
+
+impl Display for StaticHtml:
+    def to_str(self) -> str:
+        return self.html
+
+def _h_escape(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\u{a0}", "&nbsp;")
+
+def _h_text(text: str) -> StaticHtml:
+    return StaticHtml(_h_escape(text))
+
+def _h_attr(text: str) -> str:
+    return _h_escape(text).replace("\"", "&quot;")
+
+def _h_option(name: str, value: str?) -> str:
+    match value:
+        case Some(text): return " " + name + "=\"" + _h_attr(text) + "\""
+        case None: return ""
+
+def _h_joined(name: str, value: str?, separator: str, more: list[str]) -> str:
+    parts = [part for part in [value.unwrap_or("")] + more if part != ""]
+    if len(parts) == 0:
+        return _h_option(name, value)
+    return _h_option(name, Some(separator.join(parts)))
+
+def _h_some[T](value: T?) -> list[T]:
+    match value:
+        case Some(inner): return [inner]
+        case None: return []
+
+def _h_url(url: str) -> str:
+    compact = "".join([c for c in url if ord(c) > 32]).lower()
+    if compact.starts_with("javascript:") or compact.starts_with("vbscript:"):
+        return "about:blank"
+    if not compact.starts_with("data:"):
+        return url
+    for kind in ["png", "gif", "jpeg", "webp", "avif", "bmp"]:
+        if compact.starts_with("data:image/" + kind + ";") or compact.starts_with("data:image/" + kind + ","):
+            return url
+    return "about:blank"
+
+def _h_url_option(url: str?) -> str?:
+    match url:
+        case Some(text): return Some(_h_url(text))
+        case None: return None
+
+pub def unsafe_html(html: str) -> StaticHtml:
+    return StaticHtml(html)
+
+pub def render(html: StaticHtml) -> str:
+    return html.html
