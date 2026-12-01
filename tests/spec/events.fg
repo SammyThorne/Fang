@@ -1,0 +1,11 @@
+#HERE
+
+@component
+struct Editor:
+    priv text: str = ""
+    priv saved: str = ""
+    priv selected: int? = None
+
+impl Editor:
+    def select(self, id: int?):
+        self.selected = id

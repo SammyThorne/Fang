@@ -1,0 +1,15 @@
+import http
+import shared.models as models
+
+pub struct Note:
+    id: int
+    title: str
+
+pub def get_note(id: int) -> Result[Note, http.Error]:
+    return Err(http.api_error(404, f"no note {id}"))
+
+pub def update_note(note: models.Note) -> Result[models.Note, http.Error]:
+    return Err(http.api_error(404, f"no note {note.id}"))
+
+pub def sign_up[T](form: T) -> Result[T, http.Error]:
+    return form

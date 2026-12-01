@@ -1,0 +1,54 @@
+# Fang against the newest Viper (docs/building.md): Viper's main merged into the pinned revision, which
+# is what the next bump would take. Opens an issue when that breaks.
+name: viper-main
+
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/viper-main.yml]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Viper
+        run: |
+          rev=$(sed -n 's/^lang_syntax = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+          git clone https://github.com/SammyThorne/new_language "$RUNNER_TEMP/viper"
+          cd "$RUNNER_TEMP/viper"
+          git checkout -q --detach "$rev"
+          git -c user.name=ci -c user.email=ci@localhost merge --no-edit origin/main
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p .cargo
+          echo '[patch."https://github.com/SammyThorne/new_language"]' >> .cargo/config.toml
+          for crate in lang_diag lang_format lang_names lang_syntax lang_sema; do
+            echo "$crate = { path = \"$RUNNER_TEMP/viper/crates/$crate\" }" >> .cargo/config.toml
+          done
+      - run: cargo test --workspace
+        env:
+          CHROMIUM: google-chrome
+      - if: failure() && github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Fang does not build against Viper's main
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Again: $run"
+          else
+            gh issue create --title "$TITLE" --body "See $run and \"To take a new Viper version\" in docs/building.md."
+          fi

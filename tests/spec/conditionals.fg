@@ -1,0 +1,22 @@
+struct Note:
+    id: int
+
+def NoteList(notes: list[Note]) -> StaticHtml:
+    return f"<p>{len(notes)}</p>"
+
+def NoteEditor(id: int) -> StaticHtml:
+    return f"<p>{id}</p>"
+
+enum View:
+    List
+    Edit(id: int)
+    Empty
+
+@component
+struct Notes:
+    priv dirty: bool = False
+    priv view: View = View.Empty
+    priv notes: list[Note] = []
+
+impl Notes:
+    #HERE

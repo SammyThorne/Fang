@@ -1,0 +1,6 @@
+#HERE
+
+@derive(Json)
+struct Note:
+    id: int
+    title: str

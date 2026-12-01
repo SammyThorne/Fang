@@ -1,0 +1,15 @@
+struct Note:
+    id: int
+    title: str
+    archived: bool = False
+
+def NoteRow(note: Note) -> StaticHtml:
+    return f"<li>{note.title}</li>"
+
+@component
+struct Notes:
+    priv notes: list[Note] = []
+
+impl Notes:
+    def render(self) -> Html:
+        return #HERE

@@ -363,3 +363,14 @@ These are the `@extern` functions of Viper's `re`, `bytes`, `uuid`, `log`, `date
 - **No way to switch a lint off.** `role="presentation"` and `alt=""` say what is meant in the markup itself.
 - **The compiler runs in a thread with a 512 MiB stack** (address space, not memory), and CSS nests at most 100 deep.
 - **`fuzz/` is a workspace of its own**, with `libfuzzer-sys` 0.4.13, because it needs a nightly compiler.
+
+### F46: budgets, documentation tests and the release (P8.2, P8.4 to P8.6)
+
+- **Budgets in CI** (`bench/budgets.mjs`, the `budgets` job): the shipped runtime of `tests/dom/counter.fg` at most 7,500 bytes of gzip and of TodoMVC 10,000 (F4, F28), no router, store, resource or request code in either, and `examples/notes` compiled in at most 100 ms by a release build. Sizes are measured with the `gzip` command, whose output does not change between Node versions.
+- **The keyed benchmark runs nightly**, not on every push: it takes about half an hour. `bench/keyed.mjs` fails when an operation takes more than 1.5 times as long as Solid's, and measures such an operation once more first, since shared runners are noisy.
+- **Documentation is tested** (`crates/fang_cli/tests/docs.rs`). Spec blocks are checked in a context file from `tests/spec/` (`data-in`), must fail with the code they show (`data-error`), or are marked `data-fragment` with the reason. The guides' programs are run and their output compared; what they quote from the examples must be in those files.
+- **One binary, for Linux on x86-64**, linked statically against musl, from GitHub's releases with a SHA-256 file. Other systems are left out until there is a machine to test them on: the plan adds them only where they work. `scripts/install.sh` puts it in `~/.local/bin`; `FANG_VERSION` and `FANG_BIN` change what and where.
+- **A release is a tag `v<version>`** that matches `Cargo.toml`. `.github/workflows/release.yml` installs the build on two bare containers (Debian with Node 20, Alpine with Node 22), as the spec's "Installing" says, and builds `examples/notes`, before it publishes. A push to `main` that changes `Cargo.toml` runs the same check without publishing.
+- **Spec v1 is frozen** for 1.x: it changes only where it is wrong, and releases may add to it.
+- **The weekly Viper job** (`viper-main.yml`) merges Viper's `main` into the pinned revision rather than building `main` itself, which lacks the Fang dialect.
+

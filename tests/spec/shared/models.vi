@@ -1,0 +1,14 @@
+@derive(Json, Eq)
+pub struct Note:
+    id: int
+    title: str
+    body: str = ""
+
+@derive(Json, Eq)
+pub struct Tag:
+    name: str
+
+pub def check_title(t: str) -> Result[str]:
+    if len(t) == 0: return Err("Title is required")
+    if len(t) > 200: return Err("Title is too long")
+    return t

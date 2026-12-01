@@ -1,0 +1,14 @@
+import api
+from shared.models import Note
+
+@component
+struct NoteEditor:
+    note: Note
+    priv saving: bool = False
+    priv error: str = ""
+
+impl NoteEditor:
+    def render(self) -> Html:
+        return f"<button on:click={self.save}>{self.error} {self.saving}</button>"
+
+#HERE

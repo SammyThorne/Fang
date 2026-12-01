@@ -46,5 +46,5 @@ Fang 1.0: safe by default, fast and small, accessible markup by default, documen
 ## Exit criteria
 
 - [ ] Every task's acceptance line holds.
-- [ ] The spec is frozen at v1.
+- [x] The spec is frozen at v1.
 - [ ] The release is tagged.

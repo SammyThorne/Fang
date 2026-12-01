@@ -39,6 +39,8 @@ The output keeps only the runtime functions the program reaches (`crates/fang_co
 | `tests/dom/*.fg`, `examples/*/test.dom` | Browser behavior, including static render parity and TodoMVC. Run `FANG_RELEASE=1 node tests/dom/run.mjs target/debug/fang` after `cargo build` to exercise release output too. |
 | `tests/openapi/*.json` | Real OpenAPI documents, the clients made from them and the warnings (`FANG_BLESS=1` rewrites both). `run.fg` calls the clients. `refresh.sh` makes the documents again from `apps/`; `edge.json` is written by hand |
 | `crates/fang_cli/tests/dist.rs` | `fang build` for a server: hashed names, the manifest and the page shell |
+| `crates/fang_cli/tests/docs.rs` | The code on the spec page (with `tests/spec/`) and in `docs/guides/` compiles and prints what it says. The file's header has the attributes that a block on the spec page may need |
+| `bench/budgets.mjs`, `bench/keyed.mjs` | The budgets ([performance.md](performance.md)), in CI and nightly |
 | `crates/fang_cli/tests/emit_viper.rs` | `--emit-viper`: the emitted module renders what Fang does. With `VIPER` set to Viper's command, Viper runs it too |
 | `SSR=1 node tests/dom/run.mjs target/debug/fang` | The browser tests again, on pages that Node.js rendered and the program attached to |
 | `integrations/` | Helpers for backends, each tested in its own language ([integrations/README.md](../integrations/README.md)) |
@@ -72,5 +74,14 @@ lang_sema = { path = "../new_language/crates/lang_sema" }
 
 **To take a new Viper version:**
 1. Run Viper's `make test` and publish the validated commit on `fang-dialect`.
-2. With no local patch active, change `rev` in all three `[workspace.dependencies]` entries, run `cargo build` to update `Cargo.lock`, and run `cargo test --workspace --locked`.
-3. Refresh `tests/shared` as its README describes.
+2. With no local patch active, change `rev` in all three `[workspace.dependencies]` entries and the two in `fuzz/Cargo.toml`, run `cargo build` and `(cd fuzz && cargo fetch)` to update both `Cargo.lock`s, and run `cargo test --workspace --locked`.
+3. Run the differential suite again: refresh `tests/shared` as [its README](../tests/shared/README.md) describes, and run `cargo test -p fang_cli --test programs shared_programs`. Every program gives what Viper's own tests expect of it, or is in `EXCLUDED.md` with the reason. A program that used to pass and is now excluded is a bug to fix first.
+4. Build that Viper and run `VIPER=<its command> cargo test -p fang_cli --test emit_viper`, and the full-stack examples.
+
+**Every week**, `.github/workflows/viper-main.yml` merges Viper's `main` into the pinned revision (`main` does not have the Fang dialect) and runs Fang's tests on the result, which is what the next bump would take. It opens the issue "Fang does not build against Viper's main" when that fails, or comments on the one that is open. A merge conflict counts as a failure: merge `main` into `fang-dialect` and bump.
+
+## Releasing
+
+1. Set `version` in the root `Cargo.toml`, run `cargo build`, and write `docs/releases/<version>.md`.
+2. Push to `main` and wait for CI. A push that changes `Cargo.toml` also runs `.github/workflows/release.yml`, which builds the binary and follows the spec's "Installing" on two bare machines, without publishing anything.
+3. Tag it: `git tag v<version> && git push origin v<version>`. The same workflow then publishes the release.

@@ -1,0 +1,11 @@
+import http
+
+@derive(Json)
+struct Note:
+    id: int
+    title: str
+
+def load_notes() -> Result[list[Note], http.ClientError]:
+    return [Note(1, "One")]
+
+#HERE

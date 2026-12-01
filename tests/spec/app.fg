@@ -1,0 +1,9 @@
+#HERE
+
+@component
+struct App:
+    pass
+
+impl App:
+    def render(self) -> Html:
+        return f"<p>App</p>"

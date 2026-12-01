@@ -54,6 +54,23 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
+### 2026-12-01: Phase 8, all but the tag
+
+**Done**
+- **P8.1, P8.3** (`e58a592`, F45): the review is `docs/security.md`. The two URL holes from Phase 5's log are closed in Fang's code generator, which filters every address from a hole whatever its type; no Viper change was needed. Strict-CSP browser tests, both fuzzers nightly, W0904 to W0908 with UI tests, and the examples are clean.
+- **P8.2** (F46): `bench/budgets.mjs` in CI's `budgets` job, `bench/keyed.mjs` nightly. Numbers in `docs/performance.md`.
+- **P8.4** (F46): `crates/fang_cli/tests/docs.rs` checks all 47 spec blocks (each is checked in its context from `tests/spec/`, must fail with the code it shows, or is marked as a fragment), and runs `docs/guides/`: Fang by example and one guide per backend, which quote their examples' files. The error reference is `docs/errors.md`.
+- **P8.5** (F46): `.github/workflows/viper-main.yml`, and the steps in `docs/building.md`. Viper's `main` is already in the pinned `eed49bd`, so the merge it makes is clean.
+- **P8.6** (F46): spec v1 with `#status` rewritten, `docs/releases/1.0.0.md`, `scripts/install.sh`, `.github/workflows/release.yml`, and version 1.0.0.
+
+**Deviations and gaps**
+- **The keyed comparison is incomplete for 1.0.** Two local runs were stopped part-way; the one that measured both frameworks covered operations 01 to 04 (ratios 1.19, 1.18, 1.03, 1.00). The other five rely on Phase 3's numbers until the nightly job runs. `bench/keyed.mjs` now measures again what the driver stopped before ("Cannot compute stats on empty array" on 08 once).
+- **The musl build has not been made locally** (the target is not installed). `release.yml` makes it in CI.
+- TodoMVC's runtime is 15 bytes under its 10,000-byte budget.
+- `tests/dom/run.mjs` restarts itself with `--experimental-websocket` on Node 20, which the spec supports, so the suite runs there too.
+
+**Next:** push `main`; check that the `budgets`, `release` (build and install) and `viper-main` runs pass; then tag `v1.0.0`, which publishes the release, and mark Phase 8 done.
+
 ### 2026-12-01: Phase 5 done
 
 **Done**

@@ -1,0 +1,10 @@
+@component
+struct Dashboard:
+    pass
+
+impl Dashboard:
+    def render(self) -> Html:
+        return f"<p>Dashboard</p>"
+
+def page() -> Html:
+    return #HERE

@@ -100,7 +100,7 @@ footer{margin-top:80px;padding-top:20px;border-top:1px solid var(--line);font-si
 <div class="shell">
 <aside id="side">
   <div class="top-row">
-    <div class="brand"><span class="mark">fg</span>Fang <span class="ver">0.1 draft</span></div>
+    <div class="brand"><span class="mark">fg</span>Fang <span class="ver">1.0</span></div>
     <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="side">Contents</button>
   </div>
   <div class="navwrap">
@@ -133,7 +133,7 @@ footer{margin-top:80px;padding-top:20px;border-top:1px solid var(--line);font-si
 
 <!-- ============ GETTING STARTED ============ -->
 <section id="introduction" class="first hero">
-  <span class="status">Draft spec v0 · 29 Nov 2026 · compiler not built yet</span>
+  <span class="status">Spec v1 · 1 December 2026 · Fang 1.0</span>
   <h1>Python's syntax. Typed markup. Built for the browser.</h1>
   <p class="lede">Fang is a statically typed language for web frontends. It reads like Python, uses Viper's type system, and compiles to plain HTML, CSS and JavaScript. Components are structs, markup is an f-string the compiler checks, and the page updates only the parts that changed.</p>
   <ul class="claims">
@@ -150,15 +150,16 @@ footer{margin-top:80px;padding-top:20px;border-top:1px solid var(--line);font-si
     <a href="#serving"><b>With your backend</b><span>Viper, Flask, Django, Go, Node</span></a>
   </div>
   <div class="btns"><a class="btn primary" href="#install">Install</a><a class="btn" href="#tour">Take the tour</a><a class="btn" href="#cheatsheet">Cheat sheet</a></div>
-  <div class="note warn"><b>This page is the specification</b><p>It describes how Fang behaves. Where the compiler and this page disagree, the compiler is wrong. Sections marked <em>planned</em> describe parts that are designed but scheduled for later phases. See <a href="#status">Spec status</a>.</p></div>
+  <div class="note warn"><b>This page is the specification</b><p>It describes how Fang behaves. Where the compiler and this page disagree, the compiler is wrong. Every example on it is compiled by a test. What 1.0 does not have is listed in <a href="#status">Spec status</a>. New to Fang? <code>docs/guides/</code> has <em>Fang by example</em> and a guide for each backend.</p></div>
 </section>
 
 <section id="install">
   <h2>Installing</h2>
-  <p>Fang ships as one binary, <code>fang</code>, plus a small JavaScript runtime that the build adds to your bundle. You need Node.js 20 or newer for the dev server and npm packages.</p>
-  <div class="blk"><span class="lbl">shell</span><pre><code class="sh">curl -fsSL https://fang.example/install.sh | sh
+  <p>Fang ships as one binary, <code>fang</code>, plus a small JavaScript runtime that the build adds to your bundle. You need Node.js 20 or newer to run and test programs, and for <code>fang build</code> and <code>fang dev</code>. There are binaries for Linux on x86-64; on other systems, build it from source (<code>docs/building.md</code>).</p>
+  <div class="blk"><span class="lbl">shell</span><pre><code class="sh">curl -fsSL https://github.com/SammyThorne/Fang/releases/latest/download/install.sh | sh
 fang --version</code></pre></div>
-  <pre class="out">fang 0.1.0</pre>
+  <pre class="out">fang 1.0.0</pre>
+  <p>The command goes in <code>~/.local/bin</code>, or the folder that <code>FANG_BIN</code> names. <code>FANG_VERSION=1.0.0</code> installs that version instead of the newest.</p>
   <p>Start a project:</p>
   <pre><code class="sh">fang new hello
 cd hello
@@ -457,7 +458,7 @@ def main():
 
 <section id="optionals">
   <h2>Optional values</h2>
-  <pre><code class="fg">def find(notes: list[Note], id: int) -> Note?:
+  <pre><code class="fg" data-in="note">def find(notes: list[Note], id: int) -> Note?:
     for n in notes:
         if n.id == id: return n
     return None
@@ -519,7 +520,7 @@ def main():
 
 <section id="traits">
   <h2>Traits and generics</h2>
-  <pre><code class="fg">trait Labelled:
+  <pre><code class="fg" data-in="note">trait Labelled:
     def label(self) -> str
     def badge(self) -> str:
         return f"[{self.label()}]"      # default method
@@ -548,7 +549,7 @@ import "./reset.css"                    # a stylesheet, see Styles</code></pre>
     <li><b>One file is one module.</b> <code>import a.b</code> loads <code>a/b.fg</code> or <code>a/b.vi</code>.</li>
     <li><b><code>pub</code> exports.</b> Without it a declaration is private to its file.</li>
     <li><b>Importing never runs code,</b> and import cycles are an error.</li>
-    <li><b>Dependencies</b> go in <code>fang.toml</code>: Fang packages by git or path, npm packages under <code>[npm]</code>. (Fang packages are planned.)</li>
+    <li><b>Dependencies</b> go in <code>fang.toml</code>: Fang packages by git or path, npm packages under <code>[npm]</code>. (Fang packages are not in 1.0.)</li>
   </ul>
   <pre><code class="toml">[package]
 name = "notes-web"
@@ -615,7 +616,7 @@ impl Counter:
 
     def render(self) -> Html:
         return f"&lt;button on:click={self.bump}>{self.label}: {self.count}&lt;/button>"</code></pre>
-  <pre><code class="fg">f"&lt;Counter label=\"Likes\" step={2} />"</code></pre>
+  <pre><code class="fg" data-in="counter_use">f"&lt;Counter label=\"Likes\" step={2} />"</code></pre>
   <div class="tbl"><table><thead><tr><th>Field</th><th>Who sets it</th><th>When the parent's value changes</th></tr></thead><tbody>
     <tr><td>Plain field</td><td>Parent (as a prop) or the component</td><td>The new value is written into the field</td></tr>
     <tr><td>Field with a default</td><td>Optional prop</td><td>Same</td></tr>
@@ -631,7 +632,7 @@ impl Counter:
 <section id="children">
   <h2>Children</h2>
   <p>Every component and every element has a <code>children: list[Html]</code> field. You do not declare it. Markup written between a component's tags fills it.</p>
-  <pre><code class="fg">@component
+  <pre><code class="fg" data-in="counter">@component
 struct Card:
     title: str
 
@@ -694,9 +695,9 @@ def Menu2(links: list[tuple[str, str]]) -> Html:
 
 <section id="attributes">
   <h2>Attributes</h2>
-  <pre><code class="fg">f"""
+  <pre><code class="fg" data-in="attributes">f"""
 &lt;a href={note.url} target="_blank" rel="noopener">{note.title}&lt;/a>
-&lt;input type="checkbox" checked={note.done} disabled={not can_edit} />
+&lt;input type="checkbox" checked={note.done} disabled={not can_edit} aria-label="Done" />
 &lt;div class="row" class:selected={is_selected} style:width={f"{pct}%"}>&lt;/div>
 &lt;img src={avatar} alt={f"Photo of {name}"} />
 """</code></pre>
@@ -727,11 +728,11 @@ def Menu2(links: list[tuple[str, str]]) -> Html:
 <section id="events">
   <h2>Events</h2>
   <p>Handlers are attached with <code>on:event={function}</code>. The function can take no arguments, or the typed event.</p>
-  <pre><code class="fg">from fang.dom import KeyboardEvent, MouseEvent
+  <pre><code class="fg" data-in="events">from fang.dom import KeyboardEvent, MouseEvent
 
 impl Editor:
     def save(self):
-        ...
+        self.saved = self.text
 
     def on_key(self, e: KeyboardEvent):
         if e.key == "s" and e.ctrl:
@@ -762,7 +763,7 @@ impl Editor:
 <section id="state">
   <h2>State and updates</h2>
   <p>A component's fields are its state. Writing a field updates every place in the page that reads it, and nothing else.</p>
-  <pre><code class="fg">@component
+  <pre><code class="fg" data-in="cart">@component
 struct Cart:
     priv items: list[Item] = []
     priv coupon: str? = None
@@ -794,7 +795,7 @@ impl Cart:
 <section id="conditionals">
   <h2>Showing and hiding</h2>
   <p>Use a conditional expression or <code>match</code>. <code>None</code> renders nothing.</p>
-  <pre><code class="fg">def render(self) -> Html:
+  <pre><code class="fg" data-in="conditionals">def render(self) -> Html:
     banner: Html? = f"&lt;p class=\"warn\">Unsaved changes&lt;/p>" if self.dirty else None
     body: Html = match self.view:
         case List: f"&lt;NoteList notes={self.notes} />"
@@ -809,7 +810,7 @@ impl Cart:
 
 <section id="lists">
   <h2>Lists and keys</h2>
-  <pre><code class="fg">f"""
+  <pre><code class="fg" data-in="lists">f"""
 &lt;ul>
   {[f"&lt;NoteRow key={n.id} note={n} />" for n in self.notes if not n.archived]}
 &lt;/ul>
@@ -825,7 +826,7 @@ impl Cart:
 <section id="forms">
   <h2>Forms and binding</h2>
   <p><code>bind:</code> links an input to a field both ways. Typing updates the field; writing the field updates the input.</p>
-  <pre><code class="fg">@derive(Json)
+  <pre><code class="fg" data-in="forms">@derive(Json)
 struct SignUp:
     email: str = ""
     age: int = 18
@@ -846,7 +847,11 @@ impl SignUpForm:
     def submit(self):
         match self.form.check():
             case Err(e): self.error = e.message()
-            case Ok(f): self.error = None; _ = api.sign_up(f)
+            case Ok(f):
+                self.error = None
+                match api.sign_up(f):
+                    case Ok(_): pass
+                    case Err(failed): self.error = failed.message()
 
     def render(self) -> Html:
         return f"""
@@ -888,29 +893,28 @@ impl SignUpForm:
 <section id="lifecycle">
   <h2>Lifecycle and refs</h2>
   <pre><code class="fg">from fang.dom import Input
-from fang import time
+import datetime
+import time
 
 @component
 struct Search:
     priv box: Input? = None
-    priv timer: time.Interval? = None
+    priv running: bool = True
     priv now: str = ""
 
 impl Search:
-    def tick(self):
-        self.now = time.now().format("%H:%M:%S")
-
     def mount(self):
         box = self.box
         if box is not None: box.focus()
-        self.timer = time.every(1000, self.tick)
+        while self.running:
+            self.now = datetime.now().format("%H:%M:%S")
+            time.sleep(1.0)               # the page goes on working
 
     def unmount(self):
-        timer = self.timer
-        if timer is not None: timer.stop()
+        self.running = False
 
     def render(self) -> Html:
-        return f"&lt;input ref={self.box} placeholder=\"Search\" />&lt;small>{self.now}&lt;/small>"</code></pre>
+        return f"&lt;input ref={self.box} aria-label=\"Search\" />&lt;small>{self.now}&lt;/small>"</code></pre>
   <div class="tbl"><table><thead><tr><th>Method</th><th>Runs</th></tr></thead><tbody>
     <tr><td><code>render(self)</code></td><td>Once, to build the DOM</td></tr>
     <tr><td><code>mount(self)</code></td><td>Once, after the DOM is in the page and refs are set</td></tr>
@@ -989,7 +993,8 @@ def main():
 <section id="fetching">
   <h2>Fetching data</h2>
   <p>Like Viper, <code>http.get</code> and <code>http.fetch</code> return <code>Result[http.ClientResponse, http.ClientError]</code>. A completed 404 or 500 is still <code>Ok(response)</code>: check <code>response.ok()</code> or <code>response.status</code> and read the body. If no complete response arrives, the call returns <code>Err</code>. Higher-level API helpers can turn unwanted statuses into typed errors. Browser Fetch supports a whole-request timeout but exposes no separate connection deadline; specifying <code>connect_timeout</code> returns a client error.</p>
-  <pre><code class="fg">import http
+  <pre><code class="fg" data-in="fetching">import http
+import json
 
 def load_notes() -> Result[list[Note], http.ClientError]:
     resp = http.get("/api/notes")?
@@ -1001,7 +1006,7 @@ def create(n: Note) -> Result[Note, http.ClientError]:
     if not resp.ok(): return Err(http.ClientError("/api/notes", f"HTTP {resp.status}"))
     return http.decode_json[Note](resp)</code></pre>
   <h3>Resource: data with loading and error states</h3>
-  <pre><code class="fg">from fang import Resource
+  <pre><code class="fg" data-in="notelist">from fang import Resource
 
 @component
 struct NoteList:
@@ -1024,7 +1029,7 @@ impl NoteList:
 <section id="async">
   <h2>Waiting without async</h2>
   <p>Fang has no <code>async</code> or <code>await</code>, like Viper. You write code that looks like it blocks, and the compiler turns any function that waits into asynchronous JavaScript.</p>
-  <pre><code class="fg">impl NoteEditor:
+  <pre><code class="fg" data-in="editor">impl NoteEditor:
     def save(self):                        # a click handler
         self.saving = True
         match api.update_note(self.note):  # waits for the server
@@ -1047,7 +1052,7 @@ impl NoteList:
 <section id="stores">
   <h2>Shared state</h2>
   <p>There are no mutable globals. State that several components need lives in a <code>Store[T]</code>, created in <code>main</code> and provided to a subtree.</p>
-  <pre><code class="fg">from fang import Store, provide, use
+  <pre><code class="fg" data-in="stores">from fang import Store, mount, provide, use
 
 struct Session:
     user: User? = None
@@ -1077,7 +1082,7 @@ def main():
 
 <section id="error-boundaries">
   <h2>Error boundaries</h2>
-  <pre><code class="fg">f"""
+  <pre><code class="fg" data-in="boundary">f"""
 &lt;ErrorBoundary fallback={lambda p: f"&lt;p>Something broke: {p.message}&lt;/p>"}>
     &lt;Dashboard />
 &lt;/ErrorBoundary>
@@ -1103,12 +1108,12 @@ pub def check_title(t: str) -> Result[str]:
     if len(t) == 0: return Err("Title is required")
     if len(t) > 200: return Err("Title is too long")
     return t</code></pre></div>
-  <div class="blk"><span class="lbl">server/main.vi</span><pre><code class="fg">from shared.models import Note, check_title
+  <div class="blk"><span class="lbl">server/main.vi</span><pre><code class="fg" data-fragment="Viper">from shared.models import Note, check_title
 
 @http.post("/api/notes", status=201)
 def create(body: Json[Note]) -> Result[Note]:
     _ = check_title(body.title)?
-    ...</code></pre></div>
+    return notes.insert(body)</code></pre></div>
   <div class="blk"><span class="lbl">web/src/editor.fg</span><pre><code class="fg">from shared.models import Note, check_title</code></pre></div>
   <ul class="points">
     <li><b>What can be shared:</b> structs, enums, traits, <code>const</code>s, and functions that only use the language and these modules: <code>json</code>, <code>re</code>, <code>time</code>, <code>datetime</code>, <code>uuid</code>, <code>http</code> (client).</li>
@@ -1122,9 +1127,7 @@ def create(body: Json[Note]) -> Result[Note]:
   <pre><code class="sh">fang api import http://localhost:8000/openapi.json --module api --watch</code></pre>
   <pre class="out">  wrote  src/api.fg   (14 functions, 9 types)
   watch  http://localhost:8000/openapi.json</pre>
-  <pre><code class="fg">import api
-
-def mount(self):
+  <pre><code class="fg" data-in="api_client">def mount(self):
     match api.get_note(id=self.id):          # -> Result[api.Note, http.Error]
         case Ok(n): self.note = n
         case Err(e): self.error = e.message()</code></pre>
@@ -1166,7 +1169,7 @@ def mount(self):
   <h3>A single-page app</h3>
   <p>Serve <code>dist/</code> as static files and send <code>index.html</code> for unknown paths so the router can handle them.</p>
   <h4>Viper</h4>
-  <pre><code class="fg">server.static("/", "dist", fallback="index.html")</code></pre>
+  <pre><code class="fg" data-fragment="Viper">server.static("/", "dist", fallback="index.html")</code></pre>
   <h4>Flask</h4>
   <pre><code class="py">app = Flask(__name__, static_folder="dist", static_url_path="")
 
@@ -1239,7 +1242,10 @@ proxy = { "/api" = "http://localhost:8000", "/ws" = "ws://localhost:8000" }</cod
 <section id="csrf">
   <h2>Cookies, CSRF and sign-in</h2>
   <p>Requests from <code>http</code> send same-origin cookies. For unsafe methods (POST, PUT, PATCH, DELETE) the client copies a CSRF cookie into a header, set once in <code>main</code>.</p>
-  <pre><code class="fg">def main():
+  <pre><code class="fg" data-in="app">import http
+from fang import mount
+
+def main():
     http.configure(csrf_cookie="csrftoken", csrf_header="X-CSRFToken")   # Django
     mount("#app", App())</code></pre>
   <div class="tbl"><table><thead><tr><th>Backend</th><th>Cookie</th><th>Header</th></tr></thead><tbody>
@@ -1286,16 +1292,14 @@ app.get(/^(?!\/api).*/, async (req, res) => {
     <li><code>dist-server/</code> is next to <code>dist/</code>, not in it, so it is not served. <code>--dist out</code> makes it <code>out-server/</code>.</li>
   </ul>
   <h3>Viper</h3>
-  <pre><code class="fg"># views.fg
-pub def PrintPage(titles: list[str]) -> StaticHtml:
+  <div class="blk"><span class="lbl">views.fg</span><pre><code class="fg">pub def PrintPage(titles: list[str]) -> StaticHtml:
     return f"&lt;ul>{[f'&lt;li>{t}&lt;/li>' for t in titles]}&lt;/ul>"
-
-# server.vi, after `fang build views.fg --emit-viper`
-from views_html import PrintPage, render
+</code></pre></div>
+  <div class="blk"><span class="lbl">server.vi, after fang build views.fg --emit-viper</span><pre><code class="fg" data-fragment="Viper">from views_html import PrintPage, render
 
 @http.get("/print")
 def print_page() -> http.Response:
-    return http.html("&lt;!doctype html>" + render(PrintPage(titles())))</code></pre>
+    return http.html("&lt;!doctype html>" + render(PrintPage(titles())))</code></pre></div>
   <ul class="points">
     <li>The module has the functions and methods that return <code>StaticHtml</code>, and what they use. It is written next to the file as <code>views_html.vi</code>, or where <code>-o</code> says, and needs nothing of Fang. It gives the same HTML as the browser, escaped in the same way.</li>
     <li>What they use must be in the file, in <code>.vi</code> modules, or in the standard library that Viper also has. Markup in generic functions cannot be emitted.</li>
@@ -1307,7 +1311,10 @@ def print_page() -> http.Response:
   <span class="group-label">JavaScript</span>
   <h2>Calling JavaScript</h2>
   <p>Declare a JavaScript function or class with <code>@extern</code> and a body-less <code>def</code>, the same annotation Viper uses for C.</p>
-  <pre><code class="fg">struct ConfettiOptions:
+  <pre><code class="fg">import json
+import fang.dom as dom
+
+struct ConfettiOptions:
     particle_count: int = 100
     spread: int = 70
 
@@ -1375,7 +1382,7 @@ def new_chart(canvas: dom.Canvas, config: json.Value) -> Result[Chart]</code></p
   <h2>Reading compiler errors</h2>
   <p>Errors name the rule, point at the code, and suggest a fix. Rules shared with Viper keep Viper's code. Fang-only codes follow Viper's ranges with an <code>F</code> prefix: <code>F01xx</code> syntax, <code>F02xx</code> names, <code>F03xx</code> types and rules, and <code>W09xx</code> for warnings.</p>
   <h4>A handler in StaticHtml</h4>
-  <pre><code class="fg">def Like() -> StaticHtml:
+  <pre><code class="fg" data-error="F0302">def Like() -> StaticHtml:
     return f"&lt;button on:click={like}>Like&lt;/button>"
 
 def like():
@@ -1388,7 +1395,7 @@ def like():
   |
   <span class="help">= help: change the return type to `Html`</span></pre>
   <h4>Waiting in render</h4>
-  <pre><code class="fg">import time
+  <pre><code class="fg" data-error="F0303">import time
 
 @component
 struct Clock:
@@ -1406,7 +1413,7 @@ impl Clock:
   |
   <span class="help">= help: load data with a `Resource`, or wait in a handler or in `mount`</span></pre>
   <h4>A condition that is not a bool</h4>
-  <pre><code class="fg">def List(notes: list[str]) -> StaticHtml:
+  <pre><code class="fg" data-error="E0317">def List(notes: list[str]) -> StaticHtml:
     empty: StaticHtml? = f"&lt;li>None&lt;/li>" if notes else None
     return f"&lt;ul>{empty}&lt;/ul>"</code></pre>
   <pre class="err"><span class="h">error[E0317]: a condition must be a `bool`, found `list[str]`</span>
@@ -1445,7 +1452,7 @@ impl Clock:
 
 <section id="testing">
   <h2>Writing tests</h2>
-  <pre><code class="fg">from fang.testing import render, click
+  <pre><code class="fg" data-in="counter_test">from fang.testing import render, click
 
 @test
 def counter_counts():
@@ -1480,7 +1487,7 @@ test title_rules ... ok
 <section id="cheatsheet">
   <span class="group-label">Reference</span>
   <h2>Cheat sheet</h2>
-  <pre><code class="fg">x = 1                                   # local, type inferred
+  <pre><code class="fg" data-fragment="one line of each">x = 1                                   # local, type inferred
 const LIMIT = 50                        # module constant
 def f(a: int, b: str = "") -> bool:     # function
 struct P: x: int = 0                    # data
@@ -1511,14 +1518,13 @@ Store(S()) / use[S]()                   # shared state
 @extern(module="m", name="f")           # call JavaScript</code></pre>
   <h3>Standard modules</h3>
   <div class="tbl"><table><thead><tr><th>Module</th><th>For</th></tr></thead><tbody>
-    <tr><td><code>fang</code></td><td><code>mount</code>, <code>Store</code>, <code>provide</code>, <code>use</code>, <code>Resource</code>, <code>ErrorBoundary</code>, <code>unsafe_html</code></td></tr>
+    <tr><td><code>fang</code></td><td><code>mount</code>, <code>Store</code>, <code>provide</code>, <code>use</code>, <code>Resource</code>. <code>ErrorBoundary</code> and <code>unsafe_html</code> need no import</td></tr>
     <tr><td><code>fang.dom</code></td><td>Element structs and event types</td></tr>
     <tr><td><code>fang.router</code></td><td><code>Link</code>, <code>outlet</code>, <code>go</code>, <code>current</code></td></tr>
     <tr><td><code>fang.testing</code></td><td><code>render</code>, <code>click</code>, <code>type_text</code>, <code>find</code></td></tr>
     <tr><td><code>http</code></td><td><code>get</code>, <code>fetch</code>, <code>decode_json</code>, <code>configure</code>, <code>Error</code></td></tr>
     <tr><td><code>json</code></td><td><code>encode</code>, <code>decode[T]</code>, <code>parse</code>, <code>Value</code></td></tr>
-    <tr><td><code>time</code>, <code>datetime</code></td><td>Clocks, timers (<code>every</code>, <code>after</code>), formatting</td></tr>
-    <tr><td><code>storage</code></td><td><code>local</code> and <code>session</code> browser storage, typed</td></tr>
+    <tr><td><code>time</code>, <code>datetime</code></td><td>Clocks, <code>sleep</code>, dates and how they are written</td></tr>
     <tr><td><code>re</code>, <code>uuid</code>, <code>log</code>, <code>datetime</code></td><td>Same as Viper, with these differences: <code>re</code> matching is not linear-time in the browser, so don't compile patterns that users type; time zones come from the browser's own data; <code>log</code> writes to the console</td></tr>
   </tbody></table></div>
 </section>
@@ -1559,20 +1565,26 @@ Store(S()) / use[S]()                   # shared state
 
 <section id="status">
   <h2>Spec status</h2>
-  <p>This is draft v0. The compiler builds and runs core programs, typed markup, reactive components, routing, data loading, shared state, forms and styles. Npm interop and API clients work too. Server rendering and developer tools described here are planned. See <code>docs/plan/README.md</code> for implementation and validation status.</p>
-  <div class="tbl"><table><thead><tr><th>Phase</th><th>Covers sections</th></tr></thead><tbody>
-    <tr><td>0. Foundations</td><td>Workspace, shared front end, test harnesses</td></tr>
-    <tr><td>1. Language to JavaScript</td><td>The language, Modules, How Fang maps to JavaScript</td></tr>
-    <tr><td>2. Markup</td><td>Markup f-strings, Components, Children, Elements, Attributes</td></tr>
-    <tr><td>3. Updates</td><td>Events, State and updates, Showing and hiding, Lists, Forms, Lifecycle, Error boundaries</td></tr>
-    <tr><td>4. Apps</td><td>Routing, Fetching data, Waiting without async, Shared state, Styles</td></tr>
-    <tr><td>5. Backends</td><td>Shared types, API clients, Serving, Dev proxy, CSRF, Server rendering</td></tr>
-    <tr><td>6. JavaScript</td><td>Calling JavaScript</td></tr>
-    <tr><td>7. Tools</td><td>Installing, The fang command, Reading compiler errors, Testing</td></tr>
-    <tr><td>8. Release</td><td>Security, budgets, accessibility lints, spec v1</td></tr>
+  <p>This is version 1 of the specification, for Fang 1.0. It is frozen: what it describes does not change in any 1.x release, except where it is wrong. Releases may add to it.</p>
+  <div class="tbl"><table><thead><tr><th>In 1.0</th><th>Sections</th></tr></thead><tbody>
+    <tr><td>The language</td><td>Values to Modules, as Viper has them, compiled to JavaScript</td></tr>
+    <tr><td>Markup and components</td><td>Markup f-strings to Lifecycle and refs, scoped styles</td></tr>
+    <tr><td>Apps</td><td>Routing, Fetching data, Waiting without async, Shared state, Error boundaries</td></tr>
+    <tr><td>Backends</td><td>Shared types, API clients, Serving, Dev proxy, CSRF, and rendering at build time, in Node.js and in Viper</td></tr>
+    <tr><td>JavaScript</td><td>Calling functions and classes of npm packages, <code>fang bind</code></td></tr>
+    <tr><td>Tools</td><td><code>new</code>, <code>dev</code>, <code>build</code>, <code>check</code>, <code>run</code>, <code>test</code>, <code>fmt</code>, <code>bind</code>, <code>api import</code>, <code>explain</code>, <code>lsp</code></td></tr>
+    <tr><td>Checks</td><td>Lints for safety and accessibility, and output that runs under a strict Content Security Policy</td></tr>
+  </tbody></table></div>
+  <div class="tbl"><table><thead><tr><th>Not in 1.0</th><th>Meanwhile</th></tr></thead><tbody>
+    <tr><td>Fang packages</td><td>Modules in the same project, and npm packages through <code>@extern</code></td></tr>
+    <tr><td>Streaming and partial server rendering</td><td>A whole page per request, or a page per <code>StaticHtml</code> function</td></tr>
+    <tr><td>Timers other than <code>time.sleep</code>, and browser storage</td><td>A loop in <code>mount</code>, and <code>@extern</code></td></tr>
+    <tr><td>The helper packages in a package index</td><td>Install them from <code>integrations/</code></td></tr>
+    <tr><td>Binaries other than for Linux on x86-64</td><td>Build from source</td></tr>
+    <tr><td>Linear-time <code>re</code> in the browser</td><td>Do not compile patterns that users type</td></tr>
   </tbody></table></div>
   <p>Viper behaviour described here follows <a href="https://viperlang.dev/">viperlang.dev</a> (Viper 1.1). When Viper changes, the shared parts of this page change with it.</p>
-  <footer><a href="#introduction">Back to the top</a> · Fang draft spec v0 · 30 November 2026</footer>
+  <footer><a href="#introduction">Back to the top</a> · Fang spec v1 · 1 December 2026</footer>
 </section>
 
 </div></main>

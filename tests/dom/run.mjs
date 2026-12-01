@@ -38,12 +38,18 @@
 //
 //   node tests/dom/run.mjs COMPILER [FILTER]      (CHROMIUM names the browser; default `chromium`)
 
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, basename, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+// Node 20 has WebSocket, which talks to the browser, only with this flag.
+if (typeof WebSocket === "undefined") {
+  const again = spawnSync(process.execPath, ["--experimental-websocket", ...process.argv.slice(1)], { stdio: "inherit" });
+  process.exit(again.status ?? 1);
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [compilerArg, filter] = process.argv.slice(2);

@@ -1,0 +1,93 @@
+# Builds the Linux binary, installs it on a bare machine as a user would, and, for a tag, publishes it.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: [.github/workflows/release.yml, scripts/install.sh, Cargo.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # Linked statically, so that it runs on any distribution.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - run: cargo build --locked --release -p fang_cli --target x86_64-unknown-linux-musl
+      - run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, and Cargo.toml says $version"
+            exit 1
+          fi
+          mkdir -p out/release
+          strip -o out/fang target/x86_64-unknown-linux-musl/release/fang
+          tar -C out -czf out/release/fang-x86_64-linux.tar.gz fang
+          cp scripts/install.sh out/release/
+          cd out/release
+          sha256sum fang-x86_64-linux.tar.gz > fang-x86_64-linux.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out/release
+
+  # The spec's "Installing", on machines with nothing of Fang's on them.
+  install:
+    needs: build
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["node:20-bookworm-slim", "node:22-alpine"]
+    defaults:
+      run:
+        shell: sh
+    steps:
+      - run: if command -v apk; then apk add curl; else apt-get update && apt-get install -y curl ca-certificates; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: releases/latest/download
+      - run: |
+          FANG_RELEASES="file://$PWD/releases" sh releases/latest/download/install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: |
+          fang --version
+          fang new hello
+          cd hello
+          fang test
+          fang build --release
+          test -f dist/index.html
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      - run: |
+          cd source/examples/notes
+          fang build app.fg --release --dist "$PWD/dist"
+          test -f dist/manifest.json
+          test -f dist/index.html
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: install
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "Fang ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,15 @@
+@component
+struct Counter:
+    label: str
+    step: int = 1
+    priv count: int = 0
+
+impl Counter:
+    def bump(self):
+        self.count += self.step
+
+    def render(self) -> Html:
+        return f"<button on:click={self.bump}>{self.label}: {self.count}</button>"
+
+def page() -> Html:
+    return #HERE

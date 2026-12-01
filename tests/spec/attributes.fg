@@ -1,0 +1,7 @@
+struct Note:
+    url: str
+    title: str
+    done: bool
+
+def row(note: Note, can_edit: bool, is_selected: bool, pct: int, avatar: str, name: str) -> Html:
+    return #HERE

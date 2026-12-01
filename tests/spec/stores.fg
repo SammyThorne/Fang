@@ -1,0 +1,12 @@
+#HERE
+
+struct User:
+    name: str
+
+@component
+struct App:
+    pass
+
+impl App:
+    def render(self) -> Html:
+        return f"<ThemeToggle />"

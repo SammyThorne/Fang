@@ -1,0 +1,13 @@
+import api
+
+@component
+struct NotePage:
+    id: int
+    priv note: api.Note? = None
+    priv error: str = ""
+
+impl NotePage:
+    def render(self) -> Html:
+        return f"<p>{self.error}</p>"
+
+    #HERE

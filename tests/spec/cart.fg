@@ -1,0 +1,5 @@
+struct Item:
+    price: float
+    qty: int
+
+#HERE
