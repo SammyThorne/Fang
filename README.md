@@ -33,7 +33,7 @@ Elsewhere, [build it](docs/building.md). The [examples](examples/README.md) have
 | [docs/spec/index.html](docs/spec/index.html) | The language reference (v1), and the source of truth for behaviour |
 | [docs/guides/](docs/guides/README.md) | Fang by example, and a guide for each backend |
 | [docs/errors.md](docs/errors.md) | Every error and warning, with its fix |
-| [docs/releases/](docs/releases/1.0.0.md) | Release notes |
+| [docs/releases/](docs/releases/) | Release notes, such as [1.0.1](docs/releases/1.0.1.md) |
 | [docs/security.md](docs/security.md), [docs/performance.md](docs/performance.md) | What is guarded against, and the size and speed budgets |
 | [docs/plan/](docs/plan/README.md) | The phased implementation plan, written for agents to execute |
 | [docs/plan/decisions.md](docs/plan/decisions.md) | Decision records |

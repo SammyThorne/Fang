@@ -54,11 +54,15 @@ Phases 6 and 7 can run in parallel with 3–5, in separate sessions, provided th
 
 Newest first. One entry per finished or paused phase: date, phase, final commit, what was done, what deviated from the plan, what the next phase should know.
 
-### 2026-12-01: `build --static` (after 1.0)
+### 2026-12-08: `build --static`, released as 1.0.1
 
 **Done** (F47, asked for by the user; not in any phase): `fang build --static`, with or without `--release`, writes a `dist/` that opens from disk and from any folder of a site. `STATIC=debug` and `STATIC=release` run the browser tests on such pages, and `cargo test` runs both. `tests/dom/text.fg` is new: text that is not ASCII, in markup and styles.
 
-**Limits:** programs with routes are refused. It is on `main` and not in the 1.0.0 release; a 1.1.0 would be the first to have it.
+**Limits:** programs with routes are refused.
+
+**Released** in 1.0.1 (`docs/releases/1.0.1.md`), as the user asked: a small change in behaviour, and an addition to spec v1.
+
+**Open:** the nightly fuzz jobs fail at `cargo install cargo-fuzz@0.13.1 --locked`, so the fuzzers have not run yet. The keyed benchmark passes every night.
 
 **Ideas for later:** sites in a folder for programs with routes (the router takes addresses from `/`), and `--static` for them.
 
